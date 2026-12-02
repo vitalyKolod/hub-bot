@@ -21,7 +21,7 @@ import { auditLogService, buildSubscriptionTargetId, recordOperationalEvent } fr
 import { acceptPayment, getPayment } from '../services/payment.service.js'
 import { deliverAcceptedPayment } from '../adapters/telegram/paymentDelivery.js'
 import { createProtectedChatInvite } from '../services/groupJoinAccess.service.js'
-import { showPaymentRejectReasons, fullAdminPaymentKeyboard } from './payment.handlers.js'
+import { showPaymentRejectReasons, fullAdminPaymentKeyboard, paymentDecisionErrorText, answerPaymentCallback, reportAcceptedPaymentError } from './payment.handlers.js'
 
 function callbackCaptionValue(ctx: MyContext, label: string): string | undefined {
   const message = ctx.callbackQuery?.message
@@ -165,23 +165,41 @@ async function updateCartAdminMessage(ctx: MyContext, itemId: string, statusLabe
 // ===== Приём/отклонение позиций корзины =====
 
 export async function handleCartAccept(ctx: MyContext, itemId: string) {
+  let accepted = false
+  let answered = false
+  try {
+    await handleCartAcceptCore(ctx, itemId, () => { accepted = true }, () => { answered = true })
+  } catch (error) {
+    console.error('Ошибка подтверждения позиции корзины:', paymentDecisionErrorText(error, accepted))
+    const text = paymentDecisionErrorText(error, accepted)
+    if (answered) {
+      await reportAcceptedPaymentError(ctx, error)
+    } else {
+      await answerPaymentCallback(ctx, text, true)
+    }
+  }
+}
+
+async function handleCartAcceptCore(ctx: MyContext, itemId: string, markAccepted: () => void, markAnswered: () => void) {
   const persistentPayment = await getPayment(itemId)
   if (persistentPayment) {
     const decision = await acceptPayment(itemId, ctx.from!.id)
     if (!decision.applied) {
-      await ctx.answerCallbackQuery({ text: decision.payment.status === 'accepted' ? 'Уже принято' : `Статус: ${decision.payment.status}`, show_alert: true })
+      await answerPaymentCallback(ctx, decision.payment.status === 'accepted' ? 'Уже принято' : `Статус: ${decision.payment.status}`, true)
       return
     }
+    markAccepted()
+    await answerPaymentCallback(ctx, 'Принято ✓')
+    markAnswered()
     await deliverAcceptedPayment(ctx.api, decision, ctx.me.username)
     const msg = ctx.callbackQuery?.message
     if (msg) await ctx.api.editMessageReplyMarkup(msg.chat.id, msg.message_id, { reply_markup: await fullAdminPaymentKeyboard(decision.payment) })
-    await ctx.answerCallbackQuery({ text: 'Принято ✓' })
     return
   }
   const { cart, item } = await findCartItemByItemId(itemId)
 
   if (!cart || !item) {
-    await ctx.answerCallbackQuery({ text: 'Позиция не найдена' })
+    await answerPaymentCallback(ctx, 'Позиция не найдена', true)
     return
   }
 
@@ -192,7 +210,7 @@ export async function handleCartAccept(ctx: MyContext, itemId: string) {
   if (await isTeamProductPurchaseLocked(teamId, item.product)) {
     await setCartItemStatus(teamId, itemId, 'rejected')
     await updateCartAdminMessage(ctx, itemId, '⚠️ Уже оплачено.')
-    await ctx.answerCallbackQuery({ text: 'Уже оплачено', show_alert: true })
+    await answerPaymentCallback(ctx, 'Уже оплачено', true)
     return
   }
 
@@ -200,6 +218,7 @@ export async function handleCartAccept(ctx: MyContext, itemId: string) {
     actorType: 'admin',
     actorTelegramId: ctx.from?.id,
   })
+  markAccepted()
   await setCartItemStatus(teamId, itemId, 'active')
   await auditLogService.createLog({
     type: 'payment.approved',
@@ -245,7 +264,7 @@ export async function handleCartAccept(ctx: MyContext, itemId: string) {
   }
 
   await updateCartAdminMessage(ctx, itemId, '✅')
-  await ctx.answerCallbackQuery({ text: 'Принято ✓' })
+  await answerPaymentCallback(ctx, 'Принято ✓')
 }
 
 export async function handleCartReject(ctx: MyContext, itemId: string) {

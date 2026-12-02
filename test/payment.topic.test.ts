@@ -27,7 +27,7 @@ function context(kind: 'photo' | 'document', product = 'propresenter') {
 }
 function mockProfile(t: any) {
   t.mock.method(UserModel, 'findOne', async () => ({ fio: 'Owner' }))
-  t.mock.method(TeamModel, 'findById', async () => ({ name: 'Team', subscriptions: new Map([
+  t.mock.method(TeamModel, 'findById', async () => ({ ownerId: 10, name: 'Team', subscriptions: new Map([
     ['propresenter', { status: 'active', expiresAt: new Date('2099-01-01') }],
   ]) }))
   t.mock.method(console, 'error', () => {})

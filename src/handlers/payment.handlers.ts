@@ -69,6 +69,36 @@ export function paymentCard(input: { operation: string; productIds: string[]; ow
     .emoji('👇', PAYMENT_ICONS.confirm)
 }
 
+export function paymentDecisionErrorText(error: unknown, accepted = false): string {
+  const detail = (error instanceof Error ? error.message : String(error))
+    .replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot[скрыто]')
+    .replace(/mongodb(?:\+srv)?:\/\/\S+/g, '[адрес базы скрыт]')
+  const prefix = accepted ? 'Оплата подтверждена, но уведомление или карточка не обновились: ' : 'Не удалось подтвердить оплату: '
+  return `${prefix}${detail || 'неизвестная ошибка'}`.slice(0, 200)
+}
+
+export async function answerPaymentCallback(ctx: MyContext, text: string, showAlert = false) {
+  try {
+    await ctx.answerCallbackQuery({ text, show_alert: showAlert })
+  } catch (error) {
+    if (!(error instanceof Error) || !/query is too old|query ID is invalid/i.test(error.message)) throw error
+    const message = ctx.callbackQuery?.message
+    if (message) {
+      await ctx.api.sendMessage(message.chat.id, text, {
+        message_thread_id: 'message_thread_id' in message ? message.message_thread_id : undefined,
+      }).catch((notificationError) => console.error('Не удалось ответить на истёкшее нажатие:', paymentDecisionErrorText(notificationError)))
+    }
+  }
+}
+
+export async function reportAcceptedPaymentError(ctx: MyContext, error: unknown) {
+  const message = ctx.callbackQuery?.message
+  if (!message) return
+  await ctx.api.sendMessage(message.chat.id, paymentDecisionErrorText(error, true), {
+    message_thread_id: 'message_thread_id' in message ? message.message_thread_id : undefined,
+  }).catch((notificationError) => console.error('Не удалось сообщить администратору об ошибке оплаты:', paymentDecisionErrorText(notificationError)))
+}
+
 const PAYMENT_REJECTION_REASONS: Record<string, string> = {
   transfer: 'Не найден перевод',
   amount: 'Неверная сумма',
@@ -87,7 +117,7 @@ export async function fullAdminPaymentKeyboard(payment: any) {
         kb.text(`✅ ${getProduct(item.productId)?.name || item.productId}`, packCb({ a: 'cart_accept', p: item.id }))
           .text('❌', packCb({ a: 'cart_reject', p: item.id })).row()
       } else {
-        kb.text('✅ Подтвердить', packCb({ a: 'accept', p: item.teamId }))
+        kb.text('✅ Подтвердить', packCb({ a: 'accept', p: `p:${item.id}` }))
           .text('❌ Отклонить', packCb({ a: 'reject', p: item.id })).row()
       }
     } else if (item.status === 'accepted') {
@@ -358,7 +388,6 @@ export async function handlePaid(ctx: MyContext) {
 
 export async function handleReceiptUpload(ctx: MyContext) {
   ctx.session.waitingForReceipt = false
-
   try {
     const userId = ctx.from!.id
     const profile = await getOrCreateUser(userId)
@@ -367,6 +396,12 @@ export async function handleReceiptUpload(ctx: MyContext) {
     const teamId = payment?.teamId
     const validTeamId = teamId && teamId !== 'undefined' ? teamId : null
     const team = validTeamId ? await getTeamById(validTeamId) : null
+    if (!payment || !team || team.ownerId !== userId) {
+      throw new Error('Данные оплаты устарели. Откройте команду и начните оплату заново.')
+    }
+    if (payment.product !== 'cart' && !getProduct(payment.product)) {
+      throw new Error('Товар не найден. Начните оплату заново.')
+    }
     if (payment?.renewalCampaignId) {
       const campaign = await getRenewalCampaign(payment.renewalCampaignId)
       const seats = await eligibleSeats(payment.renewalCampaignId, userId)
@@ -438,7 +473,7 @@ export async function handleReceiptUpload(ctx: MyContext) {
         console.error('Payment topic creation failed:', {
           userId, teamId: validTeamId, product: payment?.product,
           renewalCampaignId: payment?.renewalCampaignId, title,
-        }, error)
+        }, paymentDecisionErrorText(error))
         ctx.session.waitingForReceipt = true
         throw new Error('Не удалось создать тему для проверки оплаты. Чек не отправлен администратору. Попробуйте отправить его ещё раз позже.')
       }
@@ -447,13 +482,13 @@ export async function handleReceiptUpload(ctx: MyContext) {
 
     if (payment?.product === 'cart' && teamId) {
       const pendingCart = await getOrCreateCart(teamId)
-      const operations = pendingCart.items
-        .filter((item: any) => ['pending', 'in_review'].includes(item.status))
+      const pendingItems = pendingCart.items.filter((item: any) => item.status === 'pending')
+      if (!pendingItems.length) throw new Error('Корзина пуста. Добавьте товар и начните оплату заново.')
+      const operations = pendingItems
         .map((item: any) => operationFor(item.product))
       operationText = new Set(operations).size === 1 ? operations[0] : '📦 Смешанный заказ'
       threadId = await createReceiptTopic(operationText)
-      const cart = await markCartInReview(teamId)
-      const items = cart.items.filter((i: any) => i.status === 'in_review')
+      const items = pendingItems
       productsText = items.map((i: any) => i.product).join(',')
 
       for (const item of items) {
@@ -469,12 +504,13 @@ export async function handleReceiptUpload(ctx: MyContext) {
             operation: operationFor(item.product) },
         })
         kb.text(
-          `✅ ${getProduct(item.product)?.name}`,
+          `✅ ${getProduct(item.product)?.name || item.product}`,
           packCb({ a: 'cart_accept', p: persistentPayment.id })
         )
           .text(`❌`, packCb({ a: 'cart_reject', p: persistentPayment.id }))
           .row()
       }
+      await markCartInReview(teamId)
       const messagePaymentId = createdPayments[0]?.id
       if (messagePaymentId) {
         appendConversationContactButtons(kb, 'payment', messagePaymentId, userId)
@@ -486,20 +522,17 @@ export async function handleReceiptUpload(ctx: MyContext) {
         ? `🔄 Продление ProPresenter · поток №${(await getRenewalCampaign(payment.renewalCampaignId))?.flowNumber} · ${payment.renewalDeviceIds?.length || 0} устройств`
         : operationFor(payment?.product)
       threadId = await createReceiptTopic(operationText)
-      let paymentId = payment?.paymentId || new Types.ObjectId().toString()
-      if (validTeamId && getProduct(payment?.product || '')) {
-        const persistentPayment = await createPayment({
-          id: paymentId, userId, teamId: validTeamId, productId: payment?.product || '', currency,
-          paymentMethod: methodText, operation: payment?.renewalCampaignId || operationFor(payment?.product).includes('Продление') ? 'renewal' : 'purchase', receipt,
-          renewalCampaignId: payment?.renewalCampaignId,
-          renewalDeviceIds: payment?.renewalDeviceIds,
-        })
-        createdPayments.push(persistentPayment)
-        paymentId = persistentPayment.id
-        if (payment) payment.paymentId = paymentId
-      }
+      const persistentPayment = await createPayment({
+        id: payment.paymentId, userId, teamId: validTeamId!, productId: payment.product, currency,
+        paymentMethod: methodText, operation: payment.renewalCampaignId || operationFor(payment.product).includes('Продление') ? 'renewal' : 'purchase', receipt,
+        renewalCampaignId: payment.renewalCampaignId,
+        renewalDeviceIds: payment.renewalDeviceIds,
+      })
+      createdPayments.push(persistentPayment)
+      const paymentId = persistentPayment.id
+      payment.paymentId = paymentId
       productsText = payment?.product || ''
-      kb.text('✅ Подтвердить', packCb({ a: 'accept', p: teamId }))
+      kb.text('✅ Подтвердить', packCb({ a: 'accept', p: `p:${paymentId}` }))
         .text('❌ Отклонить', packCb({ a: 'reject', p: paymentId }))
         .row()
       appendConversationContactButtons(kb, 'payment', paymentId, userId)
@@ -610,7 +643,7 @@ export async function handleReceiptUpload(ctx: MyContext) {
       '✅ Чек успешно отправлен администратору! Ожидайте подтверждения. \nЧтобы вернуться в меню команд - нажмите /team_list'
     )
   } catch (err) {
-    console.error('🔥 ОБЩАЯ ОШИБКА в блоке отправки чека:', err)
+    console.error('🔥 ОБЩАЯ ОШИБКА в блоке отправки чека:', paymentDecisionErrorText(err))
     await ctx.react('👎').catch(() => {})
     await ctx.reply(`❌ ${err instanceof Error ? err.message : 'Произошла ошибка при обработке чека. Попробуйте ещё раз.'}`)
   }
@@ -620,26 +653,34 @@ export async function handleReceiptUpload(ctx: MyContext) {
 
 export async function handleAdminAccept(
   ctx: MyContext,
-  teamId: string,
+  target: string,
   caption: string,
   messageId: number
 ) {
+  let accepted = false
+  let answered = false
   try {
+    const linkedPayment = target.startsWith('p:') ? await getPayment(target.slice(2)) : null
+    if (target.startsWith('p:') && !linkedPayment) {
+      await answerPaymentCallback(ctx, 'Платёж не найден в базе', true)
+      return
+    }
+    const teamId = linkedPayment?.teamId || target
     if (!teamId) {
-      await ctx.answerCallbackQuery({ text: 'Team ID не найден' })
+      await answerPaymentCallback(ctx, 'Team ID не найден', true)
       return
     }
 
     const team = await getTeamById(teamId)
     if (!team) {
-      await ctx.answerCallbackQuery({ text: 'Команда не найдена' })
+      await answerPaymentCallback(ctx, 'Команда не найдена', true)
       return
     }
 
-    const persistentPayment = await getPaymentsForAdminMessage(messageId)
+    const persistentPayment = linkedPayment ? [linkedPayment] : await getPaymentsForAdminMessage(messageId)
     const productId = persistentPayment[0]?.productId || caption.match(/PRODUCT_ID:(\S+)/)?.[1]
     if (!productId) {
-      await ctx.answerCallbackQuery({ text: 'Товар не найден в чеке' })
+      await answerPaymentCallback(ctx, 'Товар не найден в чеке', true)
       return
     }
 
@@ -648,18 +689,17 @@ export async function handleAdminAccept(
       try {
         const decision = await acceptPayment(persistentPaymentId, ctx.from!.id)
         if (!decision.applied) {
-          await ctx.answerCallbackQuery({ text: decision.payment.status === 'accepted' ? 'Уже принято' : `Статус: ${decision.payment.status}`, show_alert: true })
+          await answerPaymentCallback(ctx, decision.payment.status === 'accepted' ? 'Уже принято' : `Статус: ${decision.payment.status}`, true)
           return
         }
-        await deliverAcceptedPayment(ctx.api, decision, ctx.me.username).catch((error) => {
-          if (!decision.payment.renewalCampaignId) throw error
-          console.error('Renewal payment accepted, owner notification failed:', error)
-        })
+        accepted = true
+        await answerPaymentCallback(ctx, 'Принято ✓')
+        answered = true
+        await deliverAcceptedPayment(ctx.api, decision, ctx.me.username)
         await ctx.api.editMessageCaption(String(ADMIN_GROUP_ID), messageId, { caption: `${caption}\n\n✅ Принято`, caption_entities: ctx.callbackQuery?.message && 'caption_entities' in ctx.callbackQuery.message ? ctx.callbackQuery.message.caption_entities : undefined, reply_markup: await fullAdminPaymentKeyboard(decision.payment) })
         if (decision.payment.renewalCampaignId) {
           await syncRenewalSummary(ctx.api, decision.payment.renewalCampaignId).catch((error) => console.error('Renewal summary update failed:', error))
         }
-        await ctx.answerCallbackQuery({ text: 'Принято ✓' })
         return
       } catch (error) {
         if (!(error instanceof PaymentNotFoundError)) throw error
@@ -698,7 +738,7 @@ export async function handleAdminAccept(
         caption: safeCaption,
       })
 
-      await ctx.answerCallbackQuery({ text: 'Принято ✓' })
+      await answerPaymentCallback(ctx, 'Принято ✓')
       return
     }
 
@@ -756,10 +796,15 @@ export async function handleAdminAccept(
       caption: safeCaption,
     })
 
-    await ctx.answerCallbackQuery({ text: 'Принято ✓' })
+    await answerPaymentCallback(ctx, 'Принято ✓')
   } catch (err: any) {
-    console.error('Ошибка accept:', err)
-    await ctx.answerCallbackQuery({ text: 'Ошибка' })
+    console.error('Ошибка accept:', paymentDecisionErrorText(err, accepted))
+    const text = paymentDecisionErrorText(err, accepted)
+    if (answered) {
+      await reportAcceptedPaymentError(ctx, err)
+    } else {
+      await answerPaymentCallback(ctx, text, true)
+    }
   }
 }
 

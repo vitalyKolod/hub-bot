@@ -22,7 +22,13 @@ export async function start() {
 
     // 4. Ловим ошибки
     bot.catch((err) => {
-      console.error('BOT ERROR:', err)
+      const message = err.error instanceof Error ? err.error.message : String(err.error)
+      console.error('BOT ERROR:', {
+        updateId: err.ctx.update.update_id,
+        message: message
+          .replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot[скрыто]')
+          .replace(/mongodb(?:\+srv)?:\/\/\S+/g, '[адрес базы скрыт]'),
+      })
     })
 
     console.log('✅ Бот запущен')
