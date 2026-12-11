@@ -6,6 +6,7 @@ import { PaymentModel } from '../src/models/Payment.js'
 import { TeamInviteModel } from '../src/models/TeamInvite.js'
 import { ProPresenterDeviceModel } from '../src/models/ProPresenterDevice.js'
 import { ProPresenterStreamModel } from '../src/models/ProPresenterStream.js'
+import { GroupAccessRevocationModel } from '../src/models/GroupAccessRevocation.js'
 import { parseCb } from '../src/core/callback.js'
 import { teamScreen, teamProPresenterScreen, teamContentScreen, teamMembersScreen, teamOwnerTransferScreen, teamOwnerConfirmScreen } from '../src/screens/team.js'
 import { teamListScreen } from '../src/screens/team-list.js'
@@ -27,8 +28,17 @@ function setup(t: any, members = 1) {
   t.mock.method(UserModel as any, 'find', async () => team.members.map((member: any) => ({ telegramId: member.telegramId, fio: `Участник ${member.telegramId}`, username: `user${member.telegramId}` })))
   t.mock.method(PaymentModel as any, 'find', () => ({ sort: async () => [] }))
   t.mock.method(ProPresenterDeviceModel as any, 'find', () => ({ sort: async () => [{ name: 'Mac', flowNumber: 2 }] }))
-  t.mock.method(ProPresenterStreamModel as any, 'find', async () => [{ flowNumber: 2, email: 'stream@example.com', password: 'secret-pass', chatLink: 'https://t.me/stream', expiresAt: new Date(Date.now() + 30 * 86_400_000) }])
+  t.mock.method(ProPresenterStreamModel as any, 'find', async () => [{ flowNumber: 2, email: 'stream@example.com', password: 'secret-pass', chatId: -1009999999999, chatLink: 'https://t.me/stream', expiresAt: new Date(Date.now() + 30 * 86_400_000) }])
   return team
+}
+function secureContext(t: any, team: any) {
+  t.mock.method(TeamModel as any, 'find', async () => [team])
+  t.mock.method(ProPresenterStreamModel as any, 'findOne', async () => ({ flowNumber: 2 }))
+  t.mock.method(GroupAccessRevocationModel as any, 'findOne', async () => null)
+  return { api: { async createChatInviteLink(chatId: number, options: any) {
+    assert.equal(options.creates_join_request, true)
+    return { invite_link: `https://t.me/+protected-${chatId}` }
+  } } }
 }
 function buttons(screen: any) { return screen.keyboard.inline_keyboard.flat() }
 
@@ -58,13 +68,14 @@ test('team overview is compact and routes to three detailed screens', async (t) 
 })
 
 test('ProPresenter and content details keep chats and purchases in their own screens', async (t) => {
-  setup(t)
+  const team = setup(t)
+  const ctx = secureContext(t, team)
   const product = getProduct('procontent')!
   const oldGroupId = product.groupId
   product.groupId = -1001234567890
   t.after(() => { product.groupId = oldGroupId })
-  const prop = await teamProPresenterScreen(10, teamId)
-  const content = await teamContentScreen(10, teamId)
+  const prop = await teamProPresenterScreen(10, teamId, ctx)
+  const content = await teamContentScreen(10, teamId, ctx)
   assert.equal(prop.photo, './public/team-propresenter.png')
   assert.equal(content.photo, './public/team-content.png')
   assert.match(content.caption, /Контент для экранов\n\nПодписок 1\/5\n/)
@@ -76,7 +87,7 @@ test('ProPresenter and content details keep chats and purchases in their own scr
   assert.match(prop.caption, /До: \d{2}\.\d{2}\.\d{4}/)
   assert.ok(prop.caption_entities?.some((entity: any) => entity.type === 'spoiler'))
   assert.ok(buttons(content).some((button: any) => button.text === 'ДОБАВИТЬ ПОДПИСКУ'))
-  assert.equal(buttons(content).find((button: any) => button.text === 'Чат — ProContent')?.url, 'https://t.me/c/1234567890/1')
+  assert.equal(buttons(content).find((button: any) => button.text === 'Чат — ProContent')?.url, 'https://t.me/+protected--1001234567890')
   assert.ok(!buttons(content).some((button: any) => button.text.startsWith('Получить доступ —')))
   assert.match(content.caption, /❌ Нет/)
   assert.ok(buttons(prop).some((button: any) => button.text === '◀️ НАЗАД'))
@@ -85,6 +96,7 @@ test('ProPresenter and content details keep chats and purchases in their own scr
 
 test('ProPresenter profile reads updated stream details before devices are assigned', async (t) => {
   const team = setup(t)
+  const ctx = secureContext(t, team)
   team.subscriptions.get('propresenter').meta = {
     flowNumber: 2,
     email: 'old@example.com',
@@ -100,11 +112,12 @@ test('ProPresenter profile reads updated stream details before devices are assig
       email: 'new@example.com',
       password: 'new-password',
       chatLink: 'https://t.me/new-chat',
+      chatId: -1009999999999,
       expiresAt: new Date(Date.now() + 40 * 86_400_000),
     }]
   })
 
-  const screen = await teamProPresenterScreen(10, teamId)
+  const screen = await teamProPresenterScreen(10, teamId, ctx)
   assert.deepEqual(streamQueries, [{ flowNumber: { $in: [2] } }])
   assert.match(screen.caption, /Логин: new@example.com/)
   assert.match(screen.caption, /Пароль: new-password/)
@@ -112,14 +125,15 @@ test('ProPresenter profile reads updated stream details before devices are assig
   assert.equal(buttons(screen).find((button: any) => button.text === 'Чат потока №2')?.url, 'https://t.me/new-chat')
 })
 
-test('active subscription offers only a direct private chat link', async (t) => {
-  setup(t)
+test('active subscription offers a protected chat link in the profile', async (t) => {
+  const team = setup(t)
+  const ctx = secureContext(t, team)
   const product = getProduct('procontent')!
   const oldGroupId = product.groupId
   product.groupId = -1001234567890
   t.after(() => { product.groupId = oldGroupId })
-  const screen = await teamContentScreen(10, teamId)
-  assert.equal(buttons(screen).find((button: any) => button.text === 'Чат — ProContent')?.url, 'https://t.me/c/1234567890/1')
+  const screen = await teamContentScreen(10, teamId, ctx)
+  assert.equal(buttons(screen).find((button: any) => button.text === 'Чат — ProContent')?.url, 'https://t.me/+protected--1001234567890')
   assert.ok(!buttons(screen).some((button: any) => button.text.startsWith('Получить доступ —')))
 })
 
@@ -166,32 +180,35 @@ test('a paid invite remains valid when the team already has five members', async
 
 test('Story Loop opens directly without a second access button', async (t) => {
   const team = setup(t)
+  const ctx = secureContext(t, team)
   team.subscriptions.set('storyloops', { status: 'active', expiresAt: new Date(Date.now() + 86_400_000) })
   const product = getProduct('storyloops')!
   const oldGroupId = product.groupId
   product.groupId = -1009876543210
   t.after(() => { product.groupId = oldGroupId })
-  const screen = await teamContentScreen(10, teamId)
-  assert.equal(buttons(screen).find((button: any) => button.text === 'Чат — Story Loop')?.url, 'https://t.me/c/9876543210/1')
+  const screen = await teamContentScreen(10, teamId, ctx)
+  assert.equal(buttons(screen).find((button: any) => button.text === 'Чат — Story Loop')?.url, 'https://t.me/+protected--1009876543210')
   assert.ok(!buttons(screen).some((button: any) => button.text.startsWith('Получить доступ —')))
 })
 
 test('chat buttons depend on current subscription and active team membership', async (t) => {
   const team = setup(t, 2)
+  const ctx = secureContext(t, team)
   const product = getProduct('procontent')!
   const oldGroupId = product.groupId
   product.groupId = -1001234567890
   t.after(() => { product.groupId = oldGroupId })
-  assert.ok(buttons(await teamContentScreen(11, teamId)).some((button: any) => button.text === 'Чат — ProContent'))
-  assert.ok(!buttons(await teamContentScreen(999, teamId)).some((button: any) => button.text.startsWith('Чат —')))
+  assert.ok(buttons(await teamContentScreen(11, teamId, ctx)).some((button: any) => button.text === 'Чат — ProContent'))
+  assert.ok(!buttons(await teamContentScreen(999, teamId, ctx)).some((button: any) => button.text.startsWith('Чат —')))
   team.members[1].status = 'pending'
-  assert.ok(!buttons(await teamContentScreen(11, teamId)).some((button: any) => button.text.startsWith('Чат —')))
+  assert.ok(!buttons(await teamContentScreen(11, teamId, ctx)).some((button: any) => button.text.startsWith('Чат —')))
   team.subscriptions.get('procontent').expiresAt = new Date(0)
-  assert.ok(!buttons(await teamContentScreen(10, teamId)).some((button: any) => button.text.startsWith('Чат —')))
+  assert.ok(!buttons(await teamContentScreen(10, teamId, ctx)).some((button: any) => button.text.startsWith('Чат —')))
 })
 
-test('all active content products show only direct chat links', async (t) => {
+test('all active content products show protected chat links', async (t) => {
   const team = setup(t)
+  const ctx = secureContext(t, team)
   const ids = ['procontent', 'cmg', 'sunday_screens', 'cgs', 'storyloops']
   const oldGroupIds = ids.map(id => getProduct(id)!.groupId)
   t.after(() => ids.forEach((id, index) => { getProduct(id)!.groupId = oldGroupIds[index] }))
@@ -199,9 +216,9 @@ test('all active content products show only direct chat links', async (t) => {
     team.subscriptions.set(id, { status: 'active', expiresAt: new Date(Date.now() + 86_400_000) })
     getProduct(id)!.groupId = -1001234567890 - index
   }
-  const screen = await teamContentScreen(10, teamId)
+  const screen = await teamContentScreen(10, teamId, ctx)
   const chats = buttons(screen).filter((button: any) => button.text.startsWith('Чат —'))
   assert.equal(chats.length, 5)
-  for (const button of chats) assert.match(button.url, /^https:\/\/t\.me\/c\/\d+\/1$/)
+  for (const button of chats) assert.match(button.url, /^https:\/\/t\.me\/\+protected-/)
   assert.ok(!buttons(screen).some((button: any) => button.text.startsWith('Получить доступ —')))
 })

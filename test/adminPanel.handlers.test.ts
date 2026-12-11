@@ -8,6 +8,7 @@ import { AuditLogModel } from '../src/models/AuditLog.js'
 import { ProPresenterWaitlistModel } from '../src/models/ProPresenterWaitlist.js'
 import { ProPresenterRequestBatchModel } from '../src/models/ProPresenterRequestBatch.js'
 import { ProPresenterStreamModel } from '../src/models/ProPresenterStream.js'
+import { ProPresenterRenewalCampaignModel } from '../src/models/ProPresenterRenewal.js'
 import { ProductPriceModel } from '../src/models/ProductPrice.js'
 import { PRODUCTS } from '../src/config/products.js'
 
@@ -64,7 +65,7 @@ test('ProPresenter streams menu opens the list with custom status icons', async 
   const { ctx: home, edits: homeEdits } = callbackContext(111, apCb('streams_home'))
   await handleAdminPanelCallback(home, home.callbackQuery.data)
   assert.deepEqual(keyboardButtons(homeEdits[0]).map((button) => button.text), [
-    'Потоки', '➕ Новый поток', '‹ Меню',
+    'Потоки', '📊 Сборы', '➕ Новый поток', '‹ Меню',
   ])
 
   t.mock.method(ProPresenterStreamModel as any, 'find', () => ({
@@ -84,6 +85,26 @@ test('ProPresenter streams menu opens the list with custom status icons', async 
   assert.equal(buttons[1].callback_data, apCb('stream', 10))
   assert.equal(buttons[2].callback_data, apCb('streams_home'))
   assert.ok(!buttons.some((button) => button.text.includes('Новый поток')))
+})
+
+test('renewal completion date is deleted and confirmed in the existing admin message', async (t) => {
+  const campaignId = '507f1f77bcf86cd799439012'
+  t.mock.method(ProPresenterRenewalCampaignModel as any, 'findById', async () => ({ id: campaignId, flowNumber: 9, status: 'active', cycleEndsAt: new Date('2027-01-01') }))
+  const session: any = {}
+  const { ctx: start, edits } = callbackContext(111, apCb('collection', campaignId, 'finish'), session)
+  await handleAdminPanelCallback(start, start.callbackQuery.data)
+  assert.equal(session.adminPanelInput.mode, 'renewal_date')
+  assert.equal(session.adminPanelInput.sourceMessageId, 50)
+  let deleted = 0
+  const { ctx: input, replies } = textContext(111, '01.02.2028', session, edits)
+  input.deleteMessage = async () => { deleted++ }
+  await handleAdminPanelText(input)
+  assert.equal(deleted, 1)
+  assert.equal(replies.length, 0)
+  assert.match(edits.at(-1)!.text, /Новая дата: 01\.02\.2028/)
+  const confirm = keyboardButtons(edits.at(-1)!).find((button) => button.text === '✅ Дата верна')
+  assert.ok(confirm?.callback_data?.endsWith(':finish'))
+  assert.ok(Buffer.byteLength(confirm!.callback_data!) <= 64)
 })
 
 type RecordedEdit = {

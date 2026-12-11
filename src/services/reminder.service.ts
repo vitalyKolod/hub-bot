@@ -319,8 +319,8 @@ export async function runReminders(bot: Bot<any>) {
 
       const flowNumber = Number((subscription.meta as any)?.flowNumber)
       const expiryValue =
-        productId === 'propresenter' && streamExpires.get(flowNumber)
-          ? streamExpires.get(flowNumber)!
+        productId === 'propresenter'
+          ? subscription.expiresAt || streamExpires.get(flowNumber)
           : subscription.expiresAt
       if (!expiryValue) continue
       const expiresAt = new Date(expiryValue)
@@ -336,11 +336,11 @@ export async function runReminders(bot: Bot<any>) {
           seat?.devices?.some((device: any) => device.active !== false && ['paid', 'pending'].includes(device.paymentStatus)) || false
       }
 
-      // Поток является источником правды для всех команд в нём.
+      // Дата команды может остаться прежней после досрочного завершения сбора,
+      // когда она ещё не оплатила новый период.
       if (
         productId === 'propresenter' &&
-        (!subscription.expiresAt ||
-          new Date(subscription.expiresAt).getTime() !== expiresAt.getTime())
+        !subscription.expiresAt
       ) {
         subscription.expiresAt = expiresAt
         team.subscriptions.set(productId, subscription)

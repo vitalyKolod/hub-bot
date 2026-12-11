@@ -8,11 +8,66 @@ import { GroupAccessRevocationModel } from '../src/models/GroupAccessRevocation.
 import { AuditLogModel } from '../src/models/AuditLog.js'
 import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../src/models/ProPresenterDevice.js'
 import { acceptPayment, createPayment } from '../src/services/payment.service.js'
-import { eligibleSeats, renewalStats, renewalPollKeyboard, renewalListsText, voteForDevice, declineTeamDevices, reconcileRenewalDevices } from '../src/services/proPresenterRenewal.service.js'
+import { eligibleSeats, renewalStats, renewalPollKeyboard, renewalListsText, voteForDevice, declineTeamDevices, reconcileRenewalDevices, completeRenewal, reverseRenewalPayment, setRenewalTargetDate } from '../src/services/proPresenterRenewal.service.js'
 import { runReminders } from '../src/services/reminder.service.js'
 import { sendDeviceChoices } from '../src/handlers/proPresenterRenewal.handlers.js'
 
 const campaignId = '507f1f77bcf86cd799439012'
+
+test('a stream with capacity 30 can finish with 20 actual devices and keeps unpaid seats visible', async (t) => {
+  const oldDate = new Date('2027-01-01T12:00:00Z')
+  const nextDate = new Date('2028-01-01T12:00:00Z')
+  const campaign: any = { id: campaignId, status: 'active', billingMode: 'team', flowNumber: 2,
+    cycleEndsAt: oldDate, targetEndsAt: nextDate, async save() {} }
+  const seats: any[] = Array.from({ length: 20 }, (_, i) => ({ teamId: `team-${i}`, vote: 'yes', paymentStatus: i < 12 ? 'paid' : 'none',
+    devices: [{ deviceId: `device-${i}`, active: true, paymentStatus: i < 12 ? 'paid' : 'none' }] }))
+  const stream: any = { flowNumber: 2, capacity: 30, expiresAt: oldDate, select: async () => ({ expiresAt: oldDate }) }
+  let teamFilter: any
+  let paidDeviceIds: string[] = []
+  t.mock.method(ProPresenterRenewalCampaignModel as any, 'findById', async () => campaign)
+  t.mock.method(ProPresenterStreamModel as any, 'findOne', () => stream)
+  t.mock.method(ProPresenterStreamModel as any, 'findOneAndUpdate', async (_filter: any, update: any) => ({ ...stream, ...update.$set }))
+  t.mock.method(ProPresenterRenewalSeatModel as any, 'find', async () => seats)
+  t.mock.method(TeamModel as any, 'updateMany', async (filter: any) => { teamFilter = filter })
+  t.mock.method(ProPresenterDeviceModel as any, 'updateMany', async (filter: any) => { paidDeviceIds = filter._id.$in })
+  t.mock.method(AuditLogModel as any, 'create', async (value: any) => value)
+
+  assert.equal((await completeRenewal({} as any, campaignId, 99)).getTime(), nextDate.getTime())
+  assert.equal(campaign.status, 'completed')
+  assert.equal(renewalStats(seats).total, 20)
+  assert.equal(renewalStats(seats).paid, 12)
+  assert.equal(teamFilter._id.$in.length, 12)
+  assert.equal(paidDeviceIds.length, 12)
+})
+
+test('reopening an accepted renewal payment restores pending stats and the previous device date', async (t) => {
+  const oldDate = new Date('2027-01-01T12:00:00Z')
+  const nextDate = new Date('2028-01-01T12:00:00Z')
+  const seat: any = { devices: [{ deviceId: 'device-1', active: true, paymentStatus: 'paid', paymentId: 'payment-1', paidAt: new Date() }],
+    paymentStatus: 'paid', async save() {} }
+  let dateUpdate: any
+  let teamUpdate: any
+  t.mock.method(ProPresenterRenewalCampaignModel as any, 'findById', async () => ({ status: 'completed', billingMode: 'device', flowNumber: 2,
+    cycleEndsAt: oldDate, targetEndsAt: nextDate }))
+  t.mock.method(ProPresenterRenewalSeatModel as any, 'findOne', async () => seat)
+  t.mock.method(ProPresenterDeviceModel as any, 'updateMany', async (_filter: any, update: any) => { dateUpdate = update })
+  t.mock.method(TeamModel as any, 'updateOne', async (_filter: any, update: any) => { teamUpdate = update })
+
+  await reverseRenewalPayment(campaignId, 'team-1', 'payment-1', ['device-1'])
+  assert.equal(seat.devices[0].paymentStatus, 'pending')
+  assert.equal(seat.paymentStatus, 'pending')
+  assert.equal(dateUpdate.$set.paidThrough.getTime(), oldDate.getTime())
+  assert.equal(teamUpdate.$set['subscriptions.propresenter.expiresAt'].getTime(), oldDate.getTime())
+})
+
+test('changing a reopened collection target preserves the date already applied to paid devices', async (t) => {
+  const campaign: any = { id: campaignId, status: 'active', cycleEndsAt: new Date('2027-01-01T12:00:00Z'),
+    targetEndsAt: new Date('2028-01-01T12:00:00Z'), appliedEndsAt: new Date('2028-01-01T12:00:00Z'), async save() {} }
+  t.mock.method(ProPresenterRenewalCampaignModel as any, 'findById', async () => campaign)
+  await setRenewalTargetDate(campaignId, new Date('2028-06-01T12:00:00Z'))
+  assert.equal(campaign.targetEndsAt.toISOString(), '2028-06-01T12:00:00.000Z')
+  assert.equal(campaign.appliedEndsAt.toISOString(), '2028-01-01T12:00:00.000Z')
+})
 
 test('the stream poll starts with yes and no', () => {
   const buttons = renewalPollKeyboard(campaignId).inline_keyboard.flat()

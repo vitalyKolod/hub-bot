@@ -16,6 +16,7 @@ const campaignSchema = new mongoose.Schema({
   startedAt: { type: Date, default: null },
   completedAt: { type: Date, default: null },
   targetEndsAt: { type: Date, default: null },
+  appliedEndsAt: { type: Date, default: null },
 }, { timestamps: true })
 
 campaignSchema.index({ flowNumber: 1, cycleEndsAt: 1 }, { unique: true })

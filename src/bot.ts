@@ -99,6 +99,9 @@ import {
   handlePropSelectStream,
   handlePropVerifyAccept,
   handlePropVerifyReject,
+  handlePropVerifyChange,
+  handlePropVerifyChangeBack,
+  handlePropVerifyRejectConfirm,
 } from './handlers/propresenter.handlers.js'
 import {
   handleAdminAccept,
@@ -116,6 +119,8 @@ import {
   handlePaymentRejectBack,
   handlePaymentRejectReason,
   handlePaymentRetry,
+  handlePaymentUndoConfirm,
+  handlePaymentUndo,
   startCustomPaymentReject,
 } from './handlers/payment.handlers.js'
 import {
@@ -1021,6 +1026,18 @@ export function registerHandlers(bot: Bot<MyContext>) {
           await handlePropVerifyReject(ctx, String(parsed.p), caption, message.message_id)
           return
         }
+        if (parsed.a === 'prop_verify_change') {
+          await handlePropVerifyChange(ctx, String(parsed.p), message.message_id)
+          return
+        }
+        if (parsed.a === 'prop_verify_change_back') {
+          await handlePropVerifyChangeBack(ctx, String(parsed.p))
+          return
+        }
+        if (parsed.a === 'prop_verify_reject_confirm') {
+          await handlePropVerifyRejectConfirm(ctx, String(parsed.p))
+          return
+        }
       }
     }
 
@@ -1310,6 +1327,16 @@ export function registerHandlers(bot: Bot<MyContext>) {
 
     if (parsed.a === 'payment_retry' && parsed.p) {
       await handlePaymentRetry(ctx, String(parsed.p))
+      return
+    }
+
+    if (parsed.a === 'payment_undo_confirm' && parsed.p) {
+      await handlePaymentUndoConfirm(ctx, String(parsed.p))
+      return
+    }
+
+    if (parsed.a === 'payment_undo' && parsed.p) {
+      await handlePaymentUndo(ctx, String(parsed.p))
       return
     }
 

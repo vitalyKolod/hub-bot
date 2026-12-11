@@ -42,9 +42,9 @@ export async function hasProductChatAccess(chatId: number, telegramId: number): 
 }
 
 /** Every issued link requests approval; possession of the URL grants no access. */
-export async function createProtectedChatInvite(api: JoinApi, productId: string, telegramId: number) {
+export async function createProtectedChatInvite(api: JoinApi, productId: string, telegramId: number, persistent = false) {
   const chatId = Number(PRODUCTS[productId]?.groupId)
-  if (!chatId || !(await hasProductChatAccess(chatId, telegramId))) return null
+  if (!Number.isSafeInteger(chatId) || chatId >= 0 || !(await hasProductChatAccess(chatId, telegramId))) return null
   const blockedTask = await GroupAccessRevocationModel.findOne({ chatId, telegramId, status: 'blocked' })
   if (blockedTask) {
     await api.unbanChatMember(chatId, telegramId, { only_if_banned: true })
@@ -53,7 +53,7 @@ export async function createProtectedChatInvite(api: JoinApi, productId: string,
   }
   return api.createChatInviteLink(chatId, {
     name: 'HUB: проверка доступа',
-    expire_date: Math.floor(Date.now() / 1000) + 60 * 60,
+    ...(persistent ? {} : { expire_date: Math.floor(Date.now() / 1000) + 60 * 60 }),
     creates_join_request: true,
   })
 }

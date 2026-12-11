@@ -6,7 +6,7 @@ import { activateTeamSubscription, getTeamById } from './team.service.js'
 import { createTeamInvite } from './teamInvite.service.js'
 import { setCartItemStatus } from './cart.service.js'
 import { auditLogService, buildSubscriptionTargetId, recordOperationalEvent } from './auditLog.service.js'
-import { eligibleSeats, getRenewalCampaign, renewalAcceptsNewPayments, setRenewalPaymentStatus } from './proPresenterRenewal.service.js'
+import { eligibleSeats, getRenewalCampaign, renewalAcceptsNewPayments, setRenewalPaymentStatus, applyLateRenewalPayment, reverseRenewalPayment } from './proPresenterRenewal.service.js'
 
 export type ReceiptInput = {
   type: 'photo' | 'document'
@@ -139,6 +139,7 @@ export async function acceptPayment(paymentId: string, adminId: number): Promise
         throw new Error('Владелец, поток или период продления изменились. Проверьте платёж вручную.')
       }
       await setRenewalPaymentStatus(payment.renewalCampaignId, payment.teamId, payment.id, 'paid', payment.renewalDeviceIds)
+      await applyLateRenewalPayment(payment.renewalCampaignId, payment.teamId, payment.renewalDeviceIds || [])
     } else if (payment.productId === 'add_member') {
       const invite = await createTeamInvite(payment.teamId, team.ownerId, payment.id)
       teamInviteCode = invite.code
@@ -222,6 +223,28 @@ export async function returnPaymentToPending(paymentId: string, adminId: number)
     await setRenewalPaymentStatus(payment.renewalCampaignId, payment.teamId, payment.id, 'pending', payment.renewalDeviceIds)
   }
   return { payment, applied: true }
+}
+
+export async function returnAcceptedRenewalPaymentToPending(paymentId: string, adminId: number): Promise<PaymentDecisionResult> {
+  const payment = await PaymentModel.findOneAndUpdate(
+    { _id: paymentId, status: 'accepted', renewalCampaignId: { $ne: null } },
+    { $set: { status: 'processing', adminId } }, { new: true }
+  )
+  if (!payment) {
+    const current = await PaymentModel.findById(paymentId)
+    if (!current) throw new PaymentNotFoundError('Payment not found')
+    return { payment: current, applied: false }
+  }
+  try {
+    await reverseRenewalPayment(payment.renewalCampaignId!, payment.teamId, payment.id, payment.renewalDeviceIds || [])
+    payment.status = 'pending'
+    payment.acceptedAt = null
+    await payment.save()
+    return { payment, applied: true }
+  } catch (error) {
+    await PaymentModel.updateOne({ _id: payment.id, status: 'processing' }, { $set: { status: 'accepted' } })
+    throw error
+  }
 }
 
 export function getLatestPaymentStatesForTeam(teamId: string) {

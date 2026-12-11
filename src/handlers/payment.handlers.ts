@@ -19,13 +19,14 @@ import { markCartInReview, getOrCreateCart } from '../services/cart.service.js'
 import { ADMIN_GROUP_ID } from '../config/env.js'
 import type { MyContext } from '../types/context.js'
 import { auditLogService, recordOperationalEvent } from '../services/auditLog.service.js'
-import { acceptPayment, attachPaymentTelegramLocation, createPayment, getPayment, getPaymentsForAdminMessage, PaymentNotFoundError, rejectPayment, returnPaymentToPending } from '../services/payment.service.js'
+import { acceptPayment, attachPaymentTelegramLocation, createPayment, getPayment, getPaymentsForAdminMessage, PaymentNotFoundError, rejectPayment, returnPaymentToPending, returnAcceptedRenewalPaymentToPending } from '../services/payment.service.js'
 import { deliverAcceptedPayment, deliverRejectedPayment } from '../adapters/telegram/paymentDelivery.js'
 import { createProtectedChatInvite } from '../services/groupJoinAccess.service.js'
 import { appendConversationContactButtons } from '../services/conversation.service.js'
 import { eligibleSeats, getPayableRenewalForFlow, getRenewalCampaign, getRenewalSeat, renewalAcceptsNewPayments, setRenewalPaymentStatus, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
 import { ProPresenterDeviceModel } from '../models/ProPresenterDevice.js'
 import { sendDeviceChoices } from './proPresenterRenewal.handlers.js'
+import { hasAdminPermission } from '../services/adminAccess.service.js'
 
 export async function startRenewalCheckout(ctx: MyContext, campaignId: string, teamId: string) {
   const userId = ctx.from!.id
@@ -92,6 +93,7 @@ export async function fullAdminPaymentKeyboard(payment: any) {
       }
     } else if (item.status === 'accepted') {
       kb.text('✅ Принято', packCb({ a: 'noop' })).row()
+      if (item.renewalCampaignId) kb.text('↩️ Изменить решение', packCb({ a: 'payment_undo_confirm', p: item.id })).row()
     } else if (item.status === 'rejected') {
       kb.text(`↩️ Вернуть ${getProduct(item.productId)?.name || item.productId} на проверку`, packCb({ a: 'payment_retry', p: item.id })).row()
     }
@@ -193,6 +195,34 @@ export async function handlePaymentRetry(ctx: MyContext, paymentId: string) {
     await syncRenewalSummary(ctx.api, result.payment.renewalCampaignId).catch((error) => console.error('Renewal summary update failed:', error))
   }
   await ctx.answerCallbackQuery({ text: 'Возвращено на проверку' })
+}
+
+export async function handlePaymentUndoConfirm(ctx: MyContext, paymentId: string) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'payments.manage'))) return ctx.answerCallbackQuery({ text: 'Нет прав для изменения платежа', show_alert: true })
+  const payment = await getPayment(paymentId)
+  if (!payment || payment.status !== 'accepted' || !payment.renewalCampaignId) return ctx.answerCallbackQuery({ text: 'Принятый взнос не найден', show_alert: true })
+  await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard()
+    .text('✅ Вернуть взнос на проверку', packCb({ a: 'payment_undo', p: paymentId })).row()
+    .text('‹ Отмена', packCb({ a: 'payment_reject_back', p: paymentId })) })
+  await ctx.answerCallbackQuery()
+}
+
+export async function handlePaymentUndo(ctx: MyContext, paymentId: string) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'payments.manage'))) return ctx.answerCallbackQuery({ text: 'Нет прав для изменения платежа', show_alert: true })
+  const result = await returnAcceptedRenewalPaymentToPending(paymentId, ctx.from!.id)
+  if (!result.applied) return ctx.answerCallbackQuery({ text: `Статус: ${result.payment.status}`, show_alert: true })
+  const message = ctx.callbackQuery?.message
+  if (message && 'caption' in message && message.caption) {
+    await ctx.editMessageCaption({
+      caption: `${message.caption.replace(/\n\n(?:✅ Принято|↩️ Возвращено на проверку)$/, '')}\n\n↩️ Возвращено на проверку`,
+      caption_entities: message.caption_entities,
+      reply_markup: await fullAdminPaymentKeyboard(result.payment),
+    })
+  } else {
+    await ctx.editMessageReplyMarkup({ reply_markup: await fullAdminPaymentKeyboard(result.payment) })
+  }
+  await syncRenewalSummary(ctx.api, result.payment.renewalCampaignId!).catch((error) => console.error('Renewal summary update failed:', error))
+  await ctx.answerCallbackQuery({ text: 'Взнос возвращён на проверку' })
 }
 
 function captionValue(caption: string, label: string): string | undefined {
@@ -655,7 +685,7 @@ export async function handleAdminAccept(
           if (!decision.payment.renewalCampaignId) throw error
           console.error('Renewal payment accepted, owner notification failed:', error)
         })
-        await ctx.api.editMessageCaption(String(ADMIN_GROUP_ID), messageId, { caption: `${caption}\n\n✅ Принято`, caption_entities: ctx.callbackQuery?.message && 'caption_entities' in ctx.callbackQuery.message ? ctx.callbackQuery.message.caption_entities : undefined, reply_markup: await fullAdminPaymentKeyboard(decision.payment) })
+        await ctx.api.editMessageCaption(String(ADMIN_GROUP_ID), messageId, { caption: `${caption.replace(/\n\n(?:✅ Принято|↩️ Возвращено на проверку)$/, '')}\n\n✅ Принято`, caption_entities: ctx.callbackQuery?.message && 'caption_entities' in ctx.callbackQuery.message ? ctx.callbackQuery.message.caption_entities : undefined, reply_markup: await fullAdminPaymentKeyboard(decision.payment) })
         if (decision.payment.renewalCampaignId) {
           await syncRenewalSummary(ctx.api, decision.payment.renewalCampaignId).catch((error) => console.error('Renewal summary update failed:', error))
         }

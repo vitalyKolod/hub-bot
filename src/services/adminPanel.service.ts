@@ -570,7 +570,9 @@ export async function adminSetTeamSubExpiry(
   const team = await TeamModel.findById(teamId)
   if (!team) throw new Error('Команда не найдена')
   const current = toPlainSub(team.subscriptions.get(product)) || { status: 'none', meta: {} }
-  team.subscriptions.set(product, { ...current, expiresAt } as any)
+  team.subscriptions.set(product, { ...current, expiresAt,
+    status: expiresAt && expiresAt > new Date() ? 'active' : current.status,
+  } as any)
   await saveTeam(team)
   const previousExpiry = current.expiresAt ? new Date(current.expiresAt) : null
   if (expiresAt && (!previousExpiry || expiresAt > previousExpiry)) {
@@ -719,7 +721,8 @@ export async function adminUpdateStream(
 export async function adminSetStreamExpiry(
   flowNumber: number,
   expiresAt: Date | null,
-  adminTelegramId?: number
+  adminTelegramId?: number,
+  paidTeamIds?: string[]
 ) {
   const previous = await ProPresenterStreamModel.findOne({ flowNumber }).select({ expiresAt: 1 })
   const stream = await ProPresenterStreamModel.findOneAndUpdate(
@@ -731,6 +734,7 @@ export async function adminSetStreamExpiry(
     {
       'subscriptions.propresenter.meta.flowNumber': flowNumber,
       'subscriptions.propresenter.status': { $in: ['active', 'expired'] },
+      ...(paidTeamIds ? { _id: { $in: paidTeamIds } } : {}),
     },
     {
       $set: {

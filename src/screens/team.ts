@@ -8,6 +8,7 @@ import { listTeamDevices, DEVICE_ICON } from '../services/proPresenterDevice.ser
 import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
 import { UserModel } from '../models/User.js'
 import { getProduct } from '../config/products.js'
+import { createProtectedChatInvite } from '../services/groupJoinAccess.service.js'
 
 const PRODUCTS = [
   { id: 'procontent', name: 'ProContent', icon: '5251299351375937406' },
@@ -61,8 +62,14 @@ async function propData(teamId: string, sub: Subscription) {
     ? [...new Set(devices.map(device => device.flowNumber))]
     : Number.isSafeInteger(assignedFlow) && assignedFlow > 0 ? [assignedFlow] : []
   const streams = flowNumbers.length ? await ProPresenterStreamModel.find({ flowNumber: { $in: flowNumbers } }) : []
-  const nextExpiry = streams.filter(stream => stream.expiresAt && new Date(stream.expiresAt).getTime() > Date.now()).map(stream => stream.expiresAt!).sort((a, b) => a.getTime() - b.getTime())[0]
-  return { devices, streams, nextExpiry: nextExpiry || (active(sub) ? sub?.expiresAt : null) }
+  const expiryByFlow = new Map(streams.map((stream) => {
+    const paidDates = devices.filter((device) => device.flowNumber === stream.flowNumber && device.paidThrough).map((device) => new Date(device.paidThrough!))
+    const paidUntil = paidDates.sort((a, b) => b.getTime() - a.getTime())[0]
+    const teamUntil = assignedFlow === stream.flowNumber ? sub?.expiresAt : null
+    return [stream.flowNumber, paidUntil && (!teamUntil || paidUntil > new Date(teamUntil)) ? paidUntil : teamUntil || stream.expiresAt] as const
+  }))
+  const nextExpiry = [...expiryByFlow.values()].filter((date): date is Date => !!date && new Date(date).getTime() > Date.now()).sort((a, b) => a.getTime() - b.getTime())[0]
+  return { devices, streams, expiryByFlow, nextExpiry: nextExpiry || (active(sub) ? sub?.expiresAt : null) }
 }
 
 export async function teamScreen(userId: number, input: string | { teamId: string }): Promise<ScreenView> {
@@ -86,15 +93,15 @@ export async function teamScreen(userId: number, input: string | { teamId: strin
   return { photo: './public/my-teams.png', caption: message.caption, caption_entities: message.caption_entities, keyboard: kb }
 }
 
-export async function teamProPresenterScreen(userId: number, teamId: string): Promise<ScreenView> {
+export async function teamProPresenterScreen(userId: number, teamId: string, ctx?: { api: any }): Promise<ScreenView> {
   const { team, byProduct } = await data(teamId)
   if (team.ownerId !== userId && !team.members.some(member => member.telegramId === userId && member.status === 'active')) {
     throw new Error('ProPresenter доступен только участникам команды')
   }
   const prop = team.subscriptions.get('propresenter')
-  const { devices, streams, nextExpiry } = await propData(teamId, prop)
+  const { devices, streams, expiryByFlow, nextExpiry } = await propData(teamId, prop)
   const meta = prop?.meta as { flowNumber?: number; chatLink?: string; email?: string; password?: string } | undefined
-  const hasActiveFlow = streams.some(stream => stream.expiresAt && new Date(stream.expiresAt).getTime() > Date.now()) || (active(prop) && !!meta?.flowNumber)
+  const hasActiveFlow = [...expiryByFlow.values()].some(date => date && new Date(date).getTime() > Date.now()) || (active(prop) && !!meta?.flowNumber)
   let quote = new FormattedString('').emoji('🎬', '5251272469175631339').plain(' ProPresenter\n┗ Статус: ').bold(nextExpiry ? '✅ Активна' : status(prop, byProduct.get('propresenter')))
   if (nextExpiry) quote = quote.plain(`\n┗ Осталось: ${days(nextExpiry)} дн.`)
   if (streams.length) {
@@ -102,7 +109,8 @@ export async function teamProPresenterScreen(userId: number, teamId: string): Pr
       quote = quote.plain(`\n┗ Поток №${stream.flowNumber}`)
       if (stream.email) quote = quote.plain('\n┗ Логин: ').code(stream.email)
       if (stream.password) quote = quote.plain('\n┗ Пароль: ').spoiler(stream.password)
-      if (stream.expiresAt) quote = quote.plain(`\n┗ До: ${dateText(stream.expiresAt)}`)
+      const expiry = expiryByFlow.get(stream.flowNumber)
+      if (expiry) quote = quote.plain(`\n┗ До: ${dateText(expiry)}`)
     }
     if (streams.length > 5) quote = quote.plain(`\n┗ Ещё потоков: ${streams.length - 5}`)
   } else {
@@ -125,7 +133,7 @@ export async function teamProPresenterScreen(userId: number, teamId: string): Pr
   return { photo: './public/team-propresenter.png', caption: message.caption, caption_entities: message.caption_entities, keyboard: kb }
 }
 
-export async function teamContentScreen(userId: number, teamId: string): Promise<ScreenView> {
+export async function teamContentScreen(userId: number, teamId: string, ctx?: { api: any }): Promise<ScreenView> {
   const { team, byProduct } = await data(teamId)
   const belongs = team.ownerId === userId || team.members.some(member => member.telegramId === userId && member.status === 'active')
   const activeContentCount = PRODUCTS.filter(product => active(team.subscriptions.get(product.id))).length
@@ -133,12 +141,9 @@ export async function teamContentScreen(userId: number, teamId: string): Promise
   for (const product of PRODUCTS) quote = quote.plain('\n').concat(productLine(product.name, product.icon, team.subscriptions.get(product.id), byProduct.get(product.id), true)).plain('\n')
   const message = header(team.name).expandableBlockquote(quote)
   const kb = new InlineKeyboard()
-  for (const product of PRODUCTS) if (belongs && active(team.subscriptions.get(product.id))) {
-    const chatId = Number(getProduct(product.id)?.groupId)
-    // A private chat URL opens for existing members and cannot grant access to another account.
-    if (Number.isSafeInteger(chatId) && String(chatId).startsWith('-100')) {
-      kb.url(`Чат — ${product.name}`, `https://t.me/c/${String(chatId).slice(4)}/1`).icon(product.icon).row()
-    }
+  for (const product of PRODUCTS) if (belongs && active(team.subscriptions.get(product.id)) && ctx) {
+    const invite = await createProtectedChatInvite(ctx.api, product.id, userId, true).catch(() => null)
+    if (invite) kb.url(`Чат — ${product.name}`, invite.invite_link).icon(product.icon).row()
   }
   if (team.ownerId === userId) {
     for (const product of PRODUCTS) if (shouldShowRenewal(team.subscriptions.get(product.id))) {

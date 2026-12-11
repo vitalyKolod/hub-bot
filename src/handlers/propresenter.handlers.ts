@@ -18,6 +18,9 @@ import {
 } from '../config/env.js'
 import type { MyContext } from '../types/context.js'
 import { auditLogService, buildSubscriptionTargetId } from '../services/auditLog.service.js'
+import { ProPresenterVerificationModel } from '../models/ProPresenterVerification.js'
+import { ProPresenterDeviceModel } from '../models/ProPresenterDevice.js'
+import { hasAdminPermission } from '../services/adminAccess.service.js'
 
 // ===== Навигация (просто переходы между экранами) =====
 
@@ -116,7 +119,7 @@ export async function handlePropConfirmStream(ctx: MyContext, userId: number, pa
 
   const kb = new InlineKeyboard()
     .text('✅ Подтвердить', packCb({ a: 'prop_verify_accept', p: `${teamId}:${flowNumber}` }))
-    .text('❌ Отклонить', packCb({ a: 'prop_verify_reject', p: teamId }))
+    .text('❌ Отклонить', packCb({ a: 'prop_verify_reject', p: `${teamId}:${flowNumber}` }))
     .row().url('👤 Открыть Telegram-профиль', `tg://user?id=${userId}`)
 
   await ctx.api.sendMessage(ADMIN_GROUP_ID, adminNotice.text, {
@@ -225,6 +228,10 @@ export async function handlePropVerifyAccept(
   caption: string,
   messageId: number
 ) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+    await ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
+    return
+  }
   const [teamId, flowNumberStr] = params.split(':')
   const flowNumber = Number(flowNumberStr)
 
@@ -253,6 +260,13 @@ export async function handlePropVerifyAccept(
   }
 
   const existing = team.subscriptions.get('propresenter')
+  const decision = await ProPresenterVerificationModel.findOne({ adminMessageId: messageId })
+  if (decision && (decision.teamId !== teamId || decision.flowNumber !== flowNumber)) throw new Error('Данные заявки изменились; проверьте сообщение')
+  if (decision?.status === 'accepted') {
+    await ctx.answerCallbackQuery({ text: 'Уже подтверждено' })
+    return
+  }
+  const previousSubscription = decision?.previousSubscription ?? (existing?.toObject?.() || existing || null)
 
   team.subscriptions.set('propresenter', {
     status: 'active',
@@ -266,6 +280,9 @@ export async function handlePropVerifyAccept(
   } as any)
 
   await team.save()
+  await ProPresenterVerificationModel.findOneAndUpdate({ adminMessageId: messageId }, {
+    $set: { teamId, flowNumber, status: 'accepted', previousSubscription, decidedBy: ctx.from.id },
+  }, { upsert: true })
 
   const auditBase = {
     actorType: 'admin' as const,
@@ -297,19 +314,44 @@ export async function handlePropVerifyAccept(
       нажмите /team_list, чтобы открыть профиль команды.`
   )
 
-  const safeText = `${caption}\n\n✅ Подтверждено!`
-  await ctx.api.editMessageText(String(ADMIN_GROUP_ID), messageId, safeText)
+  const safeText = `${caption.replace(/\n\n(?:✅ Подтверждено!|❌ Отклонено)$/, '')}\n\n✅ Подтверждено!`
+  await ctx.api.editMessageText(String(ADMIN_GROUP_ID), messageId, safeText, {
+    reply_markup: new InlineKeyboard().text('↩️ Изменить решение', packCb({ a: 'prop_verify_change', p: `${teamId}:${flowNumber}` })),
+  })
 
   await ctx.answerCallbackQuery({ text: 'Подтверждено ✓' })
 }
 
 export async function handlePropVerifyReject(
   ctx: MyContext,
-  teamId: string,
+  params: string,
   caption: string,
   messageId: number
 ) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+    await ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
+    return
+  }
+  const [teamId, flowText] = params.split(':')
+  const flowNumber = Number(flowText || caption.match(/FLOW_NUMBER:(\d+)/)?.[1])
+  if (!teamId || !flowNumber) throw new Error('Команда или поток не найдены в заявке')
   const team = await getTeamById(teamId)
+  const decision = await ProPresenterVerificationModel.findOne({ adminMessageId: messageId })
+  if (decision && (decision.teamId !== teamId || decision.flowNumber !== flowNumber)) throw new Error('Данные заявки изменились; проверьте сообщение')
+  if (decision?.status === 'rejected') return ctx.answerCallbackQuery({ text: 'Уже отклонено' })
+  if (decision?.status === 'accepted') {
+    const activeDevices = await ProPresenterDeviceModel.exists({ teamId, flowNumber, status: 'active' })
+    if (activeDevices) throw new Error('Сначала уберите устройства команды из потока')
+    if (!team || Number((team.subscriptions.get('propresenter')?.meta as any)?.flowNumber) !== flowNumber) {
+      throw new Error('Подписка команды уже изменилась; проверьте её в админке')
+    }
+    team.subscriptions.set('propresenter', decision.previousSubscription || { status: 'none', expiresAt: null, meta: {} } as any)
+    await team.save()
+  }
+  await ProPresenterVerificationModel.findOneAndUpdate({ adminMessageId: messageId }, {
+    $set: { teamId, flowNumber, status: 'rejected', decidedBy: ctx.from.id },
+    $setOnInsert: { previousSubscription: team?.subscriptions.get('propresenter')?.toObject?.() || null },
+  }, { upsert: true })
 
   if (team) {
     await ctx.api.sendMessage(
@@ -318,8 +360,43 @@ export async function handlePropVerifyReject(
     )
   }
 
-  const safeText = `${caption}\n\n❌ Отклонено`
-  await ctx.api.editMessageText(String(ADMIN_GROUP_ID), messageId, safeText)
+  const safeText = `${caption.replace(/\n\n(?:✅ Подтверждено!|❌ Отклонено)$/, '')}\n\n❌ Отклонено`
+  await ctx.api.editMessageText(String(ADMIN_GROUP_ID), messageId, safeText, {
+    reply_markup: new InlineKeyboard().text('↩️ Изменить решение', packCb({ a: 'prop_verify_change', p: `${teamId}:${flowNumber}` })),
+  })
 
   await ctx.answerCallbackQuery({ text: 'Отклонено ✗' })
+}
+
+export async function handlePropVerifyChange(ctx: MyContext, params: string, messageId: number) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+    return ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
+  }
+  const decision = await ProPresenterVerificationModel.findOne({ adminMessageId: messageId })
+  if (!decision) return ctx.answerCallbackQuery({ text: 'Решение не найдено', show_alert: true })
+  params = `${decision.teamId}:${decision.flowNumber}`
+  await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard()
+    .text('✅ Подтвердить', packCb({ a: 'prop_verify_accept', p: params }))
+    .text('❌ Отклонить', packCb({ a: decision.status === 'accepted' ? 'prop_verify_reject_confirm' : 'prop_verify_reject', p: params })).row()
+    .text('‹ Отмена', packCb({ a: 'prop_verify_change_back', p: params })) })
+  await ctx.answerCallbackQuery()
+}
+
+export async function handlePropVerifyRejectConfirm(ctx: MyContext, params: string) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+    return ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
+  }
+  await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard()
+    .text('✅ Убрать подтверждение', packCb({ a: 'prop_verify_reject', p: params })).row()
+    .text('‹ Отмена', packCb({ a: 'prop_verify_change_back', p: params })) })
+  await ctx.answerCallbackQuery()
+}
+
+export async function handlePropVerifyChangeBack(ctx: MyContext, params: string) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+    return ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
+  }
+  await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard()
+    .text('↩️ Изменить решение', packCb({ a: 'prop_verify_change', p: params })) })
+  await ctx.answerCallbackQuery()
 }
