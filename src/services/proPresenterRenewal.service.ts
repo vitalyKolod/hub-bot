@@ -121,7 +121,6 @@ export async function launchRenewal(api: Api, flowNumber: number, adminId: numbe
   const cycleEndsAt = stream.expiresAt
   if (!cycleEndsAt) throw new Error('Дата окончания потока не задана')
   if (stream.status !== 'active') throw new Error('Поток закрыт. Откройте его перед запуском сбора')
-  if (cycleEndsAt.getTime() <= Date.now()) throw new Error('Дата окончания уже прошла. Проверьте дату потока')
   if (!stream.chatId) throw new Error('Чат потока не привязан. Выполните /bind_stream в чате потока.')
   if (!teams.length || !devices.length) throw new Error('Сначала добавьте и подтвердите устройства этого потока')
   const priceRub = Number(process.env.PROP_DEVICE_PRICE_RUB || 4000)

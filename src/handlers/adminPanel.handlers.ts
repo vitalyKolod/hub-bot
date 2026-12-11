@@ -299,7 +299,8 @@ function callbackPermission(scope: string, rest: string[]) {
   if (scope === 'streams') return 'streams.view' as const
   if (scope === 'streams_home') return 'streams.view' as const
   if (scope === 'collections') return 'streams.view' as const
-  if (scope === 'collection') return rest[1] ? 'streams.edit' as const : 'streams.view' as const
+  if (scope === 'collection') return rest[1] && rest[1] !== 'teams' ? 'streams.edit' as const : 'streams.view' as const
+  if (scope === 'ct') return 'teams.view' as const
   if (scope === 'stream_new') return 'streams.edit' as const
   if (scope === 'stream') return rest[1] ? 'streams.edit' as const : 'streams.view' as const
   if (scope === 'wait') {
@@ -1300,27 +1301,25 @@ function parseFlowNumberInput(text: string): number {
 
 async function showStreamsMenu(ctx: Context) {
   const kb = new InlineKeyboard()
-    .text('Потоки', apCb('streams')).row()
-    .text('📊 Сборы', apCb('collections', 'active', 0)).row()
+    .text('Потоки', apCb('streams')).icon(ADMIN_MANAGEMENT_ICONS.streams).row()
+    .text('Сборы', apCb('collections', 0)).icon(ADMIN_MANAGEMENT_ICONS.streams).row()
     .text('➕ Новый поток', apCb('stream_new')).row()
     .text('‹ Меню', apCb('menu'))
   await render(ctx, 'Потоки ProPresenter', kb, false)
 }
 
-async function showRenewalCollections(ctx: Context, filter: 'active' | 'completed', page: number) {
+async function showRenewalCollections(ctx: Context, page: number) {
   const safePage = Number.isSafeInteger(page) && page >= 0 ? page : 0
-  const campaigns = await ProPresenterRenewalCampaignModel.find({ status: filter }).sort({ createdAt: -1 }).skip(safePage * 10).limit(11)
+  const campaigns = await ProPresenterRenewalCampaignModel.find({ status: { $in: ['active', 'completed'] } }).sort({ createdAt: -1 }).skip(safePage * 10).limit(11)
   const kb = new InlineKeyboard()
-    .text('⏳ Собираются', apCb('collections', 'active', 0))
-    .text('✅ Завершены', apCb('collections', 'completed', 0)).row()
   for (const campaign of campaigns.slice(0, 10)) {
     if (campaign.status === 'active') await reconcileRenewalDevices(campaign)
     const stats = renewalStats(await ProPresenterRenewalSeatModel.find({ campaignId: campaign.id }))
     const mark = campaign.status === 'completed' ? '✅' : '⏳'
     kb.text(`${mark} Поток №${campaign.flowNumber} · ${stats.paid}/${stats.total}`, apCb('collection', campaign.id)).row()
   }
-  if (safePage > 0) kb.text('‹ Назад', apCb('collections', filter, safePage - 1))
-  if (campaigns.length > 10) kb.text('Далее ›', apCb('collections', filter, safePage + 1))
+  if (safePage > 0) kb.text('‹ Назад', apCb('collections', safePage - 1))
+  if (campaigns.length > 10) kb.text('Далее ›', apCb('collections', safePage + 1))
   if (safePage > 0 || campaigns.length > 10) kb.row()
   kb.text('‹ Потоки ProPresenter', apCb('streams_home'))
   await render(ctx, campaigns.length ? 'Сборы ProPresenter. ✅ — завершён; ⏳ — ещё собирается. Оплаты показаны рядом с потоком.' : 'Сборов в этом разделе пока нет.', kb, false)
@@ -1335,7 +1334,7 @@ async function showRenewalCollection(ctx: Context, campaignId: string) {
   const text = [
     `📡 Поток №${campaign.flowNumber} · ${campaign.status === 'completed' ? 'сбор завершён' : 'сбор идёт'}`,
     `Текущая дата потока: ${formatDate((await ap.adminGetStream(campaign.flowNumber))?.expiresAt)}`,
-    `Новая дата: ${formatDate(campaign.targetEndsAt)}`,
+    `Дата продления: ${formatDate(campaign.targetEndsAt)}`,
     `Устройств в сборе: ${stats.total}`,
     `💸 Оплачено: ${stats.paid}/${stats.total}`,
     `🧾 Чек на проверке: ${stats.pending}`,
@@ -1345,11 +1344,11 @@ async function showRenewalCollection(ctx: Context, campaignId: string) {
     '', renewalListsText(campaign, seats),
   ].join('\n').slice(0, 4000)
   const kb = new InlineKeyboard()
-  if (campaign.status === 'active') kb.text('✅ Завершить сбор и выбрать дату', apCb('collection', campaignId, 'finish')).row()
-  kb.text('📅 Изменить дату', apCb('collection', campaignId, 'date')).row()
+  if (campaign.status === 'active' && stats.total > 0) kb.text('✅ Завершить сбор и выбрать дату', apCb('collection', campaignId, 'finish')).row()
+  if (campaign.status === 'completed' || stats.total > 0) kb.text(campaign.status === 'completed' ? '📅 Изменить дату продления' : '📅 Указать дату продления', apCb('collection', campaignId, 'date')).row()
   if (campaign.status === 'completed') kb.text('↩️ Возобновить сбор', apCb('collection', campaignId, 'reopen')).row()
-  kb.text('👥 Команды потока', apCb('stream', campaign.flowNumber, 'teams')).row()
-  kb.text('‹ Сборы', apCb('collections', campaign.status === 'completed' ? 'completed' : 'active', 0))
+  kb.text('👥 Команды потока', apCb('collection', campaignId, 'teams')).row()
+  kb.text('‹ Сборы', apCb('collections', 0))
   await render(ctx, text, kb, false)
 }
 
@@ -1357,7 +1356,7 @@ async function promptRenewalDate(ctx: Context, campaignId: string, finishRenewal
   const campaign = await getRenewalCampaign(campaignId)
   if (!campaign || !['active', 'completed'].includes(campaign.status)) throw new Error('Сбор не найден')
   getSession(ctx).adminPanelInput = { mode: 'renewal_date', campaignId, finishRenewal } as ApInput
-  await render(ctx, `Поток №${campaign.flowNumber}. Введи новую дату в формате ДД.ММ.ГГГГ:`, new InlineKeyboard().text('‹ Отмена', apCb('collection', campaignId)), false)
+  await render(ctx, `Поток №${campaign.flowNumber}. Введи дату продления в формате ДД.ММ.ГГГГ. ${campaign.status === 'completed' ? 'Она изменит дату потока и оплаченных команд.' : 'До завершения сбора она сохранится как плановая; дата потока пока не изменится.'}`, new InlineKeyboard().text('‹ Отмена', apCb('collection', campaignId)), false)
 }
 
 async function getStreamCounts(flowNumber: number) {
@@ -1471,7 +1470,7 @@ async function showDeleteStreamConfirm(ctx: Context, flowNumber: number) {
   )
 }
 
-async function showStreamTeamsMenu(ctx: Context, flowNumber: number) {
+async function showStreamTeamsMenu(ctx: Context, flowNumber: number, campaignId?: string) {
   const [teams, userIds] = await Promise.all([
     ap.adminGetTeamsInStream(flowNumber),
     ap.adminGetUserIdsInStream(flowNumber),
@@ -1481,10 +1480,10 @@ async function showStreamTeamsMenu(ctx: Context, flowNumber: number) {
   for (const t of teams) {
     const owner = await ap.adminGetUser(t.ownerId)
     const label = `👥 ${t.name} (${owner?.fio || t.ownerId})`
-    kb.text(label.slice(0, 60), apCb('stream', flowNumber, 'team', t._id.toString())).row()
+    kb.text(label.slice(0, 60), campaignId ? apCb('ct', campaignId, t._id.toString()) : apCb('stream', flowNumber, 'team', t._id.toString())).row()
   }
-  kb.text('➕ Добавить команду в поток', apCb('stream', flowNumber, 'addteam')).row()
-  kb.text('‹ К потоку', apCb('stream', flowNumber))
+  if (!campaignId) kb.text('➕ Добавить команду в поток', apCb('stream', flowNumber, 'addteam')).row()
+  kb.text(campaignId ? '‹ К сбору' : '‹ К потоку', campaignId ? apCb('collection', campaignId) : apCb('stream', flowNumber))
 
   const text = teams.length
     ? `👥 Команды в потоке #${flowNumber}\n\nКоманд: ${teams.length}\nПользователей: ${userIds.length}\n\nНажми на команду, чтобы открыть её карточку.`
@@ -1693,13 +1692,35 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
         await showStreamsList(ctx)
         break
       case 'collections':
-        await showRenewalCollections(ctx, rest[0] === 'completed' ? 'completed' : 'active', Number(rest[1] || 0))
+        await showRenewalCollections(ctx, Number(rest[0] === 'active' || rest[0] === 'completed' ? rest[1] || 0 : rest[0] || 0))
         break
+      case 'ct': {
+        const campaign = await getRenewalCampaign(rest[0])
+        if (!campaign) throw new Error('Сбор не найден')
+        await showTeamCard(ctx, rest[1], {
+          label: `‹ К командам потока #${campaign.flowNumber}`,
+          callback: apCb('collection', campaign.id, 'teams'),
+        })
+        break
+      }
       case 'collection': {
         const campaignId = rest[0]
         const action = rest[1]
         if (!action) await showRenewalCollection(ctx, campaignId)
-        else if (action === 'finish' || action === 'date') await promptRenewalDate(ctx, campaignId, action === 'finish')
+        else if (action === 'teams') {
+          const campaign = await getRenewalCampaign(campaignId)
+          if (!campaign) throw new Error('Сбор не найден')
+          await showStreamTeamsMenu(ctx, campaign.flowNumber, campaignId)
+        }
+        else if (action === 'finish' || action === 'date') {
+          if (action === 'finish') {
+            const campaign = await getRenewalCampaign(campaignId)
+            if (!campaign || campaign.status !== 'active') throw new Error('Активный сбор не найден')
+            await reconcileRenewalDevices(campaign)
+            if (!renewalStats(await ProPresenterRenewalSeatModel.find({ campaignId })).total) throw new Error('В сборе нет устройств')
+          }
+          await promptRenewalDate(ctx, campaignId, action === 'finish')
+        }
         else if (action === 'dateok') {
           const date = new Date(Number.parseInt(rest[2], 36))
           if (!Number.isFinite(date.getTime())) throw new Error('Дата не найдена. Введи её заново')
@@ -1845,7 +1866,7 @@ export async function handleAdminPanelText(ctx: Context): Promise<boolean> {
           .text('✅ Дата верна', apCb('collection', input.campaignId!, 'dateok', date.getTime().toString(36), ...(input.finishRenewal ? ['finish'] : []))).row()
           .text('✏️ Ввести заново', apCb('collection', input.campaignId!, input.finishRenewal ? 'finish' : 'date')).row()
           .text('‹ Отмена', apCb('collection', input.campaignId!))
-        await render(ctx, `Поток №${campaign.flowNumber}\nНовая дата: ${date.toLocaleDateString('ru-RU')}\n${input.finishRenewal ? 'После подтверждения сбор завершится. Продлено будет только то, что оплачено.' : 'Изменить дату на эту?'}`, kb, false)
+        await render(ctx, `Поток №${campaign.flowNumber}\nДата продления: ${date.toLocaleDateString('ru-RU')}\n${input.finishRenewal ? 'После подтверждения сбор завершится. Дата потока и оплаченных команд изменится; неоплаченные сохранят прежнюю дату.' : campaign.status === 'completed' ? 'Дата потока и оплаченных команд изменится на эту.' : 'Дата сохранится как плановая. Текущая дата потока пока не изменится.'}`, kb, false)
         break
       }
       case 'edit_product_price': {

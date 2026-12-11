@@ -12,6 +12,17 @@ async function answer(ctx: Context, text?: string, showAlert = false) {
   await ctx.answerCallbackQuery({ text, show_alert: showAlert }).catch(() => {})
 }
 
+async function renderAdminCard(ctx: any, text: string, keyboard: InlineKeyboard) {
+  if (ctx.callbackQuery?.message) {
+    try { await ctx.editMessageText(text, { reply_markup: keyboard }); return }
+    catch (error) {
+      if (String((error as any)?.description || error).includes('message is not modified')) return
+      throw error
+    }
+  }
+  await ctx.reply(text, { reply_markup: keyboard })
+}
+
 async function sendRenewalConfirmation(api: Api, userId: number, campaignId: string, teamId: string, flowNumber: number) {
   return api.sendMessage(userId, `Вы ответили, что будете продлевать поток ProPresenter №${flowNumber}. Действительно хотите продлить устройства вашей команды?`, {
     reply_markup: new InlineKeyboard()
@@ -69,13 +80,12 @@ export async function showRenewalEntry(ctx: any, campaignId: string) {
   await ctx.reply(`У вас несколько команд в потоке №${campaign.flowNumber}. Выберите команду для продления:`, { reply_markup: kb })
 }
 
-async function showAdminPreview(ctx: any, flowNumber: number) {
+async function showAdminPreview(ctx: any, flowNumber: number, notice?: string) {
   let preview: Awaited<ReturnType<typeof renewalPreview>>
   try { preview = await renewalPreview(flowNumber) }
   catch (error) {
-    await ctx.reply(`📡 Сбор продления · поток №${flowNumber}\n\n${error instanceof Error ? error.message : 'Проверьте данные потока'}`, {
-      reply_markup: new InlineKeyboard().text('✏️ Карточка потока', apCb('stream', flowNumber)),
-    })
+    await renderAdminCard(ctx, `📡 Сбор продления · поток №${flowNumber}\n\n${error instanceof Error ? error.message : 'Проверьте данные потока'}`,
+      new InlineKeyboard().text('✏️ Карточка потока', apCb('stream', flowNumber)))
     return
   }
   const { stream, teams, devices, existing } = preview
@@ -85,6 +95,7 @@ async function showAdminPreview(ctx: any, flowNumber: number) {
     chatTitle = chat && 'title' in chat ? chat.title : `ID ${stream.chatId} (бот не видит чат)`
   }
   const text = [
+    notice || '',
     `📡 Запуск продления · поток №${flowNumber}`,
     `Дата окончания: ${stream.expiresAt!.toLocaleDateString('ru-RU')}`,
     `Чат: ${chatTitle}`,
@@ -94,18 +105,18 @@ async function showAdminPreview(ctx: any, flowNumber: number) {
     `Цена за устройство: ${process.env.PROP_DEVICE_PRICE_RUB || 4000} ₽ или 40 USDT`,
     existing ? `Сбор для этой даты: ${existing.status}` : 'Сбор ещё не запускался',
     stream.status !== 'active' ? '⚠️ Поток закрыт' : '',
-    stream.expiresAt!.getTime() <= Date.now() ? '⚠️ Дата окончания уже прошла' : '',
+    stream.expiresAt!.getTime() <= Date.now() ? 'ℹ️ Прежняя дата потока прошла; сбор можно запустить вручную' : '',
     !stream.chatId ? '⚠️ Чат для опроса не привязан' : '',
     !devices.length ? '⚠️ Нет подтверждённых устройств' : '',
     '',
     'Проверьте данные перед отправкой. После запуска условия этого сбора сохраняются.',
   ].join('\n')
   const kb = new InlineKeyboard()
-  if ((!existing || existing.status === 'preparing') && stream.status === 'active' && stream.expiresAt!.getTime() > Date.now() && stream.chatId && devices.length) kb.text('📣 Отправить опрос в чат', `pr:a:launch:${flowNumber}`).row()
+  if ((!existing || existing.status === 'preparing') && stream.status === 'active' && stream.chatId && devices.length) kb.text('📣 Отправить опрос в чат', `pr:a:launch:${flowNumber}`).row()
   if (existing?.status === 'active') kb.text('📊 Открыть текущий сбор', `pr:a:lists:${existing.id}`).row()
   kb.text('✏️ Редактировать поток', apCb('stream', flowNumber)).row()
   kb.text('‹ К списку потоков', apCb('streams'))
-  await ctx.reply(text, { reply_markup: kb })
+  await renderAdminCard(ctx, text.trim(), kb)
 }
 
 async function showAdminLists(ctx: any, campaignId: string) {
@@ -127,7 +138,7 @@ export async function handleRenewalCallback(ctx: any, data: string): Promise<boo
       else if (action === 'launch') {
         const campaign = await launchRenewal(ctx.api, Number(value), ctx.from.id)
         const saved = await getRenewalCampaign(campaign.id)
-        await ctx.reply(`✅ Опрос потока №${campaign.flowNumber} отправлен.${saved?.summaryMessageId ? ' Сводка создана в теме статистики.' : ' Сводку пока не удалось опубликовать; проверьте доступ бота к теме 209.'}`)
+        await showAdminPreview(ctx, campaign.flowNumber, `✅ Опрос отправлен в чат потока.${saved?.summaryMessageId ? '' : ' Сводку пока не удалось опубликовать; проверьте тему статистики.'}`)
       } else if (action === 'lists') await showAdminLists(ctx, value)
       else if (action === 'summary') await setRenewalSummaryView(ctx.api, value, 'summary')
       else if (action === 'convert') {
