@@ -338,7 +338,7 @@ export function renewalDecisionsFinal(stats: ReturnType<typeof renewalStats>) {
 }
 
 export function renewalListsText(campaign: { flowNumber: number }, seats: Array<{ teamName: string; ownerId: number; vote: string; paymentStatus: string; devices?: Array<{ name?: string | null; active?: boolean; vote?: string; paymentStatus: string }> }>) {
-  const items = seats.flatMap((seat) => seat.devices ? seat.devices.filter((device) => device.active !== false).map((device) => ({ ...seat, vote: device.vote || 'none', paymentStatus: device.paymentStatus, label: `${device.name} · ${seat.teamName}` })) : [{ ...seat, label: seat.teamName }])
+  const items = seats.flatMap((seat) => seat.devices ? seat.devices.filter((device) => device.active !== false).map((device) => ({ ownerId: seat.ownerId, vote: device.vote || 'none', paymentStatus: device.paymentStatus, label: `${device.name} · ${seat.teamName}` })) : [{ ownerId: seat.ownerId, vote: seat.vote, paymentStatus: seat.paymentStatus, label: seat.teamName }])
   const group = (predicate: (seat: typeof items[number]) => boolean) => items.filter(predicate)
     .map((seat) => `• ${seat.label} · ID ${seat.ownerId}`).join('\n') || '—'
   return [
