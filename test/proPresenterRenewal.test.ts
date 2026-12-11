@@ -232,13 +232,13 @@ test('released devices keep their historical answer but leave the active statist
   const teamId = '507f1f77bcf86cd799439020'
   const activeId = '507f1f77bcf86cd799439021'
   const releasedId = '507f1f77bcf86cd799439022'
-  const seat: any = { devices: [
+  const seat: any = { teamId, devices: [
     { deviceId: activeId, name: 'Mac', vote: 'yes', paymentStatus: 'none' },
     { deviceId: releasedId, name: 'Old PC', vote: 'no', paymentStatus: 'none' },
   ], async save() { return this } }
   t.mock.method(ProPresenterDeviceModel as any, 'find', async () => [{ id: activeId, name: 'Mac', teamId, flowNumber: 2, paidThrough: null }])
   t.mock.method(TeamModel as any, 'find', async () => [{ _id: teamId, name: 'Команда', ownerId: 10 }])
-  t.mock.method(ProPresenterRenewalSeatModel as any, 'findOne', async () => seat)
+  t.mock.method(ProPresenterRenewalSeatModel as any, 'find', async () => [seat])
   t.mock.method(ProPresenterRenewalSeatModel as any, 'updateMany', async () => ({}))
 
   await reconcileRenewalDevices({ _id: campaignId, billingMode: 'device', flowNumber: 2, cycleEndsAt: new Date('2027-01-01') })

@@ -1310,24 +1310,26 @@ async function showStreamsMenu(ctx: Context) {
 
 async function showRenewalCollections(ctx: Context, page: number) {
   const safePage = Number.isSafeInteger(page) && page >= 0 ? page : 0
-  const active = await ProPresenterRenewalCampaignModel.find({ status: 'active' }).sort({ createdAt: -1 })
-  const campaigns: Array<{ campaign: typeof active[number]; stats: ReturnType<typeof renewalStats> }> = []
-  for (const campaign of active) {
-    if (!campaign.groupMessageId) continue
+  const filter = { status: 'active', groupMessageId: { $gt: 0 } }
+  const [active, total] = await Promise.all([
+    ProPresenterRenewalCampaignModel.find(filter).sort({ createdAt: -1 }).skip(safePage * 10).limit(10),
+    ProPresenterRenewalCampaignModel.countDocuments(filter),
+  ])
+  const campaigns = await Promise.all(active.map(async (campaign) => {
     await reconcileRenewalDevices(campaign)
     const stats = renewalStats(await ProPresenterRenewalSeatModel.find({ campaignId: campaign.id }))
-    campaigns.push({ campaign, stats })
-  }
+    return { campaign, stats }
+  }))
   const kb = new InlineKeyboard()
-  for (const { campaign, stats } of campaigns.slice(safePage * 10, safePage * 10 + 10)) {
+  for (const { campaign, stats } of campaigns) {
     const mark = renewalDecisionsFinal(stats) ? '✅ Готов' : '⏳'
     kb.text(`${mark} Поток №${campaign.flowNumber} · ${stats.paid}/${stats.total}`, apCb('collection', campaign.id)).row()
   }
   if (safePage > 0) kb.text('‹ Назад', apCb('collections', safePage - 1))
-  if (campaigns.length > (safePage + 1) * 10) kb.text('Далее ›', apCb('collections', safePage + 1))
-  if (safePage > 0 || campaigns.length > (safePage + 1) * 10) kb.row()
+  if (total > (safePage + 1) * 10) kb.text('Далее ›', apCb('collections', safePage + 1))
+  if (safePage > 0 || total > (safePage + 1) * 10) kb.row()
   kb.text('‹ Потоки ProPresenter', apCb('streams_home'))
-  await render(ctx, campaigns.length ? 'Идут сборы ProPresenter. ✅ Готов — все оплатили или отказались; подтверди дату, чтобы завершить. ⏳ — ждём решения или оплаты.' : 'Сейчас нет потоков, по которым идёт сбор.', kb, false)
+  await render(ctx, total ? 'Идут сборы ProPresenter. ✅ Готов — все оплатили или отказались; подтверди дату, чтобы завершить. ⏳ — ждём решения или оплаты.' : 'Сейчас нет потоков, по которым идёт сбор.', kb, false)
 }
 
 async function showRenewalCollection(ctx: Context, campaignId: string) {
@@ -1376,13 +1378,11 @@ async function getStreamCounts(flowNumber: number) {
 
 async function showStreamsList(ctx: Context) {
   const streams = await ap.adminGetAllStreams()
-  const streamCounts = await Promise.all(
-    streams.map((stream) => getStreamCounts(stream.flowNumber))
-  )
+  const streamCounts = await ap.adminGetAllStreamCounts(streams.map((stream) => stream.flowNumber))
   const kb = new InlineKeyboard()
-  for (const [index, s] of streams.entries()) {
+  for (const s of streams) {
     const statusIcon = s.status === 'active' ? '5433776994066111727' : '5433942135558643707'
-    const { teamCount, userCount } = streamCounts[index]
+    const { teamCount, userCount } = streamCounts.get(s.flowNumber) || { teamCount: 0, userCount: 0 }
     kb.text(
       `Поток #${s.flowNumber} · команд: ${teamCount} · пользователей: ${userCount}`,
       apCb('stream', s.flowNumber)

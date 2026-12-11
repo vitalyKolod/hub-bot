@@ -72,17 +72,27 @@ function renewalTargetDate(campaign: { cycleEndsAt: Date; targetEndsAt?: Date | 
 
 export async function reconcileRenewalDevices(campaign: any) {
   if (campaign.billingMode !== 'device') return
-  const devices = await ProPresenterDeviceModel.find({ flowNumber: campaign.flowNumber, status: 'active' })
+  const [devices, existingSeats] = await Promise.all([
+    ProPresenterDeviceModel.find({ flowNumber: campaign.flowNumber, status: 'active' }),
+    ProPresenterRenewalSeatModel.find({ campaignId: campaign._id }),
+  ])
   const teamIds = [...new Set(devices.map((device) => device.teamId))]
   const teams = await TeamModel.find({ _id: { $in: teamIds } })
   const target = renewalTargetDate(campaign)
   const activeIds = new Set<string>()
-  for (const team of teams) {
+  const seatsByTeam = new Map(existingSeats.map((seat) => [seat.teamId, seat]))
+  const devicesByTeam = new Map<string, typeof devices>()
+  for (const device of devices) {
+    const owned = devicesByTeam.get(device.teamId) || []
+    owned.push(device)
+    devicesByTeam.set(device.teamId, owned)
+  }
+  await Promise.all(teams.map(async (team) => {
     const teamId = String(team._id)
-    const owned = devices.filter((device) => device.teamId === teamId)
-    if (!owned.length) continue
+    const owned = devicesByTeam.get(teamId) || []
+    if (!owned.length) return
     activeIds.add(teamId)
-    let seat = await ProPresenterRenewalSeatModel.findOne({ campaignId: campaign._id, teamId })
+    let seat = seatsByTeam.get(teamId)
     if (!seat) seat = new ProPresenterRenewalSeatModel({ campaignId: campaign._id, teamId, teamName: team.name, ownerId: team.ownerId })
     const previous = new Map((seat.devices || []).map((state: any) => [state.deviceId, state]))
     const current = owned.map((device) => {
@@ -98,7 +108,7 @@ export async function reconcileRenewalDevices(campaign: any) {
     seat.teamName = team.name
     seat.ownerId = team.ownerId
     await seat.save()
-  }
+  }))
   await ProPresenterRenewalSeatModel.updateMany({ campaignId: campaign._id, teamId: { $nin: [...activeIds] } }, { $set: { 'devices.$[].active': false } })
 }
 

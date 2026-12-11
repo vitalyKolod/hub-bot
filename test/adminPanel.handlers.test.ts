@@ -77,8 +77,7 @@ test('ProPresenter streams menu opens the list with custom status icons', async 
       { flowNumber: 10, status: 'closed' },
     ],
   }))
-  t.mock.method(TeamModel as any, 'countDocuments', async () => 0)
-  t.mock.method(TeamModel as any, 'find', async () => [])
+  t.mock.method(TeamModel as any, 'find', () => ({ select: () => ({ lean: async () => [] }) }))
   const { ctx: list, edits: listEdits } = callbackContext(111, apCb('streams'))
   await handleAdminPanelCallback(list, list.callbackQuery.data)
   const buttons = keyboardButtons(listEdits[0])
@@ -119,8 +118,10 @@ test('collections show started flows, including those without devices, and teams
   const notStarted: any = { id: '507f1f77bcf86cd799439014', flowNumber: 3, status: 'active', billingMode: 'team' }
   t.mock.method(ProPresenterRenewalCampaignModel as any, 'find', (query: any) => {
     assert.equal(query.status, 'active')
-    return { async sort() { return [active, paying, notStarted] } }
+    assert.deepEqual(query.groupMessageId, { $gt: 0 })
+    return { sort: () => ({ skip: () => ({ limit: async () => [active, paying] }) }) }
   })
+  t.mock.method(ProPresenterRenewalCampaignModel as any, 'countDocuments', async () => 2)
   t.mock.method(ProPresenterRenewalCampaignModel as any, 'findById', async () => active)
   t.mock.method(ProPresenterRenewalSeatModel as any, 'find', async (query: any) => query.campaignId === paidId ? [
     { vote: 'none', paymentStatus: 'paid', devices: [{ active: true, paymentStatus: 'paid' }] },

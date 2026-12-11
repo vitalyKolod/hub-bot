@@ -7,10 +7,37 @@ import { SupportTicketModel } from '../src/models/SupportTicket.js'
 import { TeamModel } from '../src/models/Team.js'
 import { TeamInviteModel } from '../src/models/TeamInvite.js'
 import { UserModel } from '../src/models/User.js'
-import { adminDeleteUser, adminUpdateStream } from '../src/services/adminPanel.service.js'
+import { adminDeleteUser, adminGetAllStreamCounts, adminUpdateStream } from '../src/services/adminPanel.service.js'
 import { AuditLogModel } from '../src/models/AuditLog.js'
 import { Yandex360MemberModel, Yandex360RequestModel } from '../src/models/Yandex360.js'
 import { ProPresenterStreamModel } from '../src/models/ProPresenterStream.js'
+
+test('stream list counts teams and registered unique users across flows with batched reads', async (t) => {
+  let teamFilter: any
+  let userFilter: any
+  t.mock.method(TeamModel as any, 'find', (filter: any) => {
+    teamFilter = filter
+    return { select: () => ({ lean: async () => [
+      { ownerId: 10, members: [{ telegramId: 20, status: 'active' }, { telegramId: 30, status: 'pending' }], subscriptions: { propresenter: { meta: { flowNumber: 7 } } } },
+      { ownerId: 20, members: [{ telegramId: 10, status: 'active' }], subscriptions: { propresenter: { meta: { flowNumber: 7 } } } },
+      { ownerId: 40, members: [{ telegramId: 20, status: 'active' }], subscriptions: { propresenter: { meta: { flowNumber: 12 } } } },
+    ] }) }
+  })
+  t.mock.method(UserModel as any, 'find', (filter: any) => {
+    userFilter = filter
+    return { select: () => ({ lean: async () => [{ telegramId: 10 }, { telegramId: 20 }, { telegramId: 40 }] }) }
+  })
+
+  const counts = await adminGetAllStreamCounts([7, 12, 15])
+  assert.deepEqual(teamFilter, {
+    'subscriptions.propresenter.status': 'active',
+    'subscriptions.propresenter.meta.flowNumber': { $in: [7, 12, 15] },
+  })
+  assert.deepEqual(userFilter, { telegramId: { $in: [10, 20, 40] }, reg: 'done' })
+  assert.deepEqual(counts.get(7), { teamCount: 2, userCount: 2 })
+  assert.deepEqual(counts.get(12), { teamCount: 1, userCount: 2 })
+  assert.equal(counts.has(15), false)
+})
 
 test('changing stream credentials updates active and expired team copies', async (t) => {
   let filter: any

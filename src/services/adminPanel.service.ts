@@ -673,6 +673,36 @@ export async function adminGetAllStreams() {
   return ProPresenterStreamModel.find().sort({ flowNumber: 1 })
 }
 
+/** Счётчики списка потоков одним чтением команд и одним чтением пользователей. */
+export async function adminGetAllStreamCounts(flowNumbers: number[]) {
+  const teams = await TeamModel.find({
+    'subscriptions.propresenter.status': 'active',
+    'subscriptions.propresenter.meta.flowNumber': { $in: flowNumbers },
+  }).select({ ownerId: 1, members: 1, 'subscriptions.propresenter.meta.flowNumber': 1 }).lean()
+
+  const counts = new Map<number, { teamCount: number; userCount: number }>()
+  const memberIdsByFlow = new Map<number, Set<number>>()
+  for (const team of teams) {
+    const flowNumber = Number(team.subscriptions?.propresenter?.meta?.flowNumber)
+    if (!memberIdsByFlow.has(flowNumber)) memberIdsByFlow.set(flowNumber, new Set())
+    const memberIds = memberIdsByFlow.get(flowNumber)!
+    counts.set(flowNumber, { teamCount: (counts.get(flowNumber)?.teamCount || 0) + 1, userCount: 0 })
+    memberIds.add(team.ownerId)
+    for (const member of team.members) if (member.status === 'active') memberIds.add(member.telegramId)
+  }
+
+  const allMemberIds = [...new Set([...memberIdsByFlow.values()].flatMap((ids) => [...ids]))]
+  if (allMemberIds.length) {
+    const users = await UserModel.find({ telegramId: { $in: allMemberIds }, reg: 'done' })
+      .select({ telegramId: 1, _id: 0 }).lean()
+    const registeredIds = new Set(users.map((user) => user.telegramId))
+    for (const [flowNumber, memberIds] of memberIdsByFlow) {
+      counts.get(flowNumber)!.userCount = [...memberIds].filter((id) => registeredIds.has(id)).length
+    }
+  }
+  return counts
+}
+
 export async function adminGetStream(flowNumber: number) {
   return ProPresenterStreamModel.findOne({ flowNumber })
 }
