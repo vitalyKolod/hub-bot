@@ -183,6 +183,18 @@ test('renewal launch preview edits its original message even when the stream is 
   assert.match(edits[0].text, /Поток не найден/)
 })
 
+test('checking a stream from a reminder sends a separate admin message', async (t) => {
+  t.mock.method(ProPresenterStreamModel as any, 'findOne', async () => null)
+  for (const data of ['pr:a:noticepreview:15', 'pr:a:preview:15']) {
+    const { ctx, edits, replies } = callbackContext(111, data)
+    ctx.callbackQuery.message.text = '🔔 Поток ProPresenter №15\nСрок подписки истёк.'
+    assert.equal(await handleRenewalCallback(ctx, data), true)
+    assert.equal(edits.length, 0)
+    assert.equal(replies.length, 1)
+    assert.match(replies[0].text, /Поток не найден/)
+  }
+})
+
 test('an active stream with an expired old date can still start a renewal poll', async (t) => {
   t.mock.method(ProPresenterStreamModel as any, 'findOne', async () => ({ flowNumber: 14, status: 'active',
     expiresAt: new Date('2026-01-01'), chatId: -1001234567890 }))

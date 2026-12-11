@@ -69,7 +69,7 @@ async function notifyAdmin(
   const productName = getProduct(productId)?.name || productId
   const callbackData =
     productId === 'propresenter'
-      ? `pr:a:preview:${flowNumber}`
+      ? `pr:a:noticepreview:${flowNumber}`
       : `renew:t:${team._id}:${productId}:${expiryToken(expiresAt)}`
   const scope =
     productId === 'propresenter'
@@ -79,7 +79,7 @@ async function notifyAdmin(
   try {
     await bot.api.sendMessage(
       adminGroupId,
-      `🔔 ${scope}\nДо окончания осталось ${remaining} дн.\nДата: ${expiresAt.toLocaleDateString('ru-RU')}`,
+      `🔔 ${scope}\n${expiresAt <= new Date() ? 'Срок подписки истёк.' : `До окончания осталось ${remaining} дн.`}\nДата окончания: ${expiresAt.toLocaleDateString('ru-RU')}`,
       {
         ...(productId === 'propresenter' && PROP_RENEWAL_STATS_THREAD_ID
           ? { message_thread_id: PROP_RENEWAL_STATS_THREAD_ID }

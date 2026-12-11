@@ -12,8 +12,8 @@ async function answer(ctx: Context, text?: string, showAlert = false) {
   await ctx.answerCallbackQuery({ text, show_alert: showAlert }).catch(() => {})
 }
 
-async function renderAdminCard(ctx: any, text: string, keyboard: InlineKeyboard) {
-  if (ctx.callbackQuery?.message) {
+async function renderAdminCard(ctx: any, text: string, keyboard: InlineKeyboard, sendNew = false) {
+  if (!sendNew && ctx.callbackQuery?.message) {
     try { await ctx.editMessageText(text, { reply_markup: keyboard }); return }
     catch (error) {
       if (String((error as any)?.description || error).includes('message is not modified')) return
@@ -80,12 +80,12 @@ export async function showRenewalEntry(ctx: any, campaignId: string) {
   await ctx.reply(`У вас несколько команд в потоке №${campaign.flowNumber}. Выберите команду для продления:`, { reply_markup: kb })
 }
 
-async function showAdminPreview(ctx: any, flowNumber: number, notice?: string) {
+async function showAdminPreview(ctx: any, flowNumber: number, notice?: string, sendNew = false) {
   let preview: Awaited<ReturnType<typeof renewalPreview>>
   try { preview = await renewalPreview(flowNumber) }
   catch (error) {
     await renderAdminCard(ctx, `📡 Сбор продления · поток №${flowNumber}\n\n${error instanceof Error ? error.message : 'Проверьте данные потока'}`,
-      new InlineKeyboard().text('✏️ Карточка потока', apCb('stream', flowNumber)))
+      new InlineKeyboard().text('✏️ Карточка потока', apCb('stream', flowNumber)), sendNew)
     return
   }
   const { stream, teams, devices, existing } = preview
@@ -116,7 +116,7 @@ async function showAdminPreview(ctx: any, flowNumber: number, notice?: string) {
   if (existing?.status === 'active') kb.text('📊 Открыть текущий сбор', `pr:a:lists:${existing.id}`).row()
   kb.text('✏️ Редактировать поток', apCb('stream', flowNumber)).row()
   kb.text('‹ К списку потоков', apCb('streams'))
-  await renderAdminCard(ctx, text.trim(), kb)
+  await renderAdminCard(ctx, text.trim(), kb, sendNew)
 }
 
 async function showAdminLists(ctx: any, campaignId: string) {
@@ -134,7 +134,10 @@ export async function handleRenewalCallback(ctx: any, data: string): Promise<boo
       }
       const action = parts[2]
       const value = parts[3]
-      if (action === 'preview') await showAdminPreview(ctx, Number(value))
+      if (action === 'preview' || action === 'noticepreview') {
+        const fromReminder = action === 'noticepreview' || ctx.callbackQuery?.message?.text?.startsWith('🔔 Поток ProPresenter')
+        await showAdminPreview(ctx, Number(value), undefined, fromReminder)
+      }
       else if (action === 'launch') {
         const campaign = await launchRenewal(ctx.api, Number(value), ctx.from.id)
         const saved = await getRenewalCampaign(campaign.id)
