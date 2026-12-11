@@ -33,7 +33,7 @@ import {
   ADMIN_MANAGEMENT_ICONS,
 } from '../constants/admin-panel.js'
 import * as ap from '../services/adminPanel.service.js'
-import { getActiveRenewalForFlow, getRenewalCampaign, reconcileRenewalDevices, renewalListsText, renewalStats, setRenewalTargetDate, changeCompletedRenewalDate, completeRenewal, reopenRenewal, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
+import { getActiveRenewalForFlow, getRenewalCampaign, reconcileRenewalDevices, renewalListsText, renewalStats, renewalDecisionsFinal, setRenewalTargetDate, changeCompletedRenewalDate, completeRenewal, reopenRenewal, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
 import { ProPresenterRenewalCampaignModel, ProPresenterRenewalSeatModel } from '../models/ProPresenterRenewal.js'
 import { listFlowDevices, listTeamDevices, DEVICE_ICON } from '../services/proPresenterDevice.service.js'
 import { SUPPORT_GROUP_ID } from '../config/env.js'
@@ -1302,7 +1302,7 @@ function parseFlowNumberInput(text: string): number {
 async function showStreamsMenu(ctx: Context) {
   const kb = new InlineKeyboard()
     .text('Потоки', apCb('streams')).icon(ADMIN_MANAGEMENT_ICONS.streams).row()
-    .text('Сборы', apCb('collections', 0)).icon(ADMIN_MANAGEMENT_ICONS.streams).row()
+    .text('📊 Сборы', apCb('collections', 0)).row()
     .text('➕ Новый поток', apCb('stream_new')).row()
     .text('‹ Меню', apCb('menu'))
   await render(ctx, 'Потоки ProPresenter', kb, false)
@@ -1310,19 +1310,24 @@ async function showStreamsMenu(ctx: Context) {
 
 async function showRenewalCollections(ctx: Context, page: number) {
   const safePage = Number.isSafeInteger(page) && page >= 0 ? page : 0
-  const campaigns = await ProPresenterRenewalCampaignModel.find({ status: { $in: ['active', 'completed'] } }).sort({ createdAt: -1 }).skip(safePage * 10).limit(11)
-  const kb = new InlineKeyboard()
-  for (const campaign of campaigns.slice(0, 10)) {
-    if (campaign.status === 'active') await reconcileRenewalDevices(campaign)
+  const active = await ProPresenterRenewalCampaignModel.find({ status: 'active' }).sort({ createdAt: -1 })
+  const campaigns: Array<{ campaign: typeof active[number]; stats: ReturnType<typeof renewalStats> }> = []
+  for (const campaign of active) {
+    if (!campaign.groupMessageId) continue
+    await reconcileRenewalDevices(campaign)
     const stats = renewalStats(await ProPresenterRenewalSeatModel.find({ campaignId: campaign.id }))
-    const mark = campaign.status === 'completed' ? '✅' : '⏳'
+    campaigns.push({ campaign, stats })
+  }
+  const kb = new InlineKeyboard()
+  for (const { campaign, stats } of campaigns.slice(safePage * 10, safePage * 10 + 10)) {
+    const mark = renewalDecisionsFinal(stats) ? '✅ Готов' : '⏳'
     kb.text(`${mark} Поток №${campaign.flowNumber} · ${stats.paid}/${stats.total}`, apCb('collection', campaign.id)).row()
   }
   if (safePage > 0) kb.text('‹ Назад', apCb('collections', safePage - 1))
-  if (campaigns.length > 10) kb.text('Далее ›', apCb('collections', safePage + 1))
-  if (safePage > 0 || campaigns.length > 10) kb.row()
+  if (campaigns.length > (safePage + 1) * 10) kb.text('Далее ›', apCb('collections', safePage + 1))
+  if (safePage > 0 || campaigns.length > (safePage + 1) * 10) kb.row()
   kb.text('‹ Потоки ProPresenter', apCb('streams_home'))
-  await render(ctx, campaigns.length ? 'Сборы ProPresenter. ✅ — завершён; ⏳ — ещё собирается. Оплаты показаны рядом с потоком.' : 'Сборов в этом разделе пока нет.', kb, false)
+  await render(ctx, campaigns.length ? 'Идут сборы ProPresenter. ✅ Готов — все оплатили или отказались; подтверди дату, чтобы завершить. ⏳ — ждём решения или оплаты.' : 'Сейчас нет потоков, по которым идёт сбор.', kb, false)
 }
 
 async function showRenewalCollection(ctx: Context, campaignId: string) {
@@ -1341,14 +1346,15 @@ async function showRenewalCollection(ctx: Context, campaignId: string) {
     `👍 Ждём оплату: ${stats.yes}`,
     `👎 Не продлевают: ${stats.no}`,
     `🤷 Без ответа: ${stats.silent}`,
+    campaign.status === 'active' && renewalDecisionsFinal(stats) ? '✅ Все решения приняты. Подтверди дату, чтобы завершить сбор.' : '',
     '', renewalListsText(campaign, seats),
   ].join('\n').slice(0, 4000)
   const kb = new InlineKeyboard()
-  if (campaign.status === 'active' && stats.total > 0) kb.text('✅ Завершить сбор и выбрать дату', apCb('collection', campaignId, 'finish')).row()
+  if (campaign.status === 'active' && stats.total > 0) kb.text(renewalDecisionsFinal(stats) ? '✅ Подтвердить дату и завершить' : '✅ Завершить сбор досрочно', apCb('collection', campaignId, 'finish')).row()
   if (campaign.status === 'completed' || stats.total > 0) kb.text(campaign.status === 'completed' ? '📅 Изменить дату продления' : '📅 Указать дату продления', apCb('collection', campaignId, 'date')).row()
   if (campaign.status === 'completed') kb.text('↩️ Возобновить сбор', apCb('collection', campaignId, 'reopen')).row()
   kb.text('👥 Команды потока', apCb('collection', campaignId, 'teams')).row()
-  kb.text('‹ Сборы', apCb('collections', 0))
+  kb.text(campaign.status === 'completed' ? '‹ К потоку' : '‹ Сборы', campaign.status === 'completed' ? apCb('stream', campaign.flowNumber) : apCb('collections', 0))
   await render(ctx, text, kb, false)
 }
 
@@ -1396,7 +1402,9 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
   }
 
   const { teamCount, userCount } = await getStreamCounts(flowNumber)
-  const renewal = await getActiveRenewalForFlow(flowNumber)
+  const activeRenewal = await getActiveRenewalForFlow(flowNumber)
+  const renewal = activeRenewal?.groupMessageId ? activeRenewal : null
+  const completedRenewal = await ProPresenterRenewalCampaignModel.findOne({ flowNumber, status: 'completed' }).sort({ completedAt: -1 })
   const devices = await listFlowDevices(flowNumber)
 
   const text =
@@ -1431,7 +1439,8 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
     .row()
     .text('📣 Начать сбор продления', `pr:a:preview:${flowNumber}`)
     .row()
-  if (renewal) kb.text('📊 Текущий сбор продления', `pr:a:lists:${renewal.id}`).row()
+  if (renewal) kb.text('📊 Текущий сбор продления', apCb('collection', renewal.id)).row()
+  if (completedRenewal) kb.text('📊 Последний завершённый сбор', apCb('collection', completedRenewal.id)).row()
   kb
     .text('🗑 Удалить поток', apCb('stream', flowNumber, 'delete'))
     .row()

@@ -8,7 +8,7 @@ import { GroupAccessRevocationModel } from '../src/models/GroupAccessRevocation.
 import { AuditLogModel } from '../src/models/AuditLog.js'
 import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../src/models/ProPresenterDevice.js'
 import { acceptPayment, createPayment } from '../src/services/payment.service.js'
-import { eligibleSeats, renewalStats, renewalPollKeyboard, renewalListsText, voteForDevice, declineTeamDevices, reconcileRenewalDevices, completeRenewal, reverseRenewalPayment, setRenewalTargetDate } from '../src/services/proPresenterRenewal.service.js'
+import { eligibleSeats, renewalStats, renewalDecisionsFinal, renewalPollKeyboard, renewalListsText, voteForDevice, declineTeamDevices, reconcileRenewalDevices, completeRenewal, reverseRenewalPayment, setRenewalTargetDate } from '../src/services/proPresenterRenewal.service.js'
 import { runReminders } from '../src/services/reminder.service.js'
 import { sendDeviceChoices } from '../src/handlers/proPresenterRenewal.handlers.js'
 
@@ -121,6 +121,19 @@ test('one seat appears in exactly one renewal category even after paying without
     { vote: 'no', paymentStatus: 'none' },
     { vote: 'none', paymentStatus: 'none' },
   ]), { total: 5, paid: 2, yes: 0, no: 1, silent: 1, pending: 1 })
+})
+
+test('a collection is ready only when every device is paid or declines renewal', () => {
+  assert.equal(renewalDecisionsFinal(renewalStats([
+    { vote: 'none', paymentStatus: 'paid' }, { vote: 'no', paymentStatus: 'none' },
+  ])), true)
+  assert.equal(renewalDecisionsFinal(renewalStats([
+    { vote: 'none', paymentStatus: 'paid' }, { vote: 'yes', paymentStatus: 'none' },
+  ])), false)
+  assert.equal(renewalDecisionsFinal(renewalStats([
+    { vote: 'none', paymentStatus: 'paid' }, { vote: 'none', paymentStatus: 'pending' },
+  ])), false)
+  assert.equal(renewalDecisionsFinal(renewalStats([])), false)
 })
 
 test('renewal statistics count devices, including several devices in one team', () => {

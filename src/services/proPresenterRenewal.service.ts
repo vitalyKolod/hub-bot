@@ -323,6 +323,10 @@ export function renewalStats(seats: Array<{ vote: string; paymentStatus: string;
   return { total: items.length, paid, yes, no, silent, pending }
 }
 
+export function renewalDecisionsFinal(stats: ReturnType<typeof renewalStats>) {
+  return stats.total > 0 && stats.paid + stats.no === stats.total
+}
+
 export function renewalListsText(campaign: { flowNumber: number }, seats: Array<{ teamName: string; ownerId: number; vote: string; paymentStatus: string; devices?: Array<{ name?: string | null; active?: boolean; vote?: string; paymentStatus: string }> }>) {
   const items = seats.flatMap((seat) => seat.devices ? seat.devices.filter((device) => device.active !== false).map((device) => ({ ...seat, vote: device.vote || 'none', paymentStatus: device.paymentStatus, label: `${device.name} · ${seat.teamName}` })) : [{ ...seat, label: seat.teamName }])
   const group = (predicate: (seat: typeof items[number]) => boolean) => items.filter(predicate)
@@ -367,7 +371,7 @@ export async function syncRenewalSummary(api: Api, campaignId: string, allowRecr
     `📡 ProPresenter · поток №${campaign.flowNumber}`,
     `Период: до ${campaign.cycleEndsAt.toLocaleDateString('ru-RU')}`,
     `После продления: ${renewalTargetDate(campaign).toLocaleDateString('ru-RU')}`,
-    `Статус сбора: ${campaign.status === 'completed' ? 'завершён' : 'идёт'}`,
+    `Статус сбора: ${campaign.status === 'completed' ? 'завершён' : renewalDecisionsFinal(stats) ? 'все решения получены, ожидает подтверждения даты' : 'идёт'}`,
     `Устройств в сборе: ${stats.total}`,
     '',
     `💸 Оплачено: ${stats.paid}/${stats.total}`,

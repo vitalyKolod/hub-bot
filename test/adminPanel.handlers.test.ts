@@ -67,10 +67,9 @@ test('ProPresenter streams menu opens the list with custom status icons', async 
   const { ctx: home, edits: homeEdits } = callbackContext(111, apCb('streams_home'))
   await handleAdminPanelCallback(home, home.callbackQuery.data)
   assert.deepEqual(keyboardButtons(homeEdits[0]).map((button) => button.text), [
-    'Потоки', 'Сборы', '➕ Новый поток', '‹ Меню',
+    'Потоки', '📊 Сборы', '➕ Новый поток', '‹ Меню',
   ])
   assert.equal(keyboardButtons(homeEdits[0])[0].icon_custom_emoji_id, '5251272469175631339')
-  assert.equal(keyboardButtons(homeEdits[0])[1].icon_custom_emoji_id, '5251272469175631339')
 
   t.mock.method(ProPresenterStreamModel as any, 'find', () => ({
     sort: async () => [
@@ -112,25 +111,30 @@ test('renewal completion date is deleted and confirmed in the existing admin mes
   assert.ok(Buffer.byteLength(confirm!.callback_data!) <= 64)
 })
 
-test('collections share one list, and an empty collection returns from teams to its own card', async (t) => {
+test('collections show started flows, including those without devices, and teams return to the collection card', async (t) => {
   const activeId = '507f1f77bcf86cd799439012'
-  const completedId = '507f1f77bcf86cd799439013'
-  const active: any = { id: activeId, flowNumber: 8, status: 'active', billingMode: 'team' }
-  const completed: any = { id: completedId, flowNumber: 9, status: 'completed' }
+  const paidId = '507f1f77bcf86cd799439013'
+  const active: any = { id: activeId, flowNumber: 8, status: 'active', billingMode: 'team', groupMessageId: 100 }
+  const paying: any = { id: paidId, flowNumber: 2, status: 'active', billingMode: 'team', groupMessageId: 101 }
+  const notStarted: any = { id: '507f1f77bcf86cd799439014', flowNumber: 3, status: 'active', billingMode: 'team' }
   t.mock.method(ProPresenterRenewalCampaignModel as any, 'find', (query: any) => {
-    assert.deepEqual(query.status.$in, ['active', 'completed'])
-    return { sort() { return this }, skip() { return this }, async limit() { return [active, completed] } }
+    assert.equal(query.status, 'active')
+    return { async sort() { return [active, paying, notStarted] } }
   })
   t.mock.method(ProPresenterRenewalCampaignModel as any, 'findById', async () => active)
-  t.mock.method(ProPresenterRenewalSeatModel as any, 'find', async () => [])
+  t.mock.method(ProPresenterRenewalSeatModel as any, 'find', async (query: any) => query.campaignId === paidId ? [
+    { vote: 'none', paymentStatus: 'paid', devices: [{ active: true, paymentStatus: 'paid' }] },
+    { vote: 'none', paymentStatus: 'none', devices: [{ active: true, paymentStatus: 'none' }] },
+  ] : [])
   t.mock.method(ProPresenterStreamModel as any, 'findOne', async () => ({ expiresAt: new Date('2027-01-01') }))
   t.mock.method(TeamModel as any, 'find', async () => [])
 
   const { ctx: list, edits: listEdits } = callbackContext(111, apCb('collections', 0))
   await handleAdminPanelCallback(list, list.callbackQuery.data)
   const listButtons = keyboardButtons(listEdits[0])
+  assert.ok(listButtons.some((button) => button.text === '⏳ Поток №2 · 1/2'))
   assert.ok(listButtons.some((button) => button.text === '⏳ Поток №8 · 0/0'))
-  assert.ok(listButtons.some((button) => button.text === '✅ Поток №9 · 0/0'))
+  assert.ok(!listButtons.some((button) => button.text.includes('Поток №3')))
   assert.ok(!listButtons.some((button) => /Собираются|Завершены/.test(button.text)))
 
   const { ctx: card, edits: cardEdits } = callbackContext(111, apCb('collection', activeId))
@@ -143,6 +147,30 @@ test('collections share one list, and an empty collection returns from teams to 
   const { ctx: teams, edits: teamEdits } = callbackContext(111, apCb('collection', activeId, 'teams'))
   await handleAdminPanelCallback(teams, teams.callbackQuery.data)
   assert.equal(keyboardButtons(teamEdits[0]).find((button) => button.text === '‹ К сбору')?.callback_data, apCb('collection', activeId))
+})
+
+test('a completed collection stays accessible from its stream card', async (t) => {
+  const campaignId = '507f1f77bcf86cd799439012'
+  const campaign: any = { id: campaignId, flowNumber: 8, status: 'completed', targetEndsAt: new Date('2028-01-01') }
+  t.mock.method(ProPresenterStreamModel as any, 'findOne', async () => ({ flowNumber: 8, email: 'stream@example.com', password: 'pass',
+    status: 'active', expiresAt: new Date('2028-01-01'), chatId: -1001234567890 }))
+  t.mock.method(TeamModel as any, 'countDocuments', async () => 0)
+  t.mock.method(TeamModel as any, 'find', async () => [])
+  t.mock.method(ProPresenterDeviceModel as any, 'find', () => ({ sort: async () => [] }))
+  t.mock.method(ProPresenterRenewalCampaignModel as any, 'findOne', (query: any) => ({
+    sort: async () => query.status === 'completed' ? campaign : null,
+  }))
+  t.mock.method(ProPresenterRenewalCampaignModel as any, 'findById', async () => campaign)
+  t.mock.method(ProPresenterRenewalSeatModel as any, 'find', async () => [])
+
+  const { ctx: stream, edits: streamEdits } = callbackContext(111, apCb('stream', 8))
+  await handleAdminPanelCallback(stream, stream.callbackQuery.data)
+  assert.equal(keyboardButtons(streamEdits[0]).find((button) => button.text === '📊 Последний завершённый сбор')?.callback_data,
+    apCb('collection', campaignId))
+
+  const { ctx: card, edits: cardEdits } = callbackContext(111, apCb('collection', campaignId))
+  await handleAdminPanelCallback(card, card.callbackQuery.data)
+  assert.equal(keyboardButtons(cardEdits[0]).find((button) => button.text === '‹ К потоку')?.callback_data, apCb('stream', 8))
 })
 
 test('renewal launch preview edits its original message even when the stream is unavailable', async (t) => {
