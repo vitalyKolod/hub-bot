@@ -85,6 +85,16 @@ test('lists view keeps payment and vote details in one message', () => {
   assert.match(text, /Не продлевают:\n• Команда Б · ID 11/)
 })
 
+test('lists view includes owner ID from a hydrated renewal seat', () => {
+  const seat = new ProPresenterRenewalSeatModel({
+    campaignId, teamId: 'team-1', teamName: 'Команда А', ownerId: 42,
+    devices: [{ deviceId: 'device-1', name: 'Mac mini', active: true, paymentStatus: 'paid' }],
+  })
+  const text = renewalListsText({ flowNumber: 14 }, [seat])
+  assert.match(text, /Оплачено:\n• Mac mini · Команда А · ID 42/)
+  assert.doesNotMatch(text, /undefined/)
+})
+
 test('accepted ProPresenter contribution marks one seat paid without extending the team subscription', async (t) => {
   const payment: any = {
     id: '507f1f77bcf86cd799439011', userId: 10, teamId: 'team-1',
