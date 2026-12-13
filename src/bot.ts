@@ -154,6 +154,7 @@ import {
   relayQuotedSupportReply,
   sendUserMessageToSupport,
   autoCloseInactiveSupportTickets,
+  remindWaitingSupport,
   reopenSupportTicket,
 } from './services/support.service.js'
 import { auditLogService, recordOperationalEvent } from './services/auditLog.service.js'
@@ -1404,6 +1405,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
   })
 
   bot.on('message', async (ctx, next) => {
+    if (channel === 'telegram' && await relayQuotedSupportReply(ctx)) return
     if (await guardSupportSelection(ctx)) return
     return next()
   })
@@ -1466,11 +1468,6 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
         }
       }, 1200)
     )
-  })
-
-  if (channel === 'telegram') bot.on('message', async (ctx, next) => {
-    if (await relayQuotedSupportReply(ctx)) return
-    return next()
   })
 
   // ====================== СООБЩЕНИЯ ======================
@@ -1651,6 +1648,9 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     )
   }
   if (process.env.DISABLE_BACKGROUND_JOBS !== 'true') {
+    const remind = () => remindWaitingSupport(bot.api).catch(() => console.error('Ошибка напоминания поддержки'))
+    void remind()
+    setInterval(remind, 60_000)
     void checkInactiveSupport()
     setInterval(checkInactiveSupport, 1000 * 60 * 10)
   }

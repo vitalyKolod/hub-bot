@@ -1,9 +1,10 @@
 'use client'
-import { type PointerEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { api } from '@/lib/api'
+import { type ClipboardEvent, type PointerEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CreditCard,
   KeyRound,
@@ -135,6 +136,39 @@ function OpeningNotice({
   )
 }
 type FirstMessage = { text: string; file?: File }
+async function prepareAttachment(file: File) {
+  if (file.size < 1024 * 1024) return encodeFile(file)
+  if (file.size > 8388608) throw Error('Максимальный размер файла 8 МБ')
+  const upload = crypto.randomUUID()
+  const step = 3 * 1024 * 1024
+  await Promise.all(Array.from({ length: Math.ceil(file.size / step) }, (_, index) =>
+    api('/api/support/uploads/' + upload + '/' + index, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: file.slice(index * step, (index + 1) * step),
+    }),
+  ))
+  return { upload, name: file.name, size: file.size, mime: file.type }
+}
+
+const topicQuery = {
+  queryKey: ['/api/support/topics'],
+  queryFn: () => api<Topics>('/api/support/topics'),
+  staleTime: 600000,
+  refetchInterval: false as const,
+  refetchOnWindowFocus: false,
+}
+
+function pasteImage(e: ClipboardEvent, attach: (file: File) => void, warn: (value: string) => void) {
+  const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'))
+  if (!file) return
+  e.preventDefault()
+  if (!file.size || file.size > 8388608) return warn('Выбери непустой файл до 8 МБ')
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return warn('Подойдут JPG, PNG или WebP')
+  warn('')
+  attach(file)
+}
+
 function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void }) {
   const [category, choose] = useState(''),
     [subcategory, setIssue] = useState(''),
@@ -151,8 +185,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
   const showProducts = ['subscription', 'payment'].includes(category)
   const create = useMutation({
     mutationFn: async () => {
-      const attachment = file ? await encodeFile(file) : undefined
-      const ticket = await post<Conversation>(base(false), {
+      const [ticket, attachment] = await Promise.all([post<Conversation>(base(false), {
         category,
         subcategory,
         product:
@@ -163,10 +196,13 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
               : category === 'yandex360'
                 ? 'yandex_360'
                 : undefined,
-      })
-      if (text.trim() || attachment) {
+      }), file ? prepareAttachment(file).catch(() => null) : undefined])
+      const path = base(false) + '/' + ticket.id
+      if (text.trim() || file) {
         try {
-          await post(base(false) + '/' + ticket.id + '/messages', { text: text.trim(), file: attachment })
+          if (attachment === null) throw Error()
+          const sent = await post<SupportMessage>(path + '/messages', { text: text.trim(), file: attachment })
+          client.setQueryData<Conversation>([path], { ...ticket, messages: [sent] })
         } catch {
           client.setQueryData<FirstMessage>(['support-draft', ticket.id], { text, file })
         }
@@ -177,13 +213,15 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
       go(ticket.id)
       if ((text.trim() || file) && !client.getQueryData(['support-draft', ticket.id]))
         toast('Обращение создано · Сообщение отправлено', 'accepted')
-      void client.invalidateQueries()
+      void client.invalidateQueries({ queryKey: [base(false)] })
+      void client.invalidateQueries({ queryKey: [base(false) + '/' + ticket.id] })
     },
   })
   const limit = file ? 1000 : 4000
   return (
     <form
       className="ticket-form"
+      onPaste={(e) => { if (!create.isPending) pasteImage(e, setFile, warn) }}
       onSubmit={(e) => {
         e.preventDefault()
         if (subcategory && !create.isPending && !warning && text.length <= limit) create.mutate()
@@ -261,7 +299,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
           </div>
         ) : (
           <label className="ticket-attach">
-            <Paperclip size={17} /> Фото или видео <small>До 8 МБ</small>
+            <Paperclip size={17} /> Фото или видео <small>Ctrl + V · до 8 МБ</small>
             <input
               type="file"
               className="sr-only"
@@ -306,7 +344,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
 }
 export function Tickets({ admin = false }: { admin?: boolean }) {
   const tickets = useData<Conversation[]>(base(admin)),
-    topics = useData<Topics>('/api/support/topics', 600000),
+    topics = useQuery(topicQuery),
     router = useRouter()
   const [q, set] = useState(''),
     [status, filter] = useState('all')
@@ -388,6 +426,7 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
 }
 function Media({ path, type, name, file }: { path: string; type: string; name: string; file?: File }) {
   const [src, set] = useState('')
+  const placeholder = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const controller = new AbortController()
     let url = ''
@@ -404,18 +443,28 @@ function Media({ path, type, name, file }: { path: string; type: string; name: s
       url = URL.createObjectURL(blob)
       set(url)
     }
-    if (type !== 'document')
-      void load().catch(() => {
-        if (!controller.signal.aborted) set('error')
-      })
+    const start = () => void load().catch(() => {
+      if (!controller.signal.aborted) set('error')
+    })
+    let observer: IntersectionObserver | undefined
+    if (file) start()
+    else if (type !== 'document' && placeholder.current) {
+      observer = new IntersectionObserver(([entry]) => {
+        if (!entry.isIntersecting) return
+        observer?.disconnect()
+        start()
+      }, { rootMargin: '200px' })
+      observer.observe(placeholder.current)
+    }
     return () => {
+      observer?.disconnect()
       controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
   }, [path, type, file])
   if (file && type === 'document') return <span>{name}</span>
   if (type === 'document' || src === 'error') return <FileButton path={path} label={name} />
-  if (!src) return <div className="skeleton h-10 w-36" />
+  if (!src) return <div ref={placeholder} className="skeleton h-10 w-36" />
   if (type === 'image')
     return (
       <a href={src} target="_blank" rel="noreferrer">
@@ -515,7 +564,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
   const { me } = useHub(),
     query = useData<Conversation>(path, 5000),
     change = useAction(),
-    topics = useData<Topics>('/api/support/topics', 600000)
+    topics = useQuery(topicQuery)
   const form = useRef<HTMLFormElement>(null),
     list = useRef<HTMLDivElement>(null),
     stick = useRef(true)
@@ -528,12 +577,12 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
   const [answer, reply] = useState<SupportMessage>()
   const send = useMutation({
     mutationFn: async (text: string) =>
-      post(path + '/messages', {
+      post<SupportMessage>(path + '/messages', {
         text,
         replyTo: answer?.id,
-        file: file ? await encodeFile(file) : undefined,
+        file: file ? await prepareAttachment(file) : undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (sent) => {
       const input = form.current?.querySelector('textarea')
       if (input) input.value = ''
       if (draft) client.removeQueries({ queryKey: ['support-draft', id] })
@@ -542,7 +591,10 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
       setFile(undefined)
       reply(undefined)
       stick.current = true
-      void client.invalidateQueries({ queryKey: [path] })
+      client.setQueryData<Conversation>([path], (current) => {
+        if (!current || current.messages?.some((m) => m.id === sent.id)) return current
+        return { ...current, messages: [...(current.messages || []), sent] }
+      })
     },
   })
   const messages = query.data?.messages || []
@@ -728,6 +780,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
                         <button
                           className="reply"
                           aria-label={'Ответить на «' + excerpt(m) + '»'}
+                          disabled={send.isPending}
                           title="Ответить"
                           onClick={() => {
                             reply(m)
@@ -742,6 +795,12 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
                 </Fragment>
               )
             })}
+            {send.isPending && (
+              <div className="bubble mine" role="status">
+                {send.variables || file?.name}
+                <small>Отправляем…</small>
+              </div>
+            )}
             {!open && <ClosedNotice ticket={t} admin={admin} />}
           </div>
         </div>
@@ -753,10 +812,12 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
         {open && canReply && (
           <form
             className="composer"
+            onPaste={(e) => { if (!locked && !send.isPending) pasteImage(e, setFile, warn) }}
             ref={form}
             onSubmit={(e) => {
               e.preventDefault()
               if (locked || send.isPending || (!hasText && !file)) return
+              stick.current = true
               send.mutate(String(new FormData(e.currentTarget).get('text') || ''))
             }}
           >
@@ -874,7 +935,7 @@ export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
 }
 function QuickChat({ close }: { close: () => void }) {
   const conversations = useData<Conversation[]>(base(false)),
-    topics = useData<Topics>('/api/support/topics', 600000)
+    topics = useQuery(topicQuery)
 
   if (conversations.error || topics.error)
     return (
@@ -914,9 +975,16 @@ function QuickThread({ close, topics, active }: { close: () => void; topics: Top
 }
 export function ChatButton() {
   const [open, set] = useState(false)
+  const client = useQueryClient()
+  function preload() {
+    void client.prefetchQuery(topicQuery)
+    void client.prefetchQuery({
+      queryKey: [base(false)], queryFn: () => api<Conversation[]>(base(false)), staleTime: 3000,
+    })
+  }
   return (
     <Dialog open={open} onOpenChange={set}>
-      <DialogTrigger className="chat-launch" aria-label="Чат поддержки">
+      <DialogTrigger onPointerEnter={preload} onFocus={preload} className="chat-launch" aria-label="Чат поддержки">
         <Headphones size={23} />
         <SupportCount />
       </DialogTrigger>

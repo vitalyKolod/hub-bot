@@ -10,6 +10,7 @@ import { auditLogService } from './auditLog.service.js'
 import { PaymentModel } from '../models/Payment.js'
 import { supportContextText, type SupportMetadata } from './supportContext.js'
 import { ConversationModel } from '../models/Conversation.js'
+import { getAdminAccess, listAdminAccess } from './adminAccess.service.js'
 
 export const SUPPORT_AUTO_CLOSE_HOURS = Math.max(1, Number(process.env.SUPPORT_AUTO_CLOSE_HOURS || 1) || 1)
 
@@ -116,7 +117,12 @@ export async function saveSupportMessage(input: {
   const activityAt = new Date()
   await SupportTicketModel.updateOne(
     { _id: input.ticketId, status: 'open' },
-    { $set: { updatedAt: activityAt, lastActivityAt: activityAt } }
+    {
+      $set: { updatedAt: activityAt, lastActivityAt: activityAt,
+        ...(input.senderType !== 'system' && { lastSender: input.senderType }) },
+      ...(input.senderType === 'user' && { $min: { waitingSince: activityAt } }),
+      ...(input.senderType === 'admin' && { $unset: { waitingSince: 1, remindedAdmins: 1 } }),
+    }
   )
   await auditLogService.createLog({
     type: input.senderType === 'admin' ? 'support.message_admin' : 'support.message_user',
@@ -169,6 +175,24 @@ export function replyParameters(message: LinkedMessage | undefined, recipient: '
       ? message.telegramSourceMessageId
       : message?.telegramDestinationMessageId
   return id ? { reply_parameters: { message_id: id, allow_sending_without_reply: true } } : {}
+}
+
+// Web messages live only in the forum until someone quotes them in the user's chat.
+export async function ensureUserReplyTarget(api: Api, userId: number, parent?: LinkedMessage & { id: string; source: string }) {
+  if (parent?.source !== 'web' || parent.senderType !== 'user' ||
+      parent.telegramSourceMessageId || !parent.telegramDestinationMessageId) return parent
+  try {
+    const original = await api.copyMessage(userId, SUPPORT_GROUP_ID, parent.telegramDestinationMessageId)
+    await SupportMessageModel.updateOne(
+      { _id: parent.id, telegramSourceMessageId: null },
+      { $set: { telegramSourceMessageId: original.message_id } },
+    )
+    return { senderType: 'user', telegramSourceMessageId: original.message_id }
+  } catch (error) {
+    // The original forum message may have been deleted. Still deliver the answer.
+    if ((error as { error_code?: number }).error_code !== 400) throw error
+    return parent
+  }
 }
 
 async function telegramParent(ctx: Context, ticketId: string, sender: 'admin' | 'user') {
@@ -312,12 +336,12 @@ export async function createSupportTicketForUser(
       await syncSupportConversation(rechecked)
       return applySupportContext(api, rechecked, metadata)
     }
-    const profile =
-      (await UserModel.findOne({ telegramId: userId })) ||
-      (await UserModel.create({ telegramId: userId, reg: 'none', regStep: 'fio' }))
-    const teams = await TeamModel.find({
-      $or: [{ ownerId: userId }, { 'members.telegramId': userId }],
-    }).select('name ownerId members')
+    const [existingProfile, teams, context] = await Promise.all([
+      UserModel.findOne({ telegramId: userId }),
+      TeamModel.find({ $or: [{ ownerId: userId }, { 'members.telegramId': userId }] }).select('name ownerId members'),
+      contextDetails(metadata),
+    ])
+    const profile = existingProfile || await UserModel.create({ telegramId: userId, reg: 'none', regStep: 'fio' })
     const username = telegramProfile?.username ? `@${telegramProfile.username}` : `ID ${userId}`
     const topic = await api.createForumTopic(SUPPORT_GROUP_ID, `🆘 ${(profile.fio || username).slice(0, 70)}`)
     let ticket: any
@@ -326,11 +350,13 @@ export async function createSupportTicketForUser(
         userId,
         threadId: topic.message_thread_id,
         lastActivityAt: new Date(),
+        lastSender: 'user',
+        waitingSince: new Date(),
         ...(metadata ? { metadata } : {}),
       })
       const details = [
         '🆘 Новое обращение',
-        await contextDetails(metadata),
+        context,
         `👤 ${profile.fio || 'Имя не указано'}`,
         telegramProfile?.username ? `🔗 @${telegramProfile.username}` : null,
         `🆔 ID: ${userId}`,
@@ -490,9 +516,11 @@ export async function reopenSupportTicket(api: Api, ticketId: string, adminTeleg
         reopenedAt: now,
         reopenedBy: adminTelegramId,
         lastActivityAt: now,
+        lastSender: 'user',
+        waitingSince: now,
         cardKeyboardSyncPending: false,
       },
-      $unset: { closedAt: '', closedBy: '', closeReason: '' },
+      $unset: { closedAt: '', closedBy: '', closeReason: '', remindedAdmins: '' },
     },
     { new: true }
   )
@@ -554,6 +582,54 @@ async function syncAutoClosedCard(api: Api, ticket: any, retry = false) {
 
 /** Атомарно забирает только ещё открытые просроченные обращения. Поэтому
  * параллельные/повторные worker runs не дублируют закрытие и уведомления. */
+export async function remindWaitingSupport(api: Api, now = new Date()) {
+  // Classify pre-release conversations once, without overriding concurrent replies.
+  const legacy = await SupportTicketModel.find({ status: 'open', lastSender: { $exists: false } })
+    .select('lastActivityAt createdAt reopenedAt').lean()
+  for (const ticket of legacy) {
+    const last = await SupportMessageModel.findOne({
+      ticketId: ticket._id, senderType: { $in: ['admin', 'user'] },
+      ...(ticket.reopenedAt && { createdAt: { $gte: ticket.reopenedAt } }),
+    }).sort({ createdAt: -1, _id: -1 }).select('senderType createdAt').lean()
+    const lastSender = last?.senderType || 'user'
+    await SupportTicketModel.updateOne(
+      { _id: ticket._id, status: 'open', lastSender: { $exists: false } },
+      { $set: { lastSender, ...(lastSender === 'user' && {
+        waitingSince: last?.createdAt || ticket.lastActivityAt || ticket.createdAt,
+      }) } }, { timestamps: false }
+    )
+  }
+  const waiting = await SupportTicketModel.find({
+    status: 'open', lastSender: 'user', waitingSince: { $lte: new Date(now.getTime() - 15 * 60_000) },
+  }).select('waitingSince remindedAdmins').lean()
+  if (!waiting.length) return
+  const recipients = new Set((await listAdminAccess()).map((a) => a.telegramId).filter((id) => id > 0))
+  for (const adminId of recipients) {
+    if (!waiting.some((t) => !t.remindedAdmins?.includes(adminId))) continue
+    if (!(await getAdminAccess(adminId))?.permissions.includes('support.reply')) continue
+    for (const ticket of waiting) {
+      if (ticket.remindedAdmins?.includes(adminId)) continue
+      const current = { _id: ticket._id, status: 'open', lastSender: 'user', waitingSince: ticket.waitingSince }
+      const claim = await SupportTicketModel.updateOne(
+        { ...current, remindedAdmins: { $ne: adminId } },
+        { $addToSet: { remindedAdmins: adminId } }, { timestamps: false }
+      )
+      if (!claim.modifiedCount) continue
+      try {
+        const url = new URL('/admin/support/' + ticket._id, process.env.HUB_WEB_ORIGIN || process.env.MINI_APP_URL)
+        await api.sendMessage(adminId, 'Обращение ждёт ответа уже 15 минут или дольше. Пожалуйста, ответь клиенту.', {
+          reply_markup: new InlineKeyboard().url('Открыть диалог', url.href),
+        })
+      } catch (error) {
+        const code = (error as { error_code?: number })?.error_code
+        if (code !== 403 && code !== 400)
+          await SupportTicketModel.updateOne(current, { $pull: { remindedAdmins: adminId } }, { timestamps: false })
+        console.warn('Support reminder delivery failed', code)
+      }
+    }
+  }
+}
+
 export async function autoCloseInactiveSupportTickets(api: Api, now = new Date()) {
   // A previous run may have closed the ticket while Telegram was unreachable.
   const pendingCards = await SupportTicketModel.find({
@@ -565,20 +641,22 @@ export async function autoCloseInactiveSupportTickets(api: Api, now = new Date()
     await syncAutoClosedCard(api, ticket, true)
   }
   const cutoff = new Date(now.getTime() - SUPPORT_AUTO_CLOSE_HOURS * 60 * 60 * 1000)
-  const candidates = await SupportTicketModel.find({
+  const idle = {
     status: 'open',
+    lastSender: 'admin',
     $or: [
       { lastActivityAt: { $lte: cutoff } },
       { lastActivityAt: null, updatedAt: { $lte: cutoff } },
       { lastActivityAt: { $exists: false }, updatedAt: { $lte: cutoff } },
       { lastActivityAt: null, updatedAt: null, createdAt: { $lte: cutoff } },
     ],
-  }).select({ _id: 1 })
+  }
+  const candidates = await SupportTicketModel.find(idle).select({ _id: 1 })
 
   let closed = 0
   for (const candidate of candidates) {
     const ticket = await SupportTicketModel.findOneAndUpdate(
-      { _id: candidate._id, status: 'open' },
+      { ...idle, _id: candidate._id },
       {
         $set: {
           status: 'closed',
@@ -680,6 +758,6 @@ export async function deliverSupportReply(ctx: Context, ticketId: string, userId
         ...payload,
       })
     },
-    parent
+    await ensureUserReplyTarget(ctx.api, userId, parent)
   )
 }

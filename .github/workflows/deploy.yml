@@ -68,7 +68,7 @@ jobs:
               -keyout "$certdir/key.pem" -out "$certdir/cert.pem"
           fi
           openssl x509 -in "$certdir/cert.pem" -checkend 86400 -noout
-          export HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=true
+          export HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=false
           export API_PORT=8443 API_HOST=0.0.0.0 HUB_TLS_DIR="$certdir" ALLOW_DEV_AUTH=false
           export DOTENV_CONFIG_PATH=/opt/hub-bot/.env NODE_ENV=production
           # Exercise the report queries against the bot database without logging customer data.
@@ -91,6 +91,8 @@ jobs:
           if pm2 describe hub-web-api >/dev/null; then
             previous_api=$(readlink -f "/proc/$(pm2 pid hub-web-api)/cwd")
             test -f "$previous_api/ecosystem.hub.config.cjs"
+            previous_access=true
+            if grep -zqx 'HUB_WEB_ADMINS_ONLY=false' "/proc/$(pm2 pid hub-web-api)/environ"; then previous_access=false; fi
             pm2 delete hub-web-api
           fi
           start_api() {
@@ -102,7 +104,7 @@ jobs:
             if test -n "$previous_api"; then
               pm2 delete hub-web-api || true
               cd "$previous_api"
-              pm2 start ecosystem.hub.config.cjs --only hub-web-api
+              HUB_WEB_ADMINS_ONLY="$previous_access" pm2 start ecosystem.hub.config.cjs --only hub-web-api
             fi
             exit 1
           fi
@@ -126,11 +128,12 @@ jobs:
           if ! git diff --quiet "$previous" HEAD -- package.json package-lock.json; then npm ci; fi
           test -z "$(git status --porcelain --untracked-files=normal)"
           if test "$previous" != "$TARGET_SHA" || ! pm2 describe hub-bot | grep -q 'online'; then
-            HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=true pm2 restart hub-bot --update-env
+            HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=false pm2 restart hub-bot --update-env
           fi
           sleep 6
           pm2 describe hub-bot | grep -q 'online'
           pm2 describe hub-web-api | grep -q 'online'
+          pm2 save
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test -z "$(git status --porcelain --untracked-files=normal)"
           REMOTE

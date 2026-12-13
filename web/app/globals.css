@@ -1946,6 +1946,28 @@ body:has(dialog[open]) {
   font-size: 12px;
   line-height: 1.5;
 }
+.quick-chat:not(:has(.messenger)) {
+  height: min(640px, calc(100dvh - 44px));
+  grid-template-rows: auto auto minmax(0, 1fr);
+  align-content: start;
+}
+.quick-chat .ticket-form {
+  grid-template-rows: auto 1fr;
+  gap: 10px;
+}
+.quick-chat .ticket-form fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.quick-chat label.ticket-field {
+  flex: 1;
+  grid-template-rows: auto 1fr;
+}
+.quick-chat .ticket-field textarea {
+  max-height: none;
+  resize: none;
+}
 .quick-chat:has(.ticket-form) {
   max-height: calc(100dvh - 44px);
   overflow-y: auto;

@@ -5,6 +5,22 @@ import { useQuery } from '@tanstack/react-query'
 import { initials, useHub } from '@/lib/data'
 import { fetchFile } from './flow'
 
+// Leave network capacity for navigation and support while a directory page loads.
+const queue: Array<() => void> = []
+let active = 0
+async function queuedPhoto(path: string, signal: AbortSignal) {
+  if (active >= 4) await new Promise<void>((ready) => queue.push(ready))
+  else active++
+  try {
+    signal.throwIfAborted()
+    return await loadPhoto(path, signal)
+  } finally {
+    const next = queue.shift()
+    if (next) next()
+    else active--
+  }
+}
+
 async function loadPhoto(path: string, signal: AbortSignal) {
   const file = await fetchFile(path, undefined, signal)
   if (!file.size || !file.type.startsWith('image/')) return null
@@ -29,11 +45,11 @@ export function UserAvatar({ id, name, size = 'normal' }: {
   const photo = useQuery({
     queryKey: ['telegram-photo', me.telegramId, path],
     enabled: !direct && (own || me.permissions.includes('users.view')),
-    queryFn: ({ signal }) => loadPhoto(path, signal),
-    staleTime: 'static',
+    queryFn: ({ signal }) => queuedPhoto(path, signal),
+    staleTime: (query) => query.state.data ? 'static' : 120000,
     refetchInterval: false,
     refetchOnWindowFocus: false,
-    retry: false,
+    retry: 1,
   })
   const src = direct || photo.data
   const label = own ? me.fio || me.username || 'Профиль' : name
