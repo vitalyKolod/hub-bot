@@ -13,7 +13,7 @@ import { ProPresenterDeviceRequestModel } from '../models/ProPresenterDevice.js'
 const profile = 'telegramId username fio city church createdAt reg'
 const day = 86400000
 const key = (when: Date) => new Date(when.getTime() + 3 * 3600000).toISOString().slice(0, 10)
-export async function overview(access: ResolvedAdminAccess) {
+export async function overview(access: ResolvedAdminAccess, summaryOnly = false) {
   const can = (p: AdminPermission) => access.permissions.includes(p)
   const now = Date.now(),
     since = new Date(key(new Date(now - 13 * day)) + 'T00:00:00+03:00')
@@ -28,17 +28,18 @@ export async function overview(access: ResolvedAdminAccess) {
           can('streams.view') ? ProPresenterVerificationModel.countDocuments({ status: 'pending' }) : 0,
         ]).then(([devices, streams]) => devices + streams)
       : null,
-    can('users.view')
+    !summaryOnly && can('users.view')
       ? UserModel.find({ reg: 'done', createdAt: { $gte: since } })
           .select('createdAt')
           .lean()
       : [],
-    can('payments.view')
+    !summaryOnly && can('payments.view')
       ? PaymentModel.find({ createdAt: { $gte: since } })
           .select('createdAt')
           .lean()
       : [],
   ])
+  if (summaryOnly) return { users, teams, pending, chats, checks }
   const trend = Array.from({ length: 14 }, (_, i) => ({
     date: key(new Date(since.getTime() + day * i)),
     users: 0,

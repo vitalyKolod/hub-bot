@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './dialogs.css';
+@import './crm-report.css';
 @font-face {
   font-family: Days;
   font-weight: 400;
@@ -2021,14 +2022,25 @@ body:has(dialog[open]) {
 }
 .stat {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 18px 20px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  padding: 14px 18px;
   line-height: 1.26;
 }
+.stat .between {
+  display: contents;
+}
+.stat > span {
+  width: 100%;
+  order: 2;
+}
+.stat .between > svg:last-child {
+  order: 1;
+  margin-left: auto;
+}
 .stat strong {
-  font: 400 30px Days;
-  margin-top: 8px;
+  font: 400 25px Days;
   font-variant-numeric: tabular-nums;
 }
 .stat span {
@@ -2050,30 +2062,6 @@ body:has(dialog[open]) {
 }
 .stat:hover {
   border-color: #935435;
-}
-.crm-chart {
-  height: 205px;
-  width: 100%;
-  min-width: 0;
-  font: 550 11px Montserrat;
-}
-.chart-key {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  font-size: 12px;
-}
-.chart-key span:before {
-  display: inline-block;
-  content: '';
-  margin-right: 7px;
-  background: #ff812e;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-.chart-key .order:before {
-  background: #a597ff;
 }
 .directory time {
   grid-column: 3;
@@ -2222,6 +2210,13 @@ button.approve:hover {
   }
 }
 @media (max-width: 790px) {
+  .stat {
+    padding: 12px 10px;
+    column-gap: 6px;
+  }
+  .stat > span {
+    font-size: 11px;
+  }
   .payment-head {
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 10px;
@@ -2320,8 +2315,8 @@ button.approve:hover {
     align-items: center;
     gap: 12px;
   }
-  .stat:last-child:nth-child(odd) strong {
-    margin: 0;
+  .stat:last-child:nth-child(odd) > span {
+    width: auto;
   }
   .stat:last-child:nth-child(odd) svg:last-child {
     display: none;
@@ -2331,9 +2326,6 @@ button.approve:hover {
   }
   .stat {
     border-radius: 16px;
-  }
-  .crm-chart {
-    height: 170px;
   }
   .identity .avatar {
     display: none;
