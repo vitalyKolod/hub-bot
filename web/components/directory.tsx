@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, ExternalLink, History, UsersRound } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, History } from 'lucide-react'
 import { api } from '@/lib/api'
 import { initials, useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -34,7 +34,7 @@ type LogRow = {
 }
 type Row = TeamRow | LogRow | Person
 type Kind = 'users' | 'teams' | 'logs'
-const headings = { users: 'Пользователи', teams: 'Команды', logs: 'Журнал действий' }
+const headings = { users: 'Пользователи', teams: 'Команды', logs: 'Логи' }
 const groups = {
   all: 'Все события',
   user: 'Регистрации и профиль',
@@ -48,6 +48,12 @@ const groups = {
   admin: 'Администраторы',
   errors: 'Ошибки',
 }
+function teamInitials(name: string) {
+  const letters = name.split(/[\s·,]+/).flatMap((word) => word.match(/\p{L}/u) ?? [])
+  if (!letters.length) return name.match(/\p{N}/u)?.[0] ?? '?'
+  return (letters[0] + (letters.length > 1 ? letters[letters.length - 1] : '')).toUpperCase()
+}
+
 function Details({ row: r }: { row: Row }) {
   const { me } = useHub()
   if ('title' in r)
@@ -82,9 +88,7 @@ function Details({ row: r }: { row: Row }) {
     return (
       <>
         <div className="identity">
-          <span className="avatar">
-            <UsersRound size={18} />
-          </span>
+          <span className="avatar team-initials" aria-hidden>{teamInitials(r.name)}</span>
           <div>
             <strong>
               {r.name} · {r.count}

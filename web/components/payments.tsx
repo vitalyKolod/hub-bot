@@ -19,26 +19,21 @@ import { date, useAction, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { ProductLogo } from './subscription-card'
 import { ReceiptActions } from './receipt-preview'
+import type { ReceiptPayment } from '@/lib/receipt-file'
 import { Contact, type Person } from './contact'
 import { Textarea } from './ui/textarea'
 import { useRouter } from 'next/navigation'
 import { Confirm } from './controls'
 import Link from 'next/link'
-type Payment = {
+type Payment = ReceiptPayment & {
   operation: string
   person?: Person
   teamName?: string
   renewal: boolean
-  id: string
   userId: number
-  productName: string
   productId: string
   teamId: string
   status: PaymentStatus
-  amount: number
-  currency: string
-  createdAt: string
-  receipt: unknown
   rejectionReason?: string
   paymentMethod: string
 }
@@ -241,7 +236,7 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
             </Confirm>
           )}
           {!!p.receipt && (
-            <ReceiptActions path={path + '/receipt'} product={p.productName}>
+            <ReceiptActions path={path + '/receipt'} payment={p}>
               {me.permissions.includes('payments.manage') && p.status === 'pending' && (
                 <div className="receipt-decisions">
                   <Decision p={p} action="accept" />

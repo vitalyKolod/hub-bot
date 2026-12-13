@@ -70,34 +70,27 @@ export async function fetchFile(path: string, token?: string, signal?: AbortSign
   if (!response.ok) throw new Error('Не удалось загрузить файл')
   return response.blob()
 }
-export function FileButton({
-  path,
-  label,
-  token,
-  file,
-}: {
-  path: string
-  label: string
-  token?: string
-  file?: Blob
-}) {
+export function FileButton(
+  props: { label: string } & ({ path: string; token?: string } | { load: () => Promise<File> }),
+) {
   const toast = useToast(),
     [busy, setBusy] = useState(false)
   async function download() {
     setBusy(true)
     try {
-      const blob = file ?? (await fetchFile(path, token))
+      const blob = 'load' in props ? await props.load() : await fetchFile(props.path, props.token)
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download =
-        'ХАБ.' +
-        ({
-          'image/jpeg': 'jpg',
-          'image/png': 'png',
-          'image/webp': 'webp',
-          'video/mp4': 'mp4',
-          'application/pdf': 'pdf',
-        }[blob.type] || 'bin')
+      a.download = blob instanceof File
+        ? blob.name
+        : 'ХАБ.' +
+          ({
+            'image/jpeg': 'jpg',
+            'image/png': 'png',
+            'image/webp': 'webp',
+            'video/mp4': 'mp4',
+            'application/pdf': 'pdf',
+          }[blob.type] || 'bin')
       a.click()
       window.setTimeout(() => URL.revokeObjectURL(a.href), 30000)
     } catch {
@@ -108,7 +101,7 @@ export function FileButton({
   }
   return (
     <button className="secondary-button" disabled={busy} onClick={download}>
-      <Download size={16} /> {busy ? 'Загрузка…' : label}
+      <Download size={16} /> {busy ? 'Загрузка…' : props.label}
     </button>
   )
 }

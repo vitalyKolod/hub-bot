@@ -31,6 +31,7 @@ import { DialogClose, DialogTitle } from './ui/dialog'
 import { Progress } from './ui/progress'
 import { ProductLogo } from './subscription-card'
 import { useHub } from '@/lib/data'
+import { isReceiptUpload } from '@/lib/receipt-file'
 
 export type Order = {
   screen: string
@@ -228,7 +229,7 @@ function Upload({ busy, upload }: { busy: boolean; upload: (file: File) => void 
       ? 'Файл пуст'
       : file.size > 8 * 1024 * 1024
         ? 'Размер файла больше 8 МБ'
-        : !/^image\//.test(file.type) && file.type !== 'application/pdf'
+        : !isReceiptUpload(file)
           ? 'Выбери изображение или PDF'
           : '')
   return (
@@ -243,7 +244,7 @@ function Upload({ busy, upload }: { busy: boolean; upload: (file: File) => void 
         <input
           type="file"
           aria-label="Выбрать чек"
-          accept="image/*,application/pdf"
+          accept="image/*,application/pdf,.pdf,.jpg,.jpeg,.jfif,.png,.webp,.heic,.heif,.avif,.tif,.tiff,.bmp,.gif"
           required
           disabled={busy}
           onChange={(e) => select(e.target.files?.[0])}
