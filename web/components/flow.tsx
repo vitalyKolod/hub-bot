@@ -197,6 +197,18 @@ function clean(text: string) {
     .replace(/\*([^*\n]+)\*/g, '$1')
     .replace(/┗ /g, '')
 }
+function subscriptionText(text: string) {
+  return clean(text).split('\n').map((line, index) => {
+    const name = line.replace(/^[\p{Extended_Pictographic}\uFE0F ]+/u, '').trim()
+    const id = /^(?:Pro ?Presenter|ProContent|Church Motion Graphics|Sunday Screens|Church Goods Studio|Story ?Loops?|Яндекс 360)$/i.test(name)
+      ? identify(name) : undefined
+    return <Fragment key={index}>
+      {index > 0 && '\n'}
+      {id ? <span className="flow-product"><ProductIcon id={id} />{name}</span> : line}
+    </Fragment>
+  })
+}
+
 function StepText({ step }: { step: Step }) {
   let pos = 0
   return (
@@ -206,12 +218,12 @@ function StepText({ step }: { step: Step }) {
         pos = offset + length
         return (
           <Fragment key={offset}>
-            {clean(before)}
+            {subscriptionText(before)}
             <Secret value={step.text.slice(offset, pos)} />
           </Fragment>
         )
       })}
-      {clean(step.text.slice(pos))}
+      {subscriptionText(step.text.slice(pos))}
     </div>
   )
 }

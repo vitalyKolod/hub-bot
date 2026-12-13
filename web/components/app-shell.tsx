@@ -12,6 +12,7 @@ import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   ArrowLeft,
+  ChartNoAxesCombined,
   ClipboardCheck,
   History,
   Inbox as InboxIcon,
@@ -437,6 +438,11 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         <header className="mobile-header">
           {crm ? <Link className="cabinet-return" href="/"><ArrowLeft size={17} />В кабинет</Link> : <Brand />}
           <div className="toolbar">
+            {!crm && user.permissions.length > 0 && (
+              <Link className="icon-btn" href="/admin" aria-label="Открыть CRM" title="Открыть CRM">
+                <ChartNoAxesCombined size={21} />
+              </Link>
+            )}
             <Inbox />
             <CartLink />
             <Sheet open={menu} onOpenChange={setMenu}>

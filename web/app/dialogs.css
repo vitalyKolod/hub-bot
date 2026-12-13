@@ -51,6 +51,14 @@
   height: 4px;
   background: #333;
 }
+.flow-product {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.flow-product .product-icon { width: 28px; height: 28px; border-radius: 7px; }
 .flow-copy {
   font-size: 14px;
   line-height: 1.68;
@@ -1086,6 +1094,10 @@ button.view-check:hover {
 .record-tools { margin-left: auto; gap: 5px; }
 .card-edit { gap: 5px; width: 100%; }
 .card-edit > span { flex: 0 1 auto; }
+.card-edit :is(input,textarea):focus-visible {
+  outline: none;
+  border-color: var(--accent);
+}
 .card-edit :is(input,textarea) {
   border-radius: 9px;
   border: 1px solid var(--accent);
