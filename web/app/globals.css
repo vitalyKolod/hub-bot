@@ -2191,6 +2191,15 @@ body:has(dialog[open]) {
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, .85fr);
 }
 .directory[data-kind="teams"] time { justify-self: end; }
+.directory .team-members { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.directory .team-avatars { display: flex; }
+.directory .team-avatars .avatar.avatar-small {
+  width: 26px;
+  height: 26px;
+  margin-right: 0;
+  border: 2px solid var(--surface);
+}
+.team-avatars .avatar + .avatar { margin-left: -7px; }
 .directory article:has(.person-name) { position: relative; }
 .directory .person-name::after {
   content: '';
@@ -3270,9 +3279,7 @@ a[href="/support"] { --tone: var(--accent); }
 .dock .profile-active { color: var(--accent); }
 @media (max-width: 440px) {
   .dock.crm-dock { gap: 0; }
-  .dock.crm-dock a:first-child { white-space: nowrap; }
   .dock.crm-dock a, .dock.crm-dock button { font-size: clamp(8px,2.4vw,10px); }
-  .dock.crm-dock a:first-child { flex: 1.28; }
 }
 .avatar.team-mark, .person-mark { position: relative; flex: none; overflow: visible; display: inline-grid; }
 .avatar.team-mark {

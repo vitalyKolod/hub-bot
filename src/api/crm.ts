@@ -134,19 +134,24 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
         .select('name members ownerId createdAt subscriptions'),
       TeamModel.countDocuments(query),
     ])
-    const owners = access.permissions.includes('users.view')
-      ? await peopleMap(teams.map((t) => t.ownerId))
+    const previews = teams.map(t => t.members.slice(0, 5).map(m => m.telegramId))
+    const people = access.permissions.includes('users.view')
+      ? await peopleMap(teams.flatMap((t, i) => [t.ownerId, ...previews[i]]))
       : null
     return {
       size,
       total,
-      items: teams.map((t) => ({
+      items: teams.map((t, i) => ({
         id: t.id,
         name: t.name,
         createdAt: t.createdAt,
         ownerId: t.ownerId,
-        owner: owners?.get(t.ownerId)?.fio,
+        owner: people?.get(t.ownerId)?.fio,
         count: t.members.length,
+        memberPreview: previews[i].flatMap(id => {
+          const person = people?.get(id)
+          return person ? [{ id, name: person.fio || person.username || 'Участник' }] : []
+        }),
         products: [...t.subscriptions.entries()]
           .filter(([, s]) => s.status === 'active' && s.expiresAt && s.expiresAt.getTime() > Date.now())
           .map(([p]) => p),
