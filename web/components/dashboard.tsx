@@ -1,0 +1,191 @@
+import Link from 'next/link'
+import {
+  UsersRound,
+  ChevronRight,
+  ArrowUpRight,
+  CalendarClock,
+  Plus,
+  Layers3,
+  Mail,
+  Radio,
+  Headphones,
+  BookOpen,
+} from 'lucide-react'
+import { useHub, initials, date, count } from '@/lib/data'
+import { SubscriptionCard } from './subscription-card'
+import { EmptyState } from './ui'
+import { TeamSelect, CartLink } from './app-shell'
+export function Heading({
+  title,
+  tools = true,
+  children,
+}: {
+  title: string
+  tools?: boolean
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="heading">
+      <h1>{title}</h1>
+      {tools && (
+        <div className="tools">
+          <TeamSelect />
+          <CartLink />
+        </div>
+      )}
+      {children}
+    </div>
+  )
+}
+function Wave() {
+  return (
+    <svg className="wave" viewBox="0 0 640 300" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="fire" x1="0" x2="1" y1="0" y2=".3">
+          <stop stopColor="#ff6500" stopOpacity="0" />
+          <stop offset=".46" stopColor="#ff6100" />
+          <stop offset=".77" stopColor="#ffb053" />
+          <stop offset="1" stopColor="#ff4900" />
+        </linearGradient>
+      </defs>
+      <g fill="none" stroke="url(#fire)" strokeWidth="1.15">
+        {Array.from({ length: 64 }, (_, i) => (
+          <path
+            key={i}
+            d={`M-20 ${200 + i * 2.7} C210 ${325 - i * 4.2} 245 ${-86 + i * 7.7} 410 ${145 + i * 1.5} S575 ${20 + i * 4.6} 700 ${-130 + i * 4.3}`}
+          />
+        ))}
+      </g>
+    </svg>
+  )
+}
+export function Hero() {
+  const { team } = useHub()
+  return (
+    <section className="card hero">
+      <Wave />
+      <div className="hero-copy">
+        <p className="over">
+          <UsersRound size={17} />
+          {team ? 'Моя команда' : 'Мои команды'}
+        </p>
+        <h2>{team?.name || 'Первая команда'}</h2>
+        {team ? (
+          <div className="members">
+            <div>
+              {team.members.slice(0, 4).map((m, i) => (
+                <span className={'avatar a' + i} key={m.telegramId}>
+                  {initials(m.name)}
+                </span>
+              ))}
+            </div>
+            {count(team.membersCount, ['участник', 'участника', 'участников'])}
+          </div>
+        ) : (
+          <p className="muted">Создай команду или присоединись по приглашению.</p>
+        )}
+        <Link className="accent-button" href={team ? '/teams/' + team.id : '/teams'}>
+          {team ? 'Управлять командой' : 'Добавить команду'}
+          {team ? <ChevronRight size={17} /> : <Plus size={18} />}
+        </Link>
+      </div>
+    </section>
+  )
+}
+export function Upcoming() {
+  const { team } = useHub()
+  const next = team?.subscriptions
+    .filter((s) => s.status === 'active' && s.expiresAt)
+    .sort((a, b) => a.daysLeft! - b.daysLeft!)[0]
+  return (
+    <section className="card panel upcoming">
+      <h2>
+        <CalendarClock />
+        Ближайшее продление
+      </h2>
+      {next ? (
+        <>
+          <strong>{next.productName}</strong>
+          <div className="expires">
+            <span>{count(next.daysLeft!, ['день', 'дня', 'дней'])}</span>
+            <small>до {date(next.expiresAt)}</small>
+          </div>
+          <Link className="secondary-button" href={'/catalog/' + next.productId}>
+            {next.daysLeft! <= 14 && team?.viewerRole === 'owner' ? 'Продлить подписку' : 'Подробнее'}
+          </Link>
+        </>
+      ) : (
+        <>
+          <p className="muted">Пока нет подписок с датой продления</p>
+          <Link className="secondary-button" href="/catalog">
+            Открыть каталог
+          </Link>
+        </>
+      )}
+    </section>
+  )
+}
+export function Subscriptions({ limit }: { limit?: number }) {
+  const { team } = useHub()
+  const list = team?.subscriptions || []
+  return (
+    <section className="card panel">
+      <div className="between">
+        <h2>
+          <Layers3 />
+          Подписки
+        </h2>
+        <Link className="textlink" href={limit ? '/subscriptions' : '/catalog'}>
+          {limit ? 'Все подписки' : 'Каталог'}
+          <ChevronRight size={15} />
+        </Link>
+      </div>
+      {list.length ? (
+        <div className="rows">
+          {list.slice(0, limit).map((s) => (
+            <SubscriptionCard key={s.productId} subscription={s} />
+          ))}
+        </div>
+      ) : (
+        <EmptyState
+          title="Подписок пока нет"
+          action={
+            <Link className="secondary-button" href="/catalog">
+              Открыть каталог
+            </Link>
+          }
+        />
+      )}
+    </section>
+  )
+}
+export function QuickLinks() {
+  const {
+    me: { communityUrl: community },
+  } = useHub()
+  return (
+    <section className="card panel">
+      <h2>Быстрый доступ</h2>
+      <div className="rows">
+        {(
+          [
+            ['/catalog/yandex_360', 'Яндекс 360', Mail],
+            ['/guide', 'Инструкции', BookOpen],
+            [community, 'ХАБ Комьюнити', Radio],
+            ['/support', 'Поддержка', Headphones],
+          ] as const
+        ).map(([url, label, Icon]) => (
+          <Link className="row" href={url} key={url} target={url === community ? '_blank' : undefined}>
+            <Icon className="muted" size={21} />
+            <strong className="grow">{label}</strong>
+            {url === community ? (
+              <ArrowUpRight className="end" size={18} />
+            ) : (
+              <ChevronRight className="end" size={18} />
+            )}
+          </Link>
+        ))}
+      </div>
+    </section>
+  )
+}

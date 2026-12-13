@@ -1,7 +1,92 @@
 'use client'
-import { useQuery } from '@tanstack/react-query'
-import { api } from '@/lib/api'
-import type { Team } from '@/lib/types'
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Plus } from 'lucide-react'
+import { Heading } from '@/components/dashboard'
 import { TeamCard } from '@/components/team-card'
-import { EmptyState, ErrorState, PageSkeleton, PageTitle } from '@/components/ui'
-export default function TeamsPage(){const query=useQuery({queryKey:['teams'],queryFn:()=>api<Team[]>('/api/teams')});if(query.isLoading)return <PageSkeleton/>;return <main className="page"><PageTitle eyebrow="Команды" title="Мои команды" description="Подписки и участники ваших церковных медиакоманд."/>{query.isError?<ErrorState retry={()=>query.refetch()}/>:query.data?.length?<div className="space-y-3">{query.data.map(team=><TeamCard key={team.id} team={team}/>)}</div>:<EmptyState title="Команд пока нет" description="Создать команду можно в Telegram-боте HUB."/>}</main>}
+import { useHub, useAction } from '@/lib/data'
+export default function Teams() {
+  const { teams, select, me } = useHub(),
+    router = useRouter()
+  const [code, setCode] = useState(me.pendingInviteCode || ''),
+    [invite, setInvite] = useState('')
+  const save = useAction<{ id?: string; name?: string }>((result) => {
+    if (result.id) {
+      select(result.id)
+      router.push('/teams/' + result.id)
+    } else setInvite(result.name || '')
+  })
+  return (
+    <main className="page">
+      <Heading tools={false} title="Мои команды" />
+      <div className="grid2">
+        <section className="card panel">
+          <h2>Команды · {teams.length}</h2>
+          <div className="rows">
+            {teams.map((t) => (
+              <TeamCard key={t.id} team={t} />
+            ))}
+            {!teams.length && <p className="muted">Создай команду или введи код от владельца.</p>}
+          </div>
+        </section>
+        <div className="stack">
+          <form
+            className="card panel stack"
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate({ path: '/api/teams', body: { name: new FormData(e.currentTarget).get('name') } })
+            }}
+          >
+            <h2>Новая команда</h2>
+            <label className="field">
+              <span>Название</span>
+              <input name="name" required minLength={3} maxLength={50} placeholder="Название команды" />
+            </label>
+            <button className="accent-button" disabled={save.isPending}>
+              <Plus size={17} />
+              Создать команду
+            </button>
+          </form>
+          <form
+            className="card panel stack"
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate({
+                path: '/api/invite',
+                body: { code: code.trim().split('join_').pop(), accept: !!invite },
+              })
+            }}
+          >
+            <h2>Вступить в команду</h2>
+            <label className="field">
+              <span>Код или ссылка из Telegram</span>
+              <input
+                required
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value)
+                  setInvite('')
+                }}
+              />
+            </label>
+            {invite && <p>Принять приглашение в «{invite}»?</p>}
+            <button disabled={save.isPending} className="secondary-button">
+              {invite ? 'Вступить' : 'Проверить приглашение'}
+            </button>
+            {invite && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCode('')
+                  setInvite('')
+                }}
+              >
+                Отмена
+              </button>
+            )}
+          </form>
+        </div>
+      </div>
+    </main>
+  )
+}

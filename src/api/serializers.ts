@@ -1,4 +1,7 @@
 import { getProduct } from '../config/products.js'
+import { propData } from '../services/teamFlows.js'
+import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
+import { CartModel } from '../models/Cart.js'
 
 export function serializeUser(user: any) {
   return {
@@ -12,13 +15,14 @@ export function serializeUser(user: any) {
 
 export function serializeSubscription(productId: string, subscription: any) {
   const expiresAt = subscription?.expiresAt ? new Date(subscription.expiresAt) : null
-  const daysLeft = expiresAt
-    ? Math.max(0, Math.ceil((expiresAt.getTime() - Date.now()) / 86_400_000))
-    : null
+  const daysLeft = expiresAt ? Math.max(0, Math.ceil((expiresAt.getTime() - Date.now()) / 86_400_000)) : null
   return {
     productId,
     productName: getProduct(productId)?.name || productId,
-    status: subscription?.status || 'none',
+    status:
+      subscription?.status === 'active' && (!expiresAt || !daysLeft)
+        ? 'expired'
+        : subscription?.status || 'none',
     expiresAt: expiresAt?.toISOString() || null,
     daysLeft,
     // Credentials and chat links are deliberately excluded from collection responses.
@@ -27,8 +31,8 @@ export function serializeSubscription(productId: string, subscription: any) {
 }
 
 export function serializeTeam(team: any, viewerTelegramId: number, profiles: Map<number, any> = new Map()) {
-  const subscriptions = [...(team.subscriptions?.entries?.() || [])].map(
-    ([productId, subscription]) => serializeSubscription(productId, subscription)
+  const subscriptions = [...(team.subscriptions?.entries?.() || [])].map(([productId, subscription]) =>
+    serializeSubscription(productId, subscription),
   )
   return {
     id: team._id.toString(),
@@ -38,7 +42,9 @@ export function serializeTeam(team: any, viewerTelegramId: number, profiles: Map
     viewerRole: team.ownerId === viewerTelegramId ? 'owner' : 'member',
     membersCount: team.members.length,
     members: team.members.map((member: any) => ({
-      name: profiles.get(member.telegramId)?.fio || profiles.get(member.telegramId)?.username || 'Участник HUB',
+      telegramId: member.telegramId,
+      name:
+        profiles.get(member.telegramId)?.fio || profiles.get(member.telegramId)?.username || 'Участник HUB',
       username: profiles.get(member.telegramId)?.username || null,
       role: member.role,
       status: member.status,
@@ -51,21 +57,99 @@ export function serializeTeam(team: any, viewerTelegramId: number, profiles: Map
 
 export function serializePayment(payment: any) {
   return {
-    id: payment._id.toString(), userId: payment.userId, teamId: payment.teamId,
-    productId: payment.productId, productName: getProduct(payment.productId)?.name || payment.productId,
-    amount: payment.amount, currency: payment.currency, paymentMethod: payment.paymentMethod,
-    operation: payment.operation, status: payment.status,
-    receipt: payment.receipt ? { type: payment.receipt.type, fileName: payment.receipt.fileName || null, mimeType: payment.receipt.mimeType || null } : null,
-    createdAt: payment.createdAt, updatedAt: payment.updatedAt,
-    acceptedAt: payment.acceptedAt || null, rejectedAt: payment.rejectedAt || null, adminId: payment.adminId || null,
-    rejectionReason: payment.rejectionReason || null, rejectedBy: payment.rejectedBy || null,
+    id: payment._id.toString(),
+    userId: payment.userId,
+    teamId: payment.teamId,
+    productId: payment.productId,
+    productName: getProduct(payment.productId)?.name || payment.productId,
+    amount: payment.amount,
+    currency: payment.currency,
+    paymentMethod: payment.paymentMethod,
+    renewal: Boolean(payment.renewalCampaignId),
+    operation: payment.operation,
+    status: payment.status,
+    receipt: payment.receipt
+      ? {
+          type: payment.receipt.type,
+          fileName: payment.receipt.fileName || null,
+          mimeType: payment.receipt.mimeType || null,
+        }
+      : null,
+    createdAt: payment.createdAt,
+    updatedAt: payment.updatedAt,
+    acceptedAt: payment.acceptedAt || null,
+    rejectedAt: payment.rejectedAt || null,
+    adminId: payment.adminId || null,
+    rejectionReason: payment.rejectionReason || null,
+    rejectedBy: payment.rejectedBy || null,
   }
 }
 
 export function serializeSupportTicket(ticket: any) {
-  return { id: ticket._id.toString(), status: ticket.status, closedBy: ticket.closedBy || null, closedAt: ticket.closedAt || null, createdAt: ticket.createdAt, updatedAt: ticket.updatedAt }
+  return {
+    id: ticket._id.toString(),
+    status: ticket.status,
+    category: ticket.metadata?.category,
+    subcategory: ticket.metadata?.subcategory,
+    closedBy: ticket.closedBy || null,
+    closedAt: ticket.closedAt || null,
+    createdAt: ticket.createdAt,
+    updatedAt: ticket.updatedAt,
+  }
 }
 
 export function serializeSupportMessage(message: any) {
-  return { id: message._id.toString(), conversationId: message.ticketId.toString(), senderType: message.senderType, senderId: message.senderId || null, text: message.text || null, attachments: message.attachments.map((a: any) => ({ type: a.type, fileName: a.fileName || null, mimeType: a.mimeType || null })), createdAt: message.createdAt }
+  return {
+    id: message._id.toString(),
+    conversationId: message.ticketId.toString(),
+    senderType: message.senderType,
+    senderId: message.senderId || null,
+    text: message.text || null,
+    attachments: message.attachments.map((a: any) => ({
+      type: a.type,
+      fileName: a.fileName || null,
+      mimeType: a.mimeType || null,
+    })),
+    createdAt: message.createdAt,
+  }
+}
+
+export async function teamOverview(team: any, viewer: number, profiles: Map<number, any>) {
+  const view = serializeTeam(team, viewer, profiles)
+  const [flows, payments, cart] = await Promise.all([
+    propData(view.id, team.subscriptions.get('propresenter')),
+    getLatestPaymentStatesForTeam(view.id),
+    team.ownerId === viewer ? CartModel.findOne({ teamId: view.id }) : null,
+  ])
+  const subs = new Map(view.subscriptions.map((sub) => [sub.productId, sub]))
+  if (flows.nextExpiry)
+    subs.set(
+      'propresenter',
+      serializeSubscription('propresenter', {
+        status: 'active',
+        expiresAt: flows.nextExpiry,
+        meta: team.subscriptions.get('propresenter')?.meta,
+      }),
+    )
+  const seen = new Set<string>()
+  for (const payment of payments) {
+    if (seen.has(payment.productId) || payment.productId === 'add_member') continue
+    seen.add(payment.productId)
+    if (subs.get(payment.productId)?.status === 'active') continue
+    if (['pending', 'processing', 'rejected'].includes(payment.status))
+      subs.set(
+        payment.productId,
+        serializeSubscription(payment.productId, {
+          status: payment.status === 'rejected' ? 'rejected' : 'pending',
+        }),
+      )
+  }
+  return {
+    ...view,
+    subscriptions: [...subs.values()].filter((s) => s.status !== 'none'),
+    cart:
+      cart?.items
+        .filter((i) => i.status === 'pending')
+        .map((i) => ({ id: i._id.toString(), product: i.product })) || [],
+  }
 }

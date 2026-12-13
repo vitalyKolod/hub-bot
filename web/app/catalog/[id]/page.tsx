@@ -1,10 +1,130 @@
 'use client'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
-import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2 } from 'lucide-react'
-import { api } from '@/lib/api'
-import type { Product } from '@/lib/types'
-import { ErrorState, PageSkeleton } from '@/components/ui'
-export default function ProductPage(){const {id}=useParams<{id:string}>();const query=useQuery({queryKey:['products'],queryFn:()=>api<Product[]>('/api/products')});if(query.isLoading)return <PageSkeleton/>;const product=query.data?.find(item=>item.id===id);if(query.isError||!product)return <main className="page"><ErrorState retry={()=>query.refetch()}/></main>;return <main className="page"><div className="card relative aspect-[16/10] overflow-hidden"><Image src={product.cover} alt="" fill priority className="object-cover" sizes="600px"/><div className="absolute inset-0 bg-gradient-to-t from-black/75 to-transparent"/></div><div className="mt-6 flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-[#e43d82]">Продукт HUB</p><h1 className="mt-2 text-3xl font-extrabold">{product.name}</h1></div>{product.active&&<span className="flex items-center gap-1 rounded-full bg-emerald-400/10 px-3 py-1.5 text-xs font-bold text-emerald-300"><CheckCircle2 size={14}/>Активно</span>}</div><p className="muted mt-5 text-[15px] leading-7">{product.description}</p><div className="card mt-6 p-5"><p className="muted text-xs">Стоимость подписки</p><p className="mt-1 text-2xl font-extrabold">{product.priceRub===null?'По запросу':`${product.priceRub.toLocaleString('ru-RU')} ₽`}</p><p className="muted mt-3 text-xs leading-5">Оформление и оплата пока доступны в Telegram-боте HUB.</p><Link href="/catalog" className="secondary-button mt-5 w-full">Вернуться в каталог</Link></div></main>}
+import { useHub, useProducts, useAction, date } from '@/lib/data'
+import { Heading } from '@/components/dashboard'
+import { ProductIcon } from '@/components/subscription-card'
+import { StatusBadge } from '@/components/status-badge'
+import { price } from '@/components/product-card'
+import { FlowButton } from '@/components/flow'
+import { PageSkeleton, ErrorState } from '@/components/ui'
+import { useToast } from '@/components/toast'
+export default function ProductPage() {
+  const { id } = useParams<{ id: string }>(),
+    { team } = useHub(),
+    products = useProducts(),
+    toast = useToast()
+  const add = useAction(() => toast('Добавлено в корзину')),
+    chat = useAction<{ url: string }>()
+  if (products.isLoading) return <PageSkeleton />
+  const p = products.data?.find((p) => p.id === id)
+  if (!p)
+    return (
+      <main className="page">
+        <ErrorState message="Продукт недоступен" retry={products.refetch} />
+      </main>
+    )
+  const sub = team?.subscriptions.find((s) => s.productId === id),
+    active = sub?.status === 'active',
+    inCart = team?.cart.some((i) => i.product === id)
+  return (
+    <main className="page">
+      <Heading title={p.name} />
+      <div className="grid2" key={team?.id}>
+        <div className="card panel stack">
+          <div className="between">
+            <ProductIcon id={id} />
+            {sub && <StatusBadge subscription={sub} />}
+          </div>
+          <p>
+            {id === 'yandex_360' ? 'Управляй адресами и проверяй срок доступа к Яндекс 360.' : p.description}
+          </p>
+          {price(p) && (
+            <h2>
+              {price(p)} {p.priceRub && p.priceUsd ? ' / ' + p.priceUsd + ' $' : ''}
+            </h2>
+          )}
+          {sub?.expiresAt && <p>Срок подписки до {date(sub.expiresAt)}</p>}
+          <Link className="textlink" href="/catalog">
+            Вернуться в каталог
+          </Link>
+        </div>
+        <div className="card panel stack">
+          <h2>Управление</h2>
+          {id === 'yandex_360' ? (
+            <FlowButton label="Мои адреса и доступ" entry="yandex360" />
+          ) : id === 'other' ? (
+            <Link className="secondary-button" href="/support">
+              Написать в поддержку
+            </Link>
+          ) : !team ? (
+            <Link className="accent-button" href="/teams">
+              Добавить команду
+            </Link>
+          ) : (
+            <>
+              {p.cartable &&
+                active &&
+                (chat.data && chat.variables?.path === '/api/teams/' + team.id + '/chat' ? (
+                  <a className="accent-button" href={chat.data.url} target="_blank" rel="noreferrer">
+                    Вступить в чат Telegram
+                  </a>
+                ) : (
+                  <button
+                    className="secondary-button"
+                    disabled={chat.isPending}
+                    onClick={() =>
+                      chat.mutate({ path: '/api/teams/' + team.id + '/chat', body: { product: id } })
+                    }
+                  >
+                    Получить ссылку на чат
+                  </button>
+                ))}
+              {id === 'propresenter' && (
+                <FlowButton entry="team_propresenter" label="Потоки и устройства" teamId={team.id} />
+              )}
+              {team.viewerRole !== 'owner' ? (
+                <p className="muted">Оплатить подписку может владелец команды.</p>
+              ) : sub?.status === 'pending' ? (
+                <Link href="/payments" className="textlink">
+                  Платёж на проверке
+                </Link>
+              ) : id === 'propresenter' ? (
+                <FlowButton
+                  secondary
+                  entry={active ? 'renew' : 'propresenter'}
+                  label={active ? 'Продлить доступ' : 'Присоединиться к потоку'}
+                  teamId={team.id}
+                />
+              ) : active && (sub.daysLeft || 0) > 14 ? (
+                <p className="muted">Продление откроется за 14 дней до окончания подписки.</p>
+              ) : inCart ? (
+                <Link href="/cart" className="accent-button">
+                  Перейти в корзину
+                </Link>
+              ) : (
+                <>
+                  <FlowButton
+                    entry="pay"
+                    product={id}
+                    teamId={team.id}
+                    label={active || sub?.status === 'expired' ? 'Продлить подписку' : 'Оплатить сразу'}
+                  />
+                  <button
+                    className="secondary-button"
+                    disabled={add.isPending}
+                    onClick={() =>
+                      add.mutate({ path: '/api/teams/' + team.id + '/cart', body: { product: id } })
+                    }
+                  >
+                    В корзину
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </main>
+  )
+}

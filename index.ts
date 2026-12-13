@@ -13,6 +13,12 @@ export async function start() {
     // 1. Подключаем БД
     await connectDB()
     await refreshProductPrices()
+    // The web admin and bot run in separate processes. Prices live in MongoDB.
+    if (process.env.DISABLE_BACKGROUND_JOBS !== 'true') {
+      setInterval(() => {
+        void refreshProductPrices().catch(() => console.warn('Не удалось обновить цены HUB'))
+      }, 15_000).unref()
+    }
 
     // 2. Создаём бота
     const bot = new Bot(config.BOT_TOKEN)

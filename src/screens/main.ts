@@ -1,3 +1,4 @@
+import { communityUrl } from '../config/community.js'
 import { InlineKeyboard } from 'grammy'
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
@@ -10,7 +11,7 @@ export function mainScreen(userId: number): ScreenView {
     .text('МОИ КОМАНДЫ', packCb({ a: 'open', s: 'team_list' }))
     .icon('5258513401784573443')
     .row()
-    .url('ХАБ КОМЬЮНИТИ', 'https://t.me/+ZAMZ3oP2Cs41MGYy')
+    .url('ХАБ КОМЬЮНИТИ', communityUrl)
     .icon('5379559474405092361')
     .row()
     .text('ЯНДЕКС 360', packCb({ a: 'open', s: 'yandex360' }))

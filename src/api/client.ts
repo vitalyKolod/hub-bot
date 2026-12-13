@@ -1,0 +1,140 @@
+import { auditLogService } from '../services/auditLog.service.js'
+import type { Api } from 'grammy'
+import {
+  addMemberToTeam,
+  createTeam,
+  validateTeamName,
+  TeamNameValidationError,
+  getTeamById,
+  isTeamProductPurchaseLocked,
+  transferTeamOwnership,
+} from '../services/team.service.js'
+import {
+  getTeamInvites,
+  validateInvite,
+  consumeInvite,
+  restoreInvite,
+} from '../services/teamInvite.service.js'
+import { addToCart } from '../services/cart.service.js'
+import { CartModel } from '../models/Cart.js'
+import { PaymentModel } from '../models/Payment.js'
+import { UserModel } from '../models/User.js'
+import { getProduct } from '../config/products.js'
+import { serializePayment, serializeUser } from './serializers.js'
+import { isTeamMember } from './auth/teamAccess.js'
+import { createProtectedChatInvite } from '../services/groupJoinAccess.service.js'
+
+export class WebError extends Error {
+  constructor(
+    message: string,
+    public status = 422,
+  ) {
+    super(message)
+  }
+}
+export async function requireTeam(id: string, userId: number, owner = false) {
+  const team = /^[a-f0-9]{24}$/i.test(id) ? await getTeamById(id) : null
+  if (!team || (!isTeamMember(team, userId) && team.ownerId !== userId))
+    throw new WebError('Команда недоступна', 404)
+  if (owner && team.ownerId !== userId) throw new WebError('Действие доступно владельцу команды', 403)
+  return team
+}
+export async function clientAction(
+  path: string,
+  userId: number,
+  body: Record<string, unknown>,
+  telegram: Api,
+) {
+  if (path === '/api/teams') {
+    try {
+      const team = await createTeam(
+        userId,
+        validateTeamName(typeof body.name === 'string' ? body.name : '', 3),
+      )
+      return { id: team.id }
+    } catch (error) {
+      if (error instanceof TeamNameValidationError) throw new WebError(error.message)
+      throw error
+    }
+  }
+  if (path === '/api/me') {
+    const fields: Record<string, string> = {}
+    for (const key of ['fio', 'city', 'church']) {
+      const value = body[key]
+      if (typeof value !== 'string' || !value.trim() || value.length > 100)
+        throw new WebError('Заполни все поля, до 100 символов в каждом')
+      fields[key] = value.trim()
+    }
+    if (fields.fio.length < 3) throw new WebError('Введи имя и фамилию')
+    const previous = await UserModel.findOneAndUpdate({ telegramId: userId }, { $set: fields })
+    if (!previous) throw new WebError('Пользователь не найден', 404)
+    const changes = (['fio', 'church', 'city'] as const).filter((key) => previous[key] !== fields[key])
+    if (changes.length)
+      await auditLogService.createLog({
+        type: 'user.profile_updated',
+        actorType: 'user',
+        actorTelegramId: userId,
+        targetUserId: userId,
+        metadata: { userName: fields.fio, field: changes.join(', '), change: 'Обновлено в HUB' },
+      })
+    return serializeUser({ ...previous.toObject(), ...fields })
+  }
+  if (path === '/api/invite') {
+    const code = typeof body.code === 'string' ? body.code.toLowerCase() : ''
+    if (!/^[a-f0-9]{8}$/.test(code)) throw new WebError('Проверь код приглашения')
+    const invite = await validateInvite(code)
+    if (!invite.ok || !invite.team) throw new WebError('Приглашение недействительно или уже использовано')
+    const team = invite.team
+    if (isTeamMember(team, userId)) throw new WebError('Ты уже в этой команде')
+    if (body.accept !== true) return { name: team.name }
+    if (!(await consumeInvite(code, userId))) throw new WebError('Приглашение уже использовано')
+    try {
+      await addMemberToTeam(team.id, userId)
+    } catch (error) {
+      await restoreInvite(code, userId)
+      throw error
+    }
+    const user = await UserModel.findOneAndUpdate({ telegramId: userId }, { pendingInviteCode: null })
+    await telegram
+      .sendMessage(team.ownerId, `${user?.fio || 'Участник'} присоединился к команде «${team.name}»`)
+      .catch(() => console.warn('Invite notification failed'))
+    return { id: team.id }
+  }
+  const match = path.match(/^\/api\/teams\/([a-f0-9]{24})\/(owner|cart|chat|invites)$/i)
+  if (!match) throw new WebError('Действие не найдено', 404)
+  const [, id, action] = match
+  const team = await requireTeam(id, userId, action !== 'chat')
+  if (action === 'invites')
+    return (await getTeamInvites(id)).filter((i) => i.status === 'active').map((i) => i.code)
+  if (action === 'owner') {
+    const target = Number(body.target)
+    if (target === userId || !team.members.some((m) => m.telegramId === target && m.status === 'active'))
+      throw new WebError('Выбери участника команды')
+    await transferTeamOwnership(id, userId, target)
+    await telegram
+      .sendMessage(target, `Теперь ты владелец команды «${team.name}»`)
+      .catch(() => console.warn('Ownership notification failed'))
+    return { ok: true }
+  }
+  if (action === 'cart' && typeof body.remove === 'string') {
+    await CartModel.updateOne({ teamId: id }, { $pull: { items: { _id: body.remove, status: 'pending' } } })
+    return { ok: true }
+  }
+  const product = typeof body.product === 'string' ? getProduct(body.product) : undefined
+  if (!product?.cartable) throw new WebError('Продукт недоступен')
+  if (action === 'chat') {
+    const sub = team.subscriptions.get(product.id)
+    if (sub?.status !== 'active' || !sub.expiresAt || sub.expiresAt.getTime() <= Date.now())
+      throw new WebError('Подписка закончилась')
+    const link = await createProtectedChatInvite(telegram, product.id, userId, true)
+    if (!link) throw new WebError('Чат пока недоступен')
+    return { url: link.invite_link }
+  }
+  if (await isTeamProductPurchaseLocked(id, product.id))
+    throw new WebError('Продление откроется за 14 дней до окончания подписки')
+  await addToCart(id, product.id)
+  return { ok: true }
+}
+export async function purchases(userId: number) {
+  return (await PaymentModel.find({ userId }).sort({ createdAt: -1 })).map(serializePayment)
+}

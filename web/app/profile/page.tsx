@@ -1,8 +1,54 @@
 'use client'
-import Image from 'next/image'
-import { useQuery } from '@tanstack/react-query'
-import { Building2, MapPin, UsersRound } from 'lucide-react'
-import { api } from '@/lib/api'
-import type { Team, User } from '@/lib/types'
-import { ErrorState, PageSkeleton, PageTitle } from '@/components/ui'
-export default function ProfilePage(){const me=useQuery({queryKey:['me'],queryFn:()=>api<User>('/api/me')});const teams=useQuery({queryKey:['teams'],queryFn:()=>api<Team[]>('/api/teams')});if(me.isLoading||teams.isLoading)return <PageSkeleton/>;if(me.isError||!me.data)return <main className="page"><ErrorState retry={()=>me.refetch()}/></main>;const user=me.data;const rows=[{Icon:Building2,label:'Церковь',value:user.church},{Icon:MapPin,label:'Город',value:user.city},{Icon:UsersRound,label:'Мои команды',value:String(teams.data?.length||0)}];return <main className="page"><PageTitle eyebrow="Аккаунт" title="Профиль"/><div className="card p-5"><div className="flex items-center gap-4">{user.avatarUrl?<Image src={user.avatarUrl} alt="" width={68} height={68} className="rounded-full" unoptimized/>:<div className="flex h-[68px] w-[68px] items-center justify-center rounded-full bg-[#2a1720] text-2xl font-bold text-[#e43d82]">{(user.fio||user.username||'H')[0].toUpperCase()}</div>}<div><h2 className="text-xl font-bold">{user.fio||'Пользователь HUB'}</h2><p className="muted mt-1 text-sm">{user.username?`@${user.username}`:'Username не указан'}</p></div></div><div className="mt-6 divide-y divide-white/[.06] border-t border-white/[.06]">{rows.map(({Icon,label,value})=><div key={label} className="flex items-center gap-3 py-4"><Icon size={18} className="text-[#e43d82]"/><div><p className="muted text-[11px] uppercase tracking-wider">{label}</p><p className="mt-1 text-sm font-semibold">{value||'Не указано'}</p></div></div>)}</div></div><p className="muted mt-6 text-center text-xs">Редактирование профиля доступно в Telegram-боте.</p></main>}
+import { Check, UserRound } from 'lucide-react'
+import { Heading } from '@/components/dashboard'
+import { useAction, useHub, initials } from '@/lib/data'
+import { useToast } from '@/components/toast'
+export default function Profile() {
+  const { me, teams } = useHub(),
+    toast = useToast()
+  const action = useAction(() => toast('Данные профиля обновлены'))
+  return (
+    <main className="page">
+      <Heading title="Профиль" tools={false} />
+      <div className="profile-grid">
+        <section className="card panel text-center">
+          <div className="avatar big">{initials(me.fio || me.username || 'H')}</div>
+          <h2 className="justify-center mt-4">{me.fio}</h2>
+          <p className="muted mt-2">{me.username ? '@' + me.username : 'Telegram'}</p>
+          <div className="row mt-6 between border-t border-white/10">
+            <span>Команды</span>
+            <strong>{teams.length}</strong>
+          </div>
+        </section>
+        <form
+          className="card panel stack"
+          key={JSON.stringify([me.fio, me.city, me.church])}
+          onSubmit={(e) => {
+            e.preventDefault()
+            action.mutate({ path: '/api/me', body: Object.fromEntries(new FormData(e.currentTarget)) })
+          }}
+        >
+          <h2>
+            <UserRound />О тебе
+          </h2>
+          {(
+            [
+              ['fio', 'Имя и фамилия'],
+              ['city', 'Город'],
+              ['church', 'Церковь'],
+            ] as const
+          ).map(([field, label]) => (
+            <label key={field} className="field">
+              <span>{label}</span>
+              <input name={field} defaultValue={me[field] || ''} required maxLength={100} />
+            </label>
+          ))}
+          <button className="accent-button justify-self-end" disabled={action.isPending}>
+            <Check size={18} />
+            Сохранить
+          </button>
+        </form>
+      </div>
+    </main>
+  )
+}

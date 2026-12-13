@@ -1,0 +1,55 @@
+'use client'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { createContext, useContext } from 'react'
+import { api } from './api'
+import type { Team, User, Product } from './types'
+import { useToast } from '@/components/toast'
+export const Workspace = createContext<{
+  me: User
+  teams: Team[]
+  team?: Team
+  select: (id: string) => void
+} | null>(null)
+export function useHub() {
+  return useContext(Workspace)!
+}
+export function useData<T>(path: string, interval = 15000) {
+  return useQuery({ queryKey: [path], queryFn: () => api<T>(path), refetchInterval: interval })
+}
+export function useProducts() {
+  return useData<Product[]>('/api/products', 60000)
+}
+export function post<T>(path: string, body: unknown = {}) {
+  return api<T>(path, { method: 'POST', body: JSON.stringify(body) })
+}
+export function useAction<T = unknown>(done?: (result: T) => void) {
+  const client = useQueryClient(),
+    toast = useToast()
+  return useMutation({
+    mutationFn: ({ path, body }: { path: string; body?: unknown }) => post<T>(path, body),
+    onSuccess: async (result) => {
+      await client.invalidateQueries()
+      done?.(result)
+    },
+    onError: (error) => toast(error.message),
+  })
+}
+export function date(value: string | null) {
+  return value
+    ? new Date(value).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })
+    : 'Без даты'
+}
+export function count(n: number, forms: string[]) {
+  return (
+    n + ' ' + forms[n % 100 > 10 && n % 100 < 15 ? 2 : n % 10 === 1 ? 0 : n % 10 > 1 && n % 10 < 5 ? 1 : 2]
+  )
+}
+export function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((s) => s[0])
+    .join('')
+    .toUpperCase()
+}

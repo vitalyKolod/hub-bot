@@ -1,0 +1,27 @@
+'use client'
+import { Heading } from '@/components/dashboard'
+import { FlowButton } from '@/components/flow'
+import Link from 'next/link'
+export default function Guide() {
+  return (
+    <main className="page">
+      <Heading tools={false} title="Инструкции" />
+      <section className="card panel stack">
+        <h2>Помощь по HUB</h2>
+        <div className="grid2">
+          {[
+            ['tutorials', 'Видеоуроки'],
+            ['faq_hub', 'Вопросы о HUB'],
+            ['about_payment', 'Как оплатить'],
+            ['legal', 'Условия использования'],
+          ].map(([entry, label]) => (
+            <FlowButton key={entry} secondary label={label} entry={entry} />
+          ))}
+        </div>
+        <Link className="textlink" href="/support">
+          Написать в поддержку
+        </Link>
+      </section>
+    </main>
+  )
+}

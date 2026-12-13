@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 export type ScreenId =
   | 'main'
   | 'yandex360'
@@ -67,9 +68,12 @@ export type UiState = {
   stack: StackEntry[]
 }
 
+export const webNavigation = new AsyncLocalStorage<UiState>()
 const ui = new Map<number, UiState>()
 
 export function getUi(userId: number): UiState {
+  const local = webNavigation.getStore()
+  if (local?.userId === userId) return local
   let s = ui.get(userId)
   if (!s) {
     s = { userId, current: 'main', stack: [] }

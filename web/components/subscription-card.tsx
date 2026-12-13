@@ -1,4 +1,45 @@
 import Link from 'next/link'
+import {
+  ChevronRight,
+  MonitorPlay,
+  Layers3,
+  AudioLines,
+  Aperture,
+  Orbit,
+  Sun,
+  Play,
+  Mail,
+} from 'lucide-react'
 import type { Subscription } from '@/lib/types'
+import { date } from '@/lib/data'
 import { StatusBadge } from './status-badge'
-export function SubscriptionCard({subscription}:{subscription:Subscription}){const progress=subscription.daysLeft===null?0:Math.min(100,Math.max(4,(subscription.daysLeft/365)*100));return <article className="card p-5"><div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-bold">{subscription.productName}</h3>{subscription.flowNumber&&<p className="muted mt-1 text-sm">Поток #{subscription.flowNumber}</p>}</div><StatusBadge subscription={subscription}/></div><div className="mt-5 flex items-end justify-between"><div><p className="muted text-xs">{subscription.expiresAt?`до ${new Intl.DateTimeFormat('ru',{day:'numeric',month:'long'}).format(new Date(subscription.expiresAt))}`:'Дата не указана'}</p>{subscription.daysLeft!==null&&<p className="mt-1 text-sm font-semibold">{subscription.daysLeft} дней осталось</p>}</div><Link href={`/catalog/${subscription.productId}`} className="text-sm font-bold text-[#ed4b8d]">Открыть</Link></div><div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full bg-gradient-to-r from-[#c92f70] to-[#ed4b8d]" style={{width:`${progress}%`}}/></div></article>}
+const icons: Record<string, [typeof Play, string]> = {
+  propresenter: [MonitorPlay, '#55b6ff'],
+  procontent: [Play, '#fb875f'],
+  cmg: [AudioLines, '#b592ff'],
+  sunday_screens: [Sun, '#fadb73'],
+  storyloops: [Orbit, '#71e6ce'],
+  cgs: [Aperture, '#ed85c2'],
+  yandex_360: [Mail, '#ff7461'],
+}
+export function ProductIcon({ id }: { id: string }) {
+  const [Icon, color] = icons[id] || [Layers3, '#ff8338']
+  return (
+    <span className="product-icon" style={{ color, background: color + '1a' }}>
+      <Icon size={23} />
+    </span>
+  )
+}
+export function SubscriptionCard({ subscription: s }: { subscription: Subscription }) {
+  return (
+    <Link className="row" href={'/catalog/' + s.productId}>
+      <ProductIcon id={s.productId} />
+      <div className="grow">
+        <strong>{s.productName}</strong>
+        {s.expiresAt && <small>До {date(s.expiresAt)}</small>}
+      </div>
+      <StatusBadge subscription={s} />
+      <ChevronRight className="end" size={18} />
+    </Link>
+  )
+}

@@ -194,7 +194,7 @@ if (!SUPPORT_GROUP_ID) {
 }
 console.log(`🆘 Группа поддержки: ${SUPPORT_GROUP_ID}`)
 
-type MyContext = Context &
+export type MyContext = Context &
   SessionFlavor<{
     payment: null | {
       paymentId?: string
@@ -363,7 +363,7 @@ async function getBroadcastRecipients(draft: NonNullable<MyContext['session']['b
 }
 
 async function handleBroadcastCallback(ctx: MyContext, data: string) {
-  if (!ctx.from || !isAdmin(ctx.from.id)) return
+  if (!ctx.from || !(await hasAdminPermission(ctx.from.id, 'broadcasts.send'))) return
   if (data === 'admin:broadcast:all') return promptBroadcastMessage(ctx, 'all')
   if (data === 'admin:broadcast:streams') return showBroadcastStreams(ctx)
   if (data.startsWith('admin:broadcast:stream:')) {
@@ -432,9 +432,9 @@ async function handleBroadcastCallback(ctx: MyContext, data: string) {
   }
 }
 
-export function registerHandlers(bot: Bot<MyContext>) {
+export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web' = 'telegram') {
   bot.api.config.use(telegramDeliveryFallback)
-  auditLogService.setTelegramApi(bot.api)
+  if(channel==='telegram')auditLogService.setTelegramApi(bot.api)
   initScreens()
 
   bot.on('chat_join_request', async (ctx) => {
@@ -462,7 +462,7 @@ export function registerHandlers(bot: Bot<MyContext>) {
     }
   })
 
-  bot.use(
+  if (channel === 'telegram') bot.use(
     session<MyContext['session'], Context>({
       initial: () => ({
         payment: null,
@@ -1381,8 +1381,8 @@ export function registerHandlers(bot: Bot<MyContext>) {
 
   // Черновик рассылки должен перехватываться до более узких text/photo handlers.
   bot.on('message', async (ctx, next) => {
-    if (!ctx.from || !isAdmin(ctx.from.id)) return next()
-    if (ctx.session.adminMode !== 'waiting_broadcast') return next()
+    if (!ctx.from || ctx.session.adminMode !== 'waiting_broadcast') return next()
+    if (!(await hasAdminPermission(ctx.from.id,'broadcasts.send'))) return next()
     if (ctx.chat.type !== 'private') return next()
 
     const draft = ctx.session.broadcastDraft
@@ -1444,6 +1444,7 @@ export function registerHandlers(bot: Bot<MyContext>) {
     if (await handleDeviceNameText(ctx)) return
     if (await handlePropWaitlistDeviceCountText(ctx)) return
     if (await handleCustomPaymentRejectText(ctx)) return
+    if (channel === 'web') return
     if (await relayActiveConversationMessage(ctx)) return
 
     // В топике поддержки ввод из админ-панели (дата, имя, статус и т.д.)
@@ -1586,6 +1587,7 @@ export function registerHandlers(bot: Bot<MyContext>) {
       await ctx.reply('⚠️ Этот тип сообщения не удалось отправить. Попробуйте текст или файл.')
     }
   })
+  if (channel === 'web') return
   let checkingSubscriptions = false
   const checkSubscriptions = async () => {
     if (checkingSubscriptions) return
@@ -1614,4 +1616,3 @@ export function registerHandlers(bot: Bot<MyContext>) {
     setInterval(checkInactiveSupport, 1000 * 60 * 10)
   }
 }
-console.log('✅ Бот запущен')
