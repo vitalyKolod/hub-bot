@@ -6,28 +6,28 @@
   font-family: Days;
   font-weight: 400;
   src: url('/fonts/days-one-cyrillic-400-normal.woff2') format('woff2');
-  font-display: swap;
+  font-display: block;
   unicode-range: U+0400-052F, U+2116;
 }
 @font-face {
   font-family: Montserrat;
   font-weight: 100 900;
   src: url('/fonts/montserrat-cyrillic-wght-normal.woff2') format('woff2');
-  font-display: swap;
+  font-display: block;
   unicode-range: U+0400-052F, U+2116;
 }
 @font-face {
   font-family: Days;
   font-weight: 400;
   src: url('/fonts/days-one-latin-400-normal.woff2') format('woff2');
-  font-display: swap;
+  font-display: block;
   unicode-range: U+0000-03ff, U+2000-2115, U+2117-2fff;
 }
 @font-face {
   font-family: Montserrat;
   font-weight: 100 900;
   src: url('/fonts/montserrat-latin-wght-normal.woff2') format('woff2');
-  font-display: swap;
+  font-display: block;
   unicode-range: U+0000-03ff, U+2000-2115, U+2117-2fff;
 }
 :root {
@@ -2098,7 +2098,8 @@ body:has(dialog[open]) {
 .identity svg {
   color: var(--accent);
 }
-.identity .avatar {
+.identity .avatar,
+.ticket-initials {
   background: #302219;
   color: var(--accent);
 }

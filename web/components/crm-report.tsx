@@ -20,7 +20,7 @@ const series = { starts: '#a597ff', registrations: '#ff812e' }
 const palette: Record<string, string> = {
   СБП: '#ff893c', Карта: '#a597ff', Криптовалюта: '#65d6b0', Другое: '#80caff',
 }
-const presets: Record<string, string> = { 1: 'Сегодня', 7: '7 дней', 14: '14 дней', 30: '30 дней', 90: '90 дней' }
+const presets: Record<string, string> = { 1: 'Сегодня', 7: '7 дней', 14: '14 дней', 30: '30 дней', 90: '90 дней', all: 'За всё время' }
 
 type Dates = { from: string; to: string }
 type Amounts = { rub: number; usd: number }
@@ -341,7 +341,7 @@ function Panel({ kind, common }: { kind: 'audience' | 'payments'; common: string
 }
 
 export function CrmReport() {
-  const [common, setCommon] = useState({ params: 'days=14', revision: 0 })
+  const [common, setCommon] = useState({ params: 'days=all', revision: 0 })
   const { params } = common
   const report = useReport(params)
   const data = report.data

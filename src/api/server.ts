@@ -77,6 +77,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       const path = routePath(request)
       if (path === '/health') {
         if (request.method !== 'GET') return methodNotAllowed(response, ['GET'])
+        const revision = import.meta.url.match(/\/hub-api-releases\/([a-f0-9]{40})\//)?.[1]
+        if (revision) response.setHeader('X-Hub-Revision', revision)
         return sendJson(response, 200, { status: 'ok' })
       }
 

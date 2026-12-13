@@ -24,8 +24,8 @@ export function identify(label: string) {
     yandex_360: 'яндекс360',
   }).find(([, v]) => text.includes(v))?.[0]
 }
-export function ProductLogo({ id }: { id?: string }) {
-  return id && Object.hasOwn(colors, id) ? <ProductIcon id={id} /> : null
+export function ProductLogo({ id, fallback = null }: { id?: string; fallback?: React.ReactNode }) {
+  return id && Object.hasOwn(colors, id) ? <ProductIcon id={id} /> : fallback
 }
 export function ProductIcon({ id }: { id: string }) {
   const Fallback =
