@@ -155,6 +155,10 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const edit = { token: profile.token, action: city.index, value: 'Сочи' }
   assert.equal((await flow(edit)).status, 403)
   await AdminAccessModel.updateOne({ telegramId: id }, { permissions: ['users.edit', 'teams.edit'] })
+  // A second tab and an unrelated workflow must not invalidate an open profile.
+  const secondProfile = (await flow({ entry: 'userCard', teamId: String(id) })).data
+  assert.notEqual(secondProfile.token, profile.token)
+  assert.equal((await flow({ entry: 'users' })).status, 200)
   assert.equal((await flow(edit)).data.card.city, 'Сочи')
   assert.equal((await flow(edit)).status, 409)
   const { TeamModel } = await import('../src/models/Team.js')

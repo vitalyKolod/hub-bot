@@ -49,10 +49,42 @@ export type Workflow = {
 }
 export type FlowInput = { callback?: string; text?: string; message?: object }
 type Runner = (telegram: Api, user: TelegramWebAppUser, flow: Workflow, input: FlowInput) => Promise<Step>
+// Keep independent CRM tabs without allowing concurrent checkout or broadcast sessions.
 const flows = new Map<number, Workflow>()
+const cardFlows = new Map<number, Workflow[]>()
+const maxCards = 8
+
+function findFlow(uid: number, token: unknown) {
+  const current = flows.get(uid)
+  return current && current.token === token ? current : cardFlows.get(uid)?.find(f => f.token === token)
+}
+
+function forgetFlow(flow: Workflow) {
+  if (flows.get(flow.uid) === flow) flows.delete(flow.uid)
+  const cards = cardFlows.get(flow.uid)
+  if (cards?.includes(flow)) {
+    cards.splice(cards.indexOf(flow), 1)
+    if (!cards.length) cardFlows.delete(flow.uid)
+  }
+}
+
+function rememberFlow(flow: Workflow) {
+  if (flow.start.entry === 'userCard' || flow.start.entry === 'teamCard') {
+    const cards = cardFlows.get(flow.uid) ?? []
+    cards.push(flow)
+    if (cards.length > maxCards) cards.shift()
+    cardFlows.set(flow.uid, cards)
+  } else flows.set(flow.uid, flow)
+}
+
 const busy = new Set<number>()
 const ttl = 15 * 60 * 1000
 setInterval(() => {
+  for (const [id, cards] of cardFlows) {
+    const live = cards.filter(f => f.expires >= Date.now())
+    if (live.length) cardFlows.set(id, live)
+    else cardFlows.delete(id)
+  }
   for (const [id, f] of flows) if (f.expires < Date.now()) flows.delete(id)
 }, 60_000).unref()
 
@@ -224,7 +256,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
   busy.add(uid)
   try {
     await refreshProductPrices()
-    let flow = flows.get(uid),
+    let flow = findFlow(uid, body.token),
       input: FlowInput
     if (typeof body.entry === 'string') {
       const start = {
@@ -269,7 +301,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       else await admin.adminUpdateTeamName(match[3], value, uid)
       input = { callback: match[1] ? 'ap:u:' + match[1] : 'ap:t:' + match[3] }
     }
-    flows.delete(uid)
+    forgetFlow(flow)
     delete flow.ui.card
     delete flow.ui.fields
     // The Telegram runtime is optional for API reads and loads only for interactive flows.
@@ -296,7 +328,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     }
     flow.token = randomUUID()
     flow.expires = Date.now() + ttl
-    flows.set(uid, flow)
+    rememberFlow(flow)
     const { text, buttons, media, spoilers } = flow.step
     const order = flow.ui.order
     const receipt = inputMode(flow) === 'receipt'
@@ -347,7 +379,7 @@ function paymentOption(raw: string) {
 }
 
 export function workflowMedia(uid: number, token: string) {
-  const flow = flows.get(uid)
+  const flow = findFlow(uid, token)
   if (flow && flow.expires > Date.now() && flow.token === token) return flow.step.media?.id
 }
 
