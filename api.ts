@@ -8,8 +8,8 @@ async function start() {
   const botToken = process.env.BOT_TOKEN
   if (!botToken) throw new Error('BOT_TOKEN не задан')
   const tlsDir = process.env.HUB_TLS_DIR
-  if (tlsDir && (process.env.ALLOW_DEV_AUTH === 'true' || process.env.HUB_WEB_ADMINS_ONLY !== 'true'))
-    throw new Error('Public pilot requires restricted access')
+  if (tlsDir && (process.env.ALLOW_DEV_AUTH === 'true' || !['true', 'false'].includes(process.env.HUB_WEB_ADMINS_ONLY || '')))
+    throw new Error('HTTPS requires explicit access settings and disabled development authentication')
   const tls = tlsDir
     ? { key: readFileSync(tlsDir + '/key.pem'), cert: readFileSync(tlsDir + '/cert.pem') }
     : undefined

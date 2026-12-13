@@ -1,3 +1,4 @@
+import { supportUploads } from './supportUploads.js'
 import { browserRoutes, browserUser } from './auth/browser.js'
 import { overview, directory, paymentRows, peopleMap } from './crm.js'
 import { analytics, reportDetails } from './analytics.js'
@@ -32,6 +33,7 @@ import {
   saveSupportMessage,
   supportPayload,
   replyParameters,
+  ensureUserReplyTarget,
 } from '../services/support.service.js'
 import {
   readTelegramInitData,
@@ -65,6 +67,7 @@ export type ApiServerOptions = {
 export function createApiServer(options: ApiServerOptions, telegram = new Api(options.botToken)) {
   auditLogService.setTelegramApi(telegram)
   const auth = browserRoutes(telegram)
+  const uploads = supportUploads()
   const handler: http.RequestListener = async (request, response) => {
     const startedAt = Date.now()
     const authScheme = request.headers.authorization?.split(/\s+/, 1)[0]?.toLowerCase() || 'none'
@@ -121,6 +124,11 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
       }
+      const upload = path.match(/^\/api\/support\/uploads\/([a-f0-9-]{36})\/([012])$/i)
+      if (upload && request.method === 'POST') {
+        await uploads.receive(uid, upload[1], Number(upload[2]), request)
+        return sendJson(response, 201, { data: { ok: true } })
+      }
       const avatar = path.match(/^\/api\/admin\/users\/([1-9]\d{0,15})\/avatar$/)
       if ((path === '/api/me/avatar' || avatar) && request.method === 'GET') {
         if (avatar && !adminRequired('users.view')) return
@@ -128,12 +136,16 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (avatar && (!Number.isSafeInteger(target) || !(await UserModel.exists({ telegramId: target }))))
           throw new WebError('Пользователь не найден', 404)
         const { photos } = await telegram.getUserProfilePhotos(target, { limit: 1 })
-        const photo = photos[0]?.[0]
+        let photo: string | undefined = photos[0]?.[0]?.file_id
+        if (!photo) {
+          const chat = await telegram.getChat(target)
+          if (chat.type === 'private') photo = chat.photo?.small_file_id
+        }
         if (!photo) {
           response.writeHead(204, { 'cache-control': 'private, no-store' })
           return response.end()
         }
-        return await streamFile(telegram, photo.file_id, response)
+        return await streamFile(telegram, photo, response, 'avatar')
       }
       if (path === '/api/inbox' && request.method === 'GET')
         return sendJson(response, 200, { data: await inbox(uid, access) })
@@ -270,8 +282,10 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       if (attachment && request.method === 'GET') {
         const admin = attachment[1] === 'admin/support'
         if (admin && !adminRequired('support.view')) return
-        const result = await getSupportTicketWithMessages(attachment[2], admin ? undefined : uid)
-        const message = result?.messages.find((m) => m.id === attachment[3])
+        const ticketId = attachment[2]
+        if (!(await SupportTicketModel.exists({ _id: ticketId, ...(admin ? {} : { userId: uid }) })))
+          throw new WebError('Обращение недоступно', 404)
+        const message = await SupportMessageModel.findOne({ ticketId, _id: attachment[3] }).select('attachments').lean()
         return await streamFile(
           telegram,
           message?.attachments[Number(attachment[4])]?.telegramFileId,
@@ -303,17 +317,21 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       if (conversation && request.method === 'POST') {
         const admin = !!adminSupportMessagesMatch
         if (admin && !adminRequired('support.reply')) return
-        const result = await getSupportTicketWithMessages(conversation[1], admin ? undefined : uid)
-        if (!result || result.ticket.status !== 'open')
+        const ticket = await SupportTicketModel.findOne({
+          _id: conversation[1], status: 'open', ...(admin ? {} : { userId: uid }),
+        })
+        if (!ticket)
           throw new WebError('Обращение недоступно или уже закрыто', 404)
         const body = await readJson(request, 12_000_000)
         const text = typeof body?.text === 'string' ? body.text.trim() : ''
         if ((!text && !body?.file) || text.length > (body?.file ? 1000 : 4000))
           throw new WebError('Проверь длину сообщения')
-        const parent = body.replyTo ? result.messages.find((m) => m.id === body.replyTo) : undefined
+        const parent = typeof body.replyTo === 'string' && /^[a-f0-9]{24}$/i.test(body.replyTo)
+          ? await SupportMessageModel.findOne({ ticketId: ticket._id, _id: body.replyTo }) || undefined
+          : undefined
         if (body.replyTo && !parent) throw new WebError('Сообщение не из этого диалога')
-        const options = { message_thread_id: result.ticket.threadId, ...replyParameters(parent, 'admin') }
-        const file = body.file ? uploadedFile(body.file) : null
+        const options = { message_thread_id: ticket.threadId, ...replyParameters(parent, 'admin') }
+        const file = body.file?.upload ? uploads.take(uid, body.file) : body.file ? uploadedFile(body.file) : null
         const mime = String(body.file?.mime || '').split(';')[0]
         const mediaOptions = { ...options, caption: text }
         const sent = !file
@@ -327,15 +345,15 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
                 : await telegram.sendDocument(SUPPORT_GROUP_ID, file, mediaOptions)
         const delivered = admin
           ? await telegram.copyMessage(
-              result.ticket.userId,
+              ticket.userId,
               SUPPORT_GROUP_ID,
               sent.message_id,
-              replyParameters(parent, 'user'),
+              replyParameters(await ensureUserReplyTarget(telegram, ticket.userId, parent), 'user'),
             )
           : sent
 
         const message = await saveSupportMessage({
-          ticketId: result.ticket.id,
+          ticketId: ticket.id,
           senderType: admin ? 'admin' : 'user',
           senderId: uid,
           text,
@@ -426,12 +444,12 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (!result)
           return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Conversation not found' } })
         const owner = result.ticket.userId
-        const person = access?.permissions.includes('users.view')
-          ? (await peopleMap([owner])).get(owner)
-          : undefined
-        const teams = access?.permissions.includes('teams.view')
-          ? (await getUserTeams(owner)).map((t) => ({ name: t.name, id: t.id }))
-          : undefined
+        const [people, memberships] = await Promise.all([
+          access?.permissions.includes('users.view') ? peopleMap([owner]) : undefined,
+          access?.permissions.includes('teams.view') ? getUserTeams(owner) : undefined,
+        ])
+        const person = people?.get(owner)
+        const teams = memberships?.map((t) => ({ name: t.name, id: t.id }))
         return sendJson(response, 200, {
           data: {
             ...serializeSupportTicket(result.ticket),

@@ -336,7 +336,7 @@ export async function streamFile(
   telegram: Api,
   id: string | undefined,
   response: ServerResponse,
-  kind: 'media' | 'receipt' = 'media',
+  kind: 'media' | 'receipt' | 'avatar' = 'media',
 ) {
   if (!id) throw new WebError('Файл недоступен', 404)
   const file = await telegram.getFile(id)
@@ -347,7 +347,7 @@ export async function streamFile(
   if (!result?.ok) throw new WebError('Не удалось получить файл', 502)
   const buffer = Buffer.from(await result.arrayBuffer())
   response.writeHead(200, {
-    'content-type': kind === 'receipt' ? receiptContentType(buffer) : mediaContentType(file.file_path),
+    'content-type': kind === 'media' ? mediaContentType(file.file_path) : receiptContentType(buffer),
     'cache-control': 'private, no-store',
     'x-content-type-options': 'nosniff',
   })

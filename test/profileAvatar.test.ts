@@ -7,13 +7,16 @@ import { UserModel } from '../src/models/User.js'
 test('only the current user’s Telegram photo is returned, with no public URL or cache', async (t) => {
   const telegram = new Api('123456:isolated-test')
   t.mock.method(UserModel, 'findOne', async () => ({ reg: 'done' }))
+  t.mock.method(telegram, 'getChat', async (uid: number) => ({
+    type: 'private', photo: uid === 30303 ? { small_file_id: 'small' } : undefined,
+  }))
   const photos = t.mock.method(telegram, 'getUserProfilePhotos', async (uid: number, options: unknown) => {
     assert.deepEqual(options, { limit: 1 })
     return { photos: uid === 10101 ? [[{ file_id: 'small' }, { file_id: 'large' }]] : [] }
   })
   t.mock.method(telegram, 'getFile', async (id: string) => {
     assert.equal(id, 'small')
-    return { file_path: 'photos/profile.jpg' }
+    return { file_path: 'photos/profile.bin' }
   })
   const request = globalThis.fetch
   const bytes = Buffer.from([255, 216, 255, 224])
@@ -28,6 +31,7 @@ test('only the current user’s Telegram photo is returned, with no public URL o
   assert.equal(photos.mock.callCount(), 0)
   const hidden = await request(url + '?uid=10101', { headers: { authorization: 'dev 20202' } })
   assert.equal(hidden.status, 204)
+  assert.equal((await request(url, { headers: { authorization: 'dev 30303' } })).status, 200)
   const response = await request(url, { headers: { authorization: 'dev 10101' } })
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('cache-control'), 'private, no-store')
@@ -40,6 +44,7 @@ test('directory photos require users.view and an existing HUB user', async (t) =
   const telegram = new Api('123456:isolated-test')
   t.mock.method(UserModel, 'findOne', async () => ({ reg: 'done' }))
   t.mock.method(UserModel, 'exists', async ({ telegramId }) => telegramId === 30303)
+  t.mock.method(telegram, 'getChat', async () => ({ type: 'private' }))
   const photos = t.mock.method(telegram, 'getUserProfilePhotos', async () => ({ photos: [] }))
   const server = createApiServer({ botToken: telegram.token, allowDevAuth: true, port: 0 }, telegram)
   await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
