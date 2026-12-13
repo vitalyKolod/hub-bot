@@ -39,7 +39,11 @@ export default function Catalog() {
       ) : items.length ? (
         <div className="catalog showcase">
           {items.map((p) => (
-            <ProductCard key={p.id} product={p} sub={team?.subscriptions.find((s) => s.productId === p.id)} />
+            <ProductCard
+              key={team?.id + ':' + p.id}
+              product={p}
+              sub={team?.subscriptions.find((s) => s.productId === p.id)}
+            />
           ))}
         </div>
       ) : (

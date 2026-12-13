@@ -3,6 +3,7 @@ import { Login } from './login'
 import { HubError, api } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
 import { Inbox, InboxProvider } from './inbox'
+import { CartSheet } from './cart-sheet'
 import { ChatButton } from './support'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -26,7 +27,7 @@ import {
 import Image from 'next/image'
 import { Combo } from './controls'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from './ui/sheet'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { haptic, initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram'
 import { Workspace, useData, initials, useHub } from '@/lib/data'
 import type { User, Team } from '@/lib/types'
@@ -156,13 +157,13 @@ function Account() {
   )
 }
 export function CartLink() {
-  const { team } = useHub()
+  const { team, openCart } = useHub()
   if (team?.viewerRole !== 'owner') return null
   return (
-    <Link href="/cart" className="cart-link" aria-label="Корзина">
+    <button onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
       <ShoppingCart size={21} />
       {!!team.cart.length && <b>{team.cart.length}</b>}
-    </Link>
+    </button>
   )
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -208,6 +209,8 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
   const teams = useData<Team[]>('/api/teams')
   const [id, select] = useState(''),
     [menu, setMenu] = useState(false)
+  const [cartPath, setCartPath] = useState<string | null>(null)
+  const trigger = useRef<HTMLElement | null>(null)
   const pathname = usePathname(),
     router = useRouter()
   useEffect(() => {
@@ -230,6 +233,15 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
       } catch {}
     }
   }, [pathname, router])
+  if (cartPath && cartPath !== pathname) setCartPath(null)
+  function openCart() {
+    trigger.current = document.activeElement as HTMLElement | null
+    setCartPath(pathname)
+  }
+  function closeCart() {
+    setCartPath(null)
+    if (pathname === '/cart') router.replace('/catalog', { scroll: false })
+  }
   if (teams.isLoading) return <PageSkeleton />
   if (!teams.data)
     return (
@@ -240,7 +252,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
     )
   const team = teams.data.find((t) => t.id === id) || teams.data[0]
   return (
-    <Workspace.Provider value={{ me: user, teams: teams.data, team, select }}>
+    <Workspace.Provider value={{ me: user, teams: teams.data, team, select, openCart }}>
       <InboxProvider>
         <aside className="rail">
           <Brand />
@@ -287,6 +299,15 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         </div>
         <Navigation mobile />
         {!pathname.startsWith('/support') && !pathname.startsWith('/admin') && <ChatButton />}
+        {team?.viewerRole === 'owner' && (
+          <CartSheet
+            key={team.id}
+            team={team}
+            open={cartPath === pathname || pathname === '/cart'}
+            close={closeCart}
+            trigger={trigger}
+          />
+        )}
       </InboxProvider>
     </Workspace.Provider>
   )

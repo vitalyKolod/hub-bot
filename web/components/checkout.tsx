@@ -313,6 +313,14 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
             <span>Назад</span>
           </Button>
         )}
+        {!back && currency && order.product === 'cart' && (
+          <DialogClose asChild data-slot="back-to-cart">
+            <Button variant="ghost" className="flow-back" aria-label="Вернуться в корзину">
+              <ArrowLeft />
+              <span>Назад</span>
+            </Button>
+          </DialogClose>
+        )}
         <DialogTitle>
           {member ? 'Добавить участника' : order.extension ? 'Продлить подписку' : 'Оформить заказ'}
         </DialogTitle>
@@ -379,7 +387,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
                       disabled={busy || (!!transfer && !transfer.details)}
                       onClick={() => choose(b)}
                     >
-                      {intro ? 'Перейти к оплате' : 'Перейти к загрузке чека'}
+                      {kind === 'paid' ? 'Я оплатил' : 'Перейти к оплате'}
                       <ArrowRight />
                     </Button>
                   )
@@ -407,6 +415,12 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
               <small className="checkout-foot">
                 <LockKeyhole />
                 Ссылкой можно воспользоваться один раз
+              </small>
+            )}
+            {choices.some((b) => b.kind === 'paid') && (
+              <small className="checkout-foot">
+                <ReceiptText />
+                На следующем шаге прикрепи чек
               </small>
             )}
             {ways && (

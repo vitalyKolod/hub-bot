@@ -47,20 +47,19 @@ export function Heading({
 }
 function BackLink() {
   const path = usePathname()
-  const back =
-    path.startsWith('/catalog/') || path === '/cart'
-      ? ['/catalog', 'В каталог']
-      : path.startsWith('/teams/')
-        ? ['/teams', 'К командам']
-        : path.startsWith('/admin/support/')
-          ? ['/admin/support', 'К обращениям']
-          : path.startsWith('/admin/')
-            ? ['/admin', 'В CRM']
-            : path === '/admin'
-              ? ['/', 'В кабинет']
-              : path.startsWith('/support/')
-                ? ['/support', 'К обращениям']
-                : null
+  const back = path.startsWith('/catalog/')
+    ? ['/catalog', 'В каталог']
+    : path.startsWith('/teams/')
+      ? ['/teams', 'К командам']
+      : path.startsWith('/admin/support/')
+        ? ['/admin/support', 'К обращениям']
+        : path.startsWith('/admin/')
+          ? ['/admin', 'В CRM']
+          : path === '/admin'
+            ? ['/', 'В кабинет']
+            : path.startsWith('/support/')
+              ? ['/support', 'К обращениям']
+              : null
   return back ? (
     <Link className="backlink" href={back[0]}>
       <ArrowLeft size={17} />

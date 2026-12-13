@@ -114,8 +114,15 @@ function StepText({ step }: { step: Step }) {
     </div>
   )
 }
-type Props = { label: string; entry: string; teamId?: string; product?: string; secondary?: boolean }
-export function FlowButton({ label, entry, teamId, product, secondary }: Props) {
+type Props = {
+  label: string
+  entry: string
+  teamId?: string
+  product?: string
+  secondary?: boolean
+  disabled?: boolean
+}
+export function FlowButton({ label, entry, teamId, product, secondary, disabled }: Props) {
   const ref = useRef<HTMLDivElement>(null),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
@@ -190,7 +197,7 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
       <DialogTrigger
         className={secondary ? 'secondary-button' : 'accent-button'}
         onClick={start}
-        disabled={action.isPending}
+        disabled={disabled || action.isPending}
       >
         {label}
       </DialogTrigger>

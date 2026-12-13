@@ -5,17 +5,14 @@ import { useHub, useProducts, useAction, date } from '@/lib/data'
 import { Heading } from '@/components/dashboard'
 import { ProductIcon, tint } from '@/components/subscription-card'
 import { StatusBadge } from '@/components/status-badge'
-import { price } from '@/components/product-card'
+import { price, CartAction, ProductPay } from '@/components/product-card'
 import { FlowButton } from '@/components/flow'
 import { PageSkeleton, ErrorState } from '@/components/ui'
-import { useToast } from '@/components/toast'
 export default function ProductPage() {
   const { id } = useParams<{ id: string }>(),
     { team } = useHub(),
-    products = useProducts(),
-    toast = useToast()
-  const add = useAction(() => toast('Добавлено в корзину')),
-    chat = useAction<{ url: string }>()
+    products = useProducts()
+  const chat = useAction<{ url: string }>()
   if (products.isLoading) return <PageSkeleton />
   const p = products.data?.find((p) => p.id === id)
   if (!p)
@@ -25,8 +22,7 @@ export default function ProductPage() {
       </main>
     )
   const sub = team?.subscriptions.find((s) => s.productId === id),
-    active = sub?.status === 'active',
-    inCart = team?.cart.some((i) => i.product === id)
+    active = sub?.status === 'active'
   return (
     <main className="page">
       <Heading title={p.name} />
@@ -41,7 +37,8 @@ export default function ProductPage() {
           </p>
           {price(p) && (
             <h2>
-              {price(p)} {p.priceRub && p.priceUsd ? ' / ' + p.priceUsd + ' $' : ''}
+              {price(p)} {p.priceRub && p.priceUsd ? ' / ' + p.priceUsd.toLocaleString('ru-RU') + ' $' : ''} в
+              год
             </h2>
           )}
           {sub?.expiresAt && <p>Срок подписки до {date(sub.expiresAt)}</p>}
@@ -82,7 +79,7 @@ export default function ProductPage() {
               )}
               {team.viewerRole !== 'owner' ? (
                 <p className="muted">Оплатить подписку может владелец команды.</p>
-              ) : sub?.status === 'pending' ? (
+              ) : !p.cartable && sub?.status === 'pending' ? (
                 <Link href="/payments" className="textlink">
                   Платёж на проверке
                 </Link>
@@ -95,27 +92,10 @@ export default function ProductPage() {
                 />
               ) : active && (sub.daysLeft || 0) > 14 ? (
                 <p className="muted">Продление откроется за 14 дней до окончания подписки.</p>
-              ) : inCart ? (
-                <Link href="/cart" className="accent-button">
-                  Перейти в корзину
-                </Link>
               ) : (
                 <>
-                  <FlowButton
-                    entry="pay"
-                    product={id}
-                    teamId={team.id}
-                    label={active || sub?.status === 'expired' ? 'Продлить подписку' : 'Оплатить сразу'}
-                  />
-                  <button
-                    className="secondary-button"
-                    disabled={add.isPending}
-                    onClick={() =>
-                      add.mutate({ path: '/api/teams/' + team.id + '/cart', body: { product: id } })
-                    }
-                  >
-                    В корзину
-                  </button>
+                  <ProductPay product={p} sub={sub} />
+                  {!active && sub?.status !== 'pending' && <CartAction product={p} />}
                 </>
               )}
             </>

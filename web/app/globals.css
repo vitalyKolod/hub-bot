@@ -961,6 +961,111 @@ body:has(dialog[open]) {
   animation-duration: 240ms !important;
   width: min(86vw, 350px);
 }
+
+.cart-panel[data-slot='sheet-content'] {
+  --inset: clamp(16px, 5vw, 26px);
+  width: min(100%, 430px);
+  max-width: none;
+  padding: 0;
+  height: 100dvh;
+  background: #161616;
+  box-shadow: -16px 0 70px #0005;
+  outline: none;
+}
+.cart-panel header {
+  padding: calc(var(--inset) + env(safe-area-inset-top)) calc(var(--inset) + 32px) 20px var(--inset);
+}
+.cart-panel h2 {
+  font: 400 25px/1.2 Days;
+}
+.cart-panel [data-slot='sheet-description'] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.cart-panel[data-slot='sheet-content'] > button:last-child {
+  right: calc(var(--inset) - 8px);
+  top: calc(var(--inset) - 4px + env(safe-area-inset-top));
+  padding: 12px;
+}
+.cart-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 90px;
+  padding: 0 var(--inset) 14px;
+}
+.cart-scroll ul {
+  display: grid;
+  gap: 10px;
+}
+.cart-scroll li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  border-radius: 16px;
+  border: 1px solid #ffffff10;
+  background: #202020;
+  padding: 16px 9px 16px 15px;
+}
+.cart-scroll li small {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.cart-scroll li button {
+  color: #b7b7b7;
+  border-radius: 12px;
+}
+.cart-scroll li button:hover {
+  color: #ff977e;
+  background: #ff664412;
+}
+.cart-panel footer {
+  border-top: 1px solid #ffffff13;
+  padding: 22px var(--inset) calc(var(--inset) + env(safe-area-inset-bottom));
+}
+.cart-panel footer .between {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 18px;
+}
+.cart-panel footer small {
+  font-weight: 500;
+}
+.cart-panel footer strong {
+  font: 400 26px Days;
+}
+.cart-panel footer .accent-button {
+  width: 100%;
+  min-height: 50px;
+  font-size: 14px;
+}
+.cart-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  min-height: 100%;
+  justify-content: center;
+  padding-bottom: 60px;
+}
+.cart-empty svg {
+  color: var(--accent);
+  margin-bottom: 16px;
+}
+.cart-empty h3 {
+  font-weight: 700;
+  font-size: 18px;
+}
+.cart-empty p {
+  max-width: 250px;
+  margin: 7px 0 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
 [data-slot='sheet-content'] .links {
   margin: 22px 0;
 }
@@ -1101,15 +1206,79 @@ body:has(dialog[open]) {
   padding-top: 14px;
   border-top: 1px solid #ffffff12;
 }
-.showcase .product .between:last-child svg {
+
+.product h2 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.product h2 a:focus-visible::after {
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.product .quick-cart,
+.product-foot :is(button, a) {
+  position: relative;
+  z-index: 1;
+}
+.product .between:first-child {
+  align-items: flex-start;
+}
+.product .quick-cart {
+  background: #ffffff08;
+  border: 1px solid #ffffff1a;
+  border-radius: 13px;
+  color: #e4e0de;
+}
+.product .quick-cart:is(:hover, [data-added='true']) {
+  background: #ff812e17;
+  border-color: #ff812e55;
+  color: var(--accent);
+}
+.cart-tick {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  background: var(--accent);
+  border-radius: 50%;
+  color: #171717;
+  padding: 1px;
+  stroke-width: 3;
+}
+.product-pay > button {
+  width: 100%;
+}
+.product-foot .annual {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.annual > * {
+  white-space: nowrap;
+}
+.product-foot :is(button, a, .owned) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 50px;
+  min-height: 39px;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 710;
+}
+.product-foot .owned {
+  background: #173127;
+  color: #77dfab;
+}
+.product-next {
   background: #ffffff0b;
   padding: 6px;
   border-radius: 50%;
-  width: 32px;
-  height: 32px;
-}
-.showcase .product .badge {
-  background: #161616;
+  width: 36px;
+  height: 36px;
 }
 .showcase {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 277px), 1fr));
@@ -1155,10 +1324,13 @@ body:has(dialog[open]) {
     grid-row: 1/3;
     align-self: start;
   }
-  .showcase .product .badge {
+  .product .quick-cart {
     position: absolute;
-    bottom: 24px;
-    right: 60px;
+    top: var(--pad);
+    right: var(--pad);
+  }
+  .product:has(.quick-cart) :is(h2, p) {
+    padding-right: 46px;
   }
   .showcase .product .between:last-child {
     grid-column: 1/-1;
