@@ -105,10 +105,7 @@ export function ProductCard({ product: p, sub }: { product: Product; sub?: Subsc
           <strong>Открыть</strong>
         )}
         {active ? (
-          <span className="owned">
-            <Check size={16} />
-            Активно
-          </span>
+          <span className="owned">Активно</span>
         ) : buy ? (
           <ProductPay product={p} sub={sub} />
         ) : pending ? (

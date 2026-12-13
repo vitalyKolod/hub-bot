@@ -1,6 +1,6 @@
 'use client'
 import { ExternalLink } from 'lucide-react'
-import { useHub } from '@/lib/data'
+import { date, useHub } from '@/lib/data'
 import { FlowButton } from './flow'
 export type Person = {
   telegramId: number
@@ -10,7 +10,15 @@ export type Person = {
   church?: string
   createdAt: string
 }
-export function Contact({ person, teams = [] }: { person?: Person; teams?: { name: string; id: string }[] }) {
+export function Contact({
+  person,
+  teams = [],
+  payment = false,
+}: {
+  payment?: boolean
+  person?: Person
+  teams?: { name: string; id: string }[]
+}) {
   const { me } = useHub()
   return (
     <div className="contact stack">
@@ -22,16 +30,23 @@ export function Contact({ person, teams = [] }: { person?: Person; teams?: { nam
               {[
                 person.username && '@' + person.username,
                 'ID ' + person.telegramId,
-                person.city,
-                person.church,
+                !payment && person.city,
+                !payment && person.church,
               ]
                 .filter(Boolean)
                 .join(' · ')}
             </small>
+            {payment && (
+              <small>
+                {[person.city, person.church, person.createdAt && 'В HUB с ' + date(person.createdAt)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            )}
           </div>
           <div className="actions">
             <FlowButton
-              label="Профиль и управление"
+              label={payment ? 'Профиль' : 'Профиль и управление'}
               secondary
               entry="userCard"
               teamId={String(person.telegramId)}

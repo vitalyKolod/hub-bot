@@ -239,7 +239,7 @@ function Upload({ busy, upload }: { busy: boolean; upload: (file: File) => void 
         if (file && !error && !busy) upload(file)
       }}
     >
-      <label className="checkout-drop">
+      <label className={file && !error ? 'checkout-drop ready' : 'checkout-drop'}>
         <input
           type="file"
           aria-label="Выбрать чек"

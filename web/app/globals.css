@@ -520,9 +520,6 @@ a.row:hover,
   color: var(--tone, var(--sky));
   background: color-mix(in srgb, currentColor 12%, #151515);
 }
-.badge.payment-status:before {
-  content: none;
-}
 .payment-count {
   margin-left: auto;
   padding: 0 7px;
@@ -582,15 +579,6 @@ a.row:hover,
 .badge.pending {
   color: #97ccff;
   background: #172b3b;
-}
-.badge:before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 100%;
-  background: currentColor;
-  margin: 0 6px 1px 0;
 }
 .actions {
   flex-wrap: wrap;
@@ -812,9 +800,6 @@ body:has(dialog[open]) {
   .badge {
     padding: 5px 8px;
     font-size: 10px;
-  }
-  .badge:before {
-    display: none;
   }
   .card {
     border-radius: 19px;
@@ -1924,15 +1909,144 @@ body:has(dialog[open]) {
   flex-wrap: wrap;
   gap: 3px;
 }
-.payment-context {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
-  gap: 20px;
-  padding: 16px 0;
-  border-block: 1px solid var(--line);
+
+.crm-payment {
+  padding: clamp(16px, 2vw, 22px);
+  gap: 14px;
 }
-.payment-context .contact .actions {
-  gap: 12px;
+.payment-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  gap: 14px;
+  align-items: start;
+}
+.payment-meta details[open] summary {
+  color: #eee;
+}
+.payment-head summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  margin-top: 6px;
+  color: var(--sky);
+}
+.payment-head details[open] svg {
+  transform: rotate(180deg);
+}
+.payment-head small {
+  line-height: 1.45;
+}
+.payment-total {
+  display: grid;
+  justify-items: end;
+  gap: 7px;
+}
+.payment-total strong {
+  font: 400 18px Days;
+}
+.payer .contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.payer .contact > div:first-child:not(.actions) {
+  width: 100%;
+}
+.payer .contact .secondary-button,
+.payer .contact .textlink {
+  min-height: 32px;
+  padding: 0;
+  color: var(--sky);
+  background: none;
+  border: none;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+}
+.payer .contact :is(button, a):hover {
+  color: white;
+}
+.crm-payment > .actions {
+  gap: 9px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.crm-payment > .actions > button {
+  min-height: 40px;
+  padding: 8px 16px;
+}
+button.approve {
+  background: #80dfac;
+  color: #10271b;
+}
+button.approve:hover {
+  background: #9beac1;
+}
+.crm-payment > .actions > .approve {
+  margin-left: auto;
+}
+@media (max-width: 370px) {
+  .crm-payment .payment-head {
+    column-gap: 6px;
+  }
+  .payment-head > .grow > strong {
+    font-size: 13px;
+  }
+  .payment-head .payment-status {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+@media (max-width: 790px) {
+  .payment-head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .payment-head > .grow {
+    display: contents;
+  }
+  .payment-head > .grow > strong {
+    align-self: center;
+  }
+  .payment-total {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .payment-meta {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .payment-meta summary {
+    min-height: 26px;
+    margin-top: 1px;
+  }
+  .payer {
+    grid-row: 3;
+    grid-column: 1/-1;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+  .payment-total strong {
+    font-size: 16px;
+  }
+  .crm-payment > .actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .crm-payment > .actions > button {
+    padding: 8px;
+    min-height: 44px;
+    font-size: 12px;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .crm-payment > .actions > button:last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
 }
 @media (max-width: 1240px) and (min-width: 981px) {
   .stat {
@@ -1969,9 +2083,6 @@ body:has(dialog[open]) {
   .directory article > :nth-child(2) {
     text-align: right;
     justify-content: flex-end;
-  }
-  .payment-context {
-    grid-template-columns: 1fr;
   }
 }
 @media (max-width: 640px) {

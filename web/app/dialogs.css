@@ -63,8 +63,7 @@
   border-radius: 16px;
   padding: 18px;
 }
-.flow-file > svg,
-.checkout-drop > svg {
+.flow-file > svg {
   color: var(--accent);
 }
 .flow-file input[type='file'] {
@@ -244,6 +243,10 @@ button.decline:hover {
   border: none;
   padding: 0;
 }
+.workflow.loading-order .notice-icon {
+  background: #ffffff0d;
+  color: #f5f5f5;
+}
 .workflow.loading-order h2 {
   justify-content: center;
   padding: 0;
@@ -307,21 +310,23 @@ button.decline:hover {
   width: 17px;
   height: 17px;
 }
-.checkout-track li[aria-current],
-.checkout-track .passed {
-  color: var(--accent);
+.checkout-track li[aria-current] {
+  color: #fafafa;
 }
 .checkout-track li[aria-current] span {
-  background: var(--accent);
+  background: #f6f6f6;
+  color: #191919;
   border-color: transparent;
-  color: #211307;
   box-shadow:
     0 0 0 5px #171717,
-    0 0 22px #ff812e30;
+    0 0 20px #ffffff18;
+}
+.checkout-track .passed {
+  color: #80dfac;
 }
 .checkout-track .passed span {
-  background: #36271d;
-  border-color: #714626;
+  background: #192d24;
+  border-color: #335f49;
 }
 .checkout-track [data-slot='progress'] {
   height: 2px;
@@ -332,7 +337,7 @@ button.decline:hover {
   background: #363636;
 }
 .checkout-track [data-slot='progress-indicator'] {
-  background: var(--accent);
+  background: #64be90;
   transition: transform 0.28s ease;
 }
 .checkout-body {
@@ -387,9 +392,7 @@ button.decline:hover {
   line-height: 1.5;
 }
 .order-summary {
-  background:
-    radial-gradient(ellipse 75% 180% at 105% 0%, #ff7b1920, transparent),
-    linear-gradient(110deg, #252321, #201f1e);
+  background: linear-gradient(110deg, #242424, #22252a);
   padding: 17px 18px;
   border: 1px solid #ffffff0f;
   border-radius: 17px;
@@ -420,7 +423,7 @@ button.decline:hover {
   text-align: right;
   white-space: nowrap;
   letter-spacing: -0.035em;
-  color: #ff974e;
+  color: #f5f5f5;
 }
 .order-price small {
   font-family: Montserrat, sans-serif;
@@ -526,9 +529,7 @@ span.payment-symbol {
   color: #999;
   transition: transform 0.18s;
 }
-.checkout .payment-choice:hover,
-.checkout-drop:hover,
-.checkout-drop:focus-within {
+.checkout .payment-choice:hover {
   background: #2b241f;
   border-color: #b8642c;
 }
@@ -630,8 +631,26 @@ span.payment-symbol {
   justify-content: start;
   line-height: 1.5;
 }
-.checkout-hint svg {
-  color: #ff9752;
+.checkout-hint svg,
+.checkout-drop > svg {
+  color: var(--sky);
+}
+.checkout-drop:hover,
+.checkout-drop:focus-within {
+  background: #1d2730;
+  border-color: var(--sky);
+}
+.checkout-drop.ready {
+  background: #182620;
+  border-color: #438360;
+}
+.checkout-drop.ready svg {
+  color: #80dfac;
+}
+.checkout-cta[data-slot='button']:disabled {
+  color: #aaa;
+  background: #313131;
+  opacity: 1;
 }
 .checkout-drop {
   display: grid;

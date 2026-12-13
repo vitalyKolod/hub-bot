@@ -1,6 +1,7 @@
 'use client'
 import { Choice, SearchBox } from './controls'
 import { useState } from 'react'
+import { MessageCircle, ChevronDown } from 'lucide-react'
 import { paymentIcons, type PaymentStatus } from './payment-status'
 import { useToast } from './toast'
 import { Button } from './ui/button'
@@ -93,7 +94,11 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
       <AlertDialogTrigger asChild>
         <button
           className={
-            action === 'accept' ? 'accent-button' : reject ? 'secondary-button decline' : 'secondary-button'
+            action === 'accept'
+              ? 'accent-button approve'
+              : reject
+                ? 'secondary-button decline'
+                : 'secondary-button'
           }
         >
           {label}
@@ -154,7 +159,11 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
             <AlertDialogCancel type="button" disabled={save.isPending}>
               Отмена
             </AlertDialogCancel>
-            <Button type="submit" className={reject ? 'decline' : 'accent-button'} disabled={save.isPending}>
+            <Button
+              type="submit"
+              className={reject ? 'decline' : action === 'accept' ? 'accent-button approve' : 'accent-button'}
+              disabled={save.isPending}
+            >
               {save.isPending ? 'Сохранение…' : reject ? 'Отклонить' : 'Подтвердить'}
             </Button>
           </AlertDialogFooter>
@@ -170,36 +179,54 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
   const chat = useAction<{ id: string }>((result) => router.push('/admin/support/' + result.id))
   const path = '/api/admin/payments/' + p.id
   return (
-    <article className="card panel stack">
-      <div className="row flex-wrap">
+    <article className={admin ? 'card panel stack crm-payment' : 'card panel stack'}>
+      <div className={admin ? 'payment-head' : 'row flex-wrap'}>
         <ProductIcon id={p.productId} />
         <div className="grow">
           <strong>{p.productName}</strong>
-          <small>
-            {date(p.createdAt)} ·{' '}
-            {admin ? 'ID ' + p.userId : teams.find((t) => t.id === p.teamId)?.name || 'Команда'} ·{' '}
-            {p.paymentMethod}
-          </small>
+          {admin ? (
+            <div className="payment-meta">
+              <small>
+                {p.operation === 'renewal' ? 'Продление' : 'Новая покупка'} ·{' '}
+                {new Date(p.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}
+              </small>
+              <small>{p.paymentMethod}</small>
+              <details>
+                <summary>
+                  ID платежа и команды <ChevronDown size={13} />
+                </summary>
+                <small>Платёж {p.id}</small>
+                <small>Команда {p.teamId}</small>
+                <small>Telegram ID {p.userId}</small>
+              </details>
+            </div>
+          ) : (
+            <small>
+              {date(p.createdAt)} · {teams.find((t) => t.id === p.teamId)?.name || 'Команда'} ·{' '}
+              {p.paymentMethod}
+            </small>
+          )}
         </div>
-        <strong>
-          {p.amount} {p.currency === 'rub' ? '₽' : '$'}
-        </strong>
-        <span className="badge payment-status" data-payment={p.status}>
-          <Icon size={14} />
-          {statuses[p.status]}
-        </span>
-      </div>
-      {admin && (
-        <div className="payment-context">
-          <div>
-            <strong>{p.operation === 'renewal' ? 'Продление' : 'Новая покупка'}</strong>
-            <small>{new Date(p.createdAt).toLocaleString('ru-RU')}</small>
-            <small>Платёж {p.id}</small>
-            <small>Команда {p.teamId}</small>
+        {admin && (
+          <div className="payer">
+            {(!p.person || !me.permissions.includes('users.view')) && <strong>Telegram ID {p.userId}</strong>}
+            <Contact
+              payment
+              person={p.person}
+              teams={p.teamName ? [{ id: p.teamId, name: p.teamName }] : []}
+            />
           </div>
-          <Contact person={p.person} teams={p.teamName ? [{ id: p.teamId, name: p.teamName }] : []} />
+        )}
+        <div className={admin ? 'payment-total' : 'contents'}>
+          <strong>
+            {p.amount} {p.currency === 'rub' ? '₽' : '$'}
+          </strong>
+          <span className="badge payment-status" data-payment={p.status}>
+            <Icon size={14} />
+            {statuses[p.status]}
+          </span>
         </div>
-      )}
+      </div>
       {p.status === 'rejected' && p.rejectionReason && <p>Причина отказа — {p.rejectionReason}</p>}
       {admin ? (
         <div className="actions">
@@ -209,7 +236,7 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
               run={() => chat.mutate({ path: path + '/contact' })}
             >
               <button className="secondary-button" disabled={chat.isPending}>
-                Написать пользователю
+                <MessageCircle size={16} /> Написать пользователю
               </button>
             </Confirm>
           )}
