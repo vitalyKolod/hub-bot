@@ -2,6 +2,7 @@ import { UserModel } from '../models/User.js'
 import { AuditLogModel } from '../models/AuditLog.js'
 import { PaymentModel } from '../models/Payment.js'
 import type { ResolvedAdminAccess } from '../services/adminAccess.service.js'
+import { serializePayment } from './serializers.js'
 import { WebError } from './client.js'
 
 const day = 86_400_000
@@ -69,10 +70,16 @@ function paymentGroup(method: string) {
   return 'Другое'
 }
 
-type PaymentRow = PersonEvent & { method: string; group: string; rub: number; usd: number }
-async function acceptedReceipts(range: Period['range']) {
+type Receipt = Pick<ReturnType<typeof serializePayment>, 'id' | 'productName' | 'amount' | 'currency' | 'createdAt' | 'receipt'>
+type PaymentRow = PersonEvent & {
+  method: string; group: string; rub: number; usd: number
+  payment?: Receipt
+  count?: number
+}
+async function acceptedReceipts(range: Period['range'], details = false) {
   const payments = await PaymentModel.find({ status: 'accepted', acceptedAt: range })
-    .select('userId acceptedAt amount currency paymentMethod cartItemId telegramAdminMessageId')
+    .select('userId acceptedAt amount currency paymentMethod cartItemId telegramAdminMessageId' +
+      (details ? ' productId createdAt receipt' : ''))
     .sort({ acceptedAt: -1 }).lean()
   const receipts = new Map<string, PaymentRow>()
   for (const p of payments) {
@@ -81,10 +88,15 @@ async function acceptedReceipts(range: Period['range']) {
       ? p.userId + ':' + p.telegramAdminMessageId
       : String(p._id)
     const method = p.paymentMethod || 'Способ не указан'
-    const row = receipts.get(key) ?? {
+    const row: PaymentRow = receipts.get(key) ?? {
       userId: p.userId, at: p.acceptedAt!, method, group: paymentGroup(method), rub: 0, usd: 0,
     }
     row[p.currency] += Math.round(p.amount * 100)
+    if (details && p.receipt?.telegramFileId && !row.payment) {
+      const { id, productName, currency, createdAt, receipt } = serializePayment(p)
+      row.payment = { id, productName: p.cartItemId ? 'Корзина' : productName, currency, createdAt, receipt, amount: 0 }
+    }
+    if (row.payment) row.payment.amount = row[p.currency] / 100
     receipts.set(key, row)
   }
   return [...receipts.values()]
@@ -132,8 +144,10 @@ function byPayer(receipts: PaymentRow[]) {
   const people = new Map<number, PaymentRow>()
   for (const r of receipts) {
     const payer = people.get(r.userId)
-    if (!payer) people.set(r.userId, { ...r })
+    if (!payer) people.set(r.userId, { ...r, count: 1 })
     else {
+      payer.count = (payer.count ?? 1) + 1
+      delete payer.payment
       payer.rub += r.rub
       payer.usd += r.usd
       if (!payer.method.split(' · ').includes(r.method)) payer.method += ' · ' + r.method
@@ -151,8 +165,10 @@ export async function reportDetails(access: ResolvedAdminAccess, params: URLSear
     rows = (await audience(range))[kind].sort((a, b) => b.at.getTime() - a.at.getTime())
   } else if ((kind === 'payments' || kind === 'payers') && access.permissions.includes('payments.view')) {
     const group = params.get('method')
-    const receipts = await acceptedReceipts(range)
-    rows = kind === 'payers' ? byPayer(receipts) : receipts.filter((r) => !group || group === r.group)
+    const payer = params.get('payer')
+    const receipts = await acceptedReceipts(range, true)
+    rows = kind === 'payers' ? byPayer(receipts) : receipts.filter((r) =>
+      (!group || group === r.group) && (!payer || String(r.userId) === payer))
   } else throw new WebError('Недостаточно прав', 403)
   const size = 15
   const offset = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0) * size

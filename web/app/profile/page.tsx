@@ -2,7 +2,7 @@
 import { UserAvatar } from '@/components/user-avatar'
 import { Logout } from '@/components/login'
 import { Input } from '@/components/ui/input'
-import { Check, UserRound } from 'lucide-react'
+import { UserRound } from 'lucide-react'
 import { Heading } from '@/components/dashboard'
 import { useAction, useHub } from '@/lib/data'
 import { useToast } from '@/components/toast'
@@ -48,7 +48,6 @@ export default function Profile() {
             </label>
           ))}
           <button className="accent-button justify-self-end" disabled={action.isPending}>
-            <Check size={18} />
             Сохранить
           </button>
         </form>

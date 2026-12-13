@@ -11,13 +11,13 @@ export function RecordPage() {
   const params = useSearchParams()
   const origin = params.get('from') || ''
   const profile = params.get('profile') || ''
-  const parent = /^\/admin\/(logs|payments|support(?:\/[a-f0-9]+)?)$/.test(origin) ? origin : ''
+  const parent = origin === '/admin' || /^\/admin\/(logs|payments|support(?:\/[a-f0-9]+)?)$/.test(origin) ? origin : ''
   const context = params.size ? '?' + params.toString() : ''
   const back = product ? '/admin/teams/' + encodeURIComponent(id) + context
     : !user && /^\d+$/.test(profile) ? '/admin/users/' + profile + (parent ? '?from=' + encodeURIComponent(parent) : '')
     : parent || (user ? '/admin/users' : '/admin/teams')
   const label = product ? 'К команде' : back.startsWith('/admin/users/') ? 'К профилю'
-    : parent.endsWith('/logs') ? 'К логам' : parent.endsWith('/payments') ? 'К платежам'
+    : parent === '/admin' ? 'В CRM' : parent.endsWith('/logs') ? 'К логам' : parent.endsWith('/payments') ? 'К платежам'
     : parent.includes('/support') ? 'К обращению' : user ? 'К пользователям' : 'К командам'
   const title = user ? 'Профиль' : product ? 'Настройки подписки' : 'Команда'
   return <main className="page record-page">

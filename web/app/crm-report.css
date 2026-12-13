@@ -318,15 +318,29 @@
 }
 .report-rows li {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
   gap: 12px;
   align-items: center;
-  padding: 13px 8px 13px 0;
+  padding: 10px 8px 10px 0;
+  overflow-wrap: anywhere;
   border-top: 1px solid var(--line);
 }
 .report-rows li > div:last-child {
   text-align: right;
 }
+.report-person, .report-amount, .receipt-return {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  text-align: left;
+}
+.report-person { gap: 12px; }
+.report-amount { margin-left: auto; justify-content: flex-end; text-align: right; flex-wrap: wrap; gap: 5px; }
+.report-amount svg, .report-amount span, .receipt-return { color: var(--accent); }
+.report-amount span, .receipt-return { font: 600 12px Montserrat, sans-serif; text-transform: none; }
+.report-method { margin-left: 53px; color: var(--muted); font-size: 12px; text-align: left; min-height: 28px; }
+.report-rows :is(a,button):hover, .report-person:hover:is(a) small { color: var(--sky); }
 .report-rows .avatar {
   background: #302219;
   color: var(--accent);
@@ -398,6 +412,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
     font-size: 13px;
   }
+  .report-method { margin-left: 0; min-height: 34px; }
   .report-rows .avatar {
     display: none;
   }

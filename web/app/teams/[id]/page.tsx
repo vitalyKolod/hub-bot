@@ -4,7 +4,8 @@ import { useParams } from 'next/navigation'
 import { Confirm } from '@/components/controls'
 import { useEffect } from 'react'
 import Link from 'next/link'
-import { Crown, UsersRound } from 'lucide-react'
+import { OwnerMark } from '@/components/team-mark'
+import { UsersRound } from 'lucide-react'
 import { Heading, Subscriptions } from '@/components/dashboard'
 import { useHub, useAction } from '@/lib/data'
 import { useToast } from '@/components/toast'
@@ -41,8 +42,11 @@ export default function TeamPage() {
           <div className="rows">
             {team.members.map((m) => (
               <div key={m.telegramId} className="row flex-wrap">
-                <UserAvatar key={m.telegramId} id={m.telegramId} name={m.name}
-                  scope={'/api/teams/' + team.id + '/members/' + m.telegramId + '/avatar'} />
+                <span className="person-mark">
+                  <UserAvatar key={m.telegramId} id={m.telegramId} name={m.name}
+                    scope={'/api/teams/' + team.id + '/members/' + m.telegramId + '/avatar'} />
+                  {m.role === 'owner' && <OwnerMark />}
+                </span>
                 <div className="grow">
                   <strong>
                     {m.name}
@@ -52,13 +56,7 @@ export default function TeamPage() {
                     {m.username ? '@' + m.username + ' · ' : ''}ID {m.telegramId}
                   </small>
                 </div>
-                {m.role === 'owner' ? (
-                  <span className="over">
-                    <Crown size={16} />
-                    Владелец
-                  </span>
-                ) : (
-                  mine &&
+                {m.role !== 'owner' && mine &&
                   m.status === 'active' && (
                     <Confirm
                       title="Передать права владельца?"
@@ -76,7 +74,6 @@ export default function TeamPage() {
                         Передать права
                       </button>
                     </Confirm>
-                  )
                 )}
               </div>
             ))}

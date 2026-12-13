@@ -1,4 +1,7 @@
 'use client'
+import Link from 'next/link'
+import type { ReceiptPayment } from '@/lib/receipt-file'
+import { ReceiptViewer } from './receipt-preview'
 import { CountUp } from './count-up'
 import { useReducedMotion } from 'motion/react'
 import { UserAvatar } from './user-avatar'
@@ -6,9 +9,9 @@ import { UserAvatar } from './user-avatar'
 import { useId, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { CalendarDays, Check, ChevronDown, ChartNoAxesCombined, ChevronLeft, ChevronRight, Wallet } from 'lucide-react'
+import { ArrowLeft, ReceiptText, CalendarDays, Check, ChevronDown, ChartNoAxesCombined, ChevronLeft, ChevronRight, Wallet } from 'lucide-react'
 import { api } from '@/lib/api'
-import { useData } from '@/lib/data'
+import { useData, useHub } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { ErrorState } from './ui'
@@ -38,6 +41,8 @@ type Selection = { kind: keyof typeof labels; method?: string }
 type Open = (selection: Selection) => void
 type Detail = {
   userId: number
+  payment?: ReceiptPayment
+  count?: number
   name?: string
   username?: string
   at: string
@@ -282,18 +287,37 @@ function Revenue({ data, open, period }: { data: Payments; open: Open; period: P
 
 function Details({ selection, dates }: { selection: Selection; dates: Dates }) {
   const { kind, method } = selection
+  const { me } = useHub()
+  const canOpen = me.permissions.includes('users.view')
+  const [payment, view] = useState<ReceiptPayment>()
+  const [payer, pick] = useState<{ id: number; name: string; page: number }>()
   const [page, setPage] = useState(0)
-  const params = new URLSearchParams({ kind, from: dates.from, to: dates.to, page: String(page) })
+  const params = new URLSearchParams({ kind: payer ? 'payments' : kind, from: dates.from, to: dates.to, page: String(page) })
+  if (payer) params.set('payer', String(payer.id))
   if (method) params.set('method', method)
   const query = useData<{ total: number; size: number; items: Detail[] }>(
     '/api/admin/analytics/details?' + params, 30000,
   )
   const data = query.data
   const pages = data ? Math.ceil(data.total / data.size) : 0
+  if (payment) return (
+    <DialogContent className="receipt-preview" aria-describedby={undefined}>
+      <DialogTitle>
+        <button className="receipt-return" onClick={() => view(undefined)}>
+          <ArrowLeft size={17} />{payer?.name || method || labels[kind]}
+        </button>
+        Чек · {payment.productName}
+      </DialogTitle>
+      <ReceiptViewer payment={payment} />
+    </DialogContent>
+  )
   return (
     <DialogContent className="report-dialog" aria-describedby={undefined}>
       <div>
-        <DialogTitle>{method || labels[kind]}{data && ' · ' + data.total}</DialogTitle>
+        {payer && <button className="receipt-return" onClick={() => { setPage(payer.page); pick(undefined) }}>
+          <ArrowLeft size={16} />Плательщики
+        </button>}
+        <DialogTitle>{payer?.name || method || labels[kind]}{data && ' · ' + data.total}</DialogTitle>
         <small>{fullDate(dates.from)} – {fullDate(dates.to)} · МСК</small>
       </div>
       {query.error ? <ErrorState retry={query.refetch} message={query.error.message} />
@@ -303,18 +327,42 @@ function Details({ selection, dates }: { selection: Selection; dates: Dates }) {
           <ul className="report-rows">
             {data.items.map((row, i) => {
               const name = row.name || (row.username ? '@' + row.username : 'ID ' + row.userId)
+              const info = <>
+                <UserAvatar id={row.userId} name={row.name || row.username} />
+                <span>
+                  <strong>{name}</strong>
+                  {(row.name || row.username) && (
+                    <small>{row.name && row.username && '@' + row.username + ' · '}ID {row.userId}</small>
+                  )}
+                </span>
+              </>
+              const multiple = (row.count ?? 0) > 1
+              const clickable = multiple || !!row.payment
+              const openPayment = () => {
+                if (multiple) {
+                  pick({ id: row.userId, name, page })
+                  setPage(0)
+                } else if (row.payment) view(row.payment)
+              }
+              const hint = multiple ? 'Все оплаты · ' + row.count : 'Открыть чек'
               return (
                 <li key={row.userId + ':' + i}>
-                  <UserAvatar id={row.userId} name={row.name || row.username} />
                   <div>
-                    <strong>{name}</strong>
-                    {(row.name || row.username) && (
-                      <small>{row.name && row.username && '@' + row.username + ' · '}ID {row.userId}</small>
-                    )}
-                    {row.method && <small>{row.method}</small>}
+                    {canOpen ? <Link className="report-person" href={'/admin/users/' + row.userId + '?from=/admin'}
+                      target="_blank" rel="noopener" title="Открыть профиль в новой вкладке">{info}</Link>
+                      : <div className="report-person">{info}</div>}
+                    {row.method && (clickable
+                      ? <button className="report-method" onClick={openPayment} title={hint}>{row.method}</button>
+                      : <small className="report-method">{row.method} · Чек недоступен</small>)}
                   </div>
                   <div>
-                    {row.method && <strong>{sums(row)}</strong>}
+                    {row.method && (clickable
+                      ? <button className="report-amount" onClick={openPayment} title={hint}
+                          aria-label={hint + ' · ' + sums(row)}>
+                          <ReceiptText size={15} /><strong>{sums(row)}</strong>
+                          {multiple && <span>×{row.count}</span>}
+                        </button>
+                      : <strong>{sums(row)}</strong>)}
                     <small>{new Date(row.at).toLocaleString('ru-RU', {
                       timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short',
                     })}</small>

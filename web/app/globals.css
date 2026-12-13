@@ -1057,6 +1057,7 @@ body:has(dialog[open]) {
   overflow: auto;
   max-height: 88dvh;
 }
+[data-slot='sheet-content']:focus, [data-slot='dialog-content']:focus { outline: none; }
 [data-slot='sheet-content'] {
   padding: 24px 16px;
   overflow: auto;
@@ -1650,6 +1651,9 @@ body:has(dialog[open]) {
   }
 }
 @media (min-width: 981px) {
+  .page-heading { position: relative; }
+  .page-heading > .backlink { min-height: 42px; margin-bottom: 6px; }
+  .backlink + .heading .desktop-tools { position: absolute; right: 0; top: 0; }
   .heading {
     flex-wrap: wrap;
   }
@@ -2182,10 +2186,24 @@ body:has(dialog[open]) {
 .directory article > * {
   min-width: 0;
 }
-.directory article > :nth-child(3) {
+.directory article > .actions {
   grid-column: 4;
   justify-self: end;
 }
+.directory[data-kind="teams"] article {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, .85fr);
+}
+.directory[data-kind="teams"] time { justify-self: end; }
+.directory article:has(.person-name) { position: relative; }
+.directory .person-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.directory .person-name:focus-visible::after,
+.directory .person-name:hover::after { background: #ffffff06; }
+.directory .user-actions .textlink { position: relative; z-index: 1; }
 .directory .between {
   margin-bottom: 20px;
   flex-wrap: wrap;
@@ -2405,11 +2423,11 @@ button.approve:hover {
   }
 }
 @media (max-width: 790px) {
-  .directory article {
+  .directory article, .directory[data-kind="teams"] article {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: 10px;
   }
-  .directory article > :nth-child(3) {
+  .directory article > .actions {
     grid-row: 2;
     grid-column: 2;
   }
@@ -2484,7 +2502,7 @@ button.approve:hover {
     align-items: start;
   }
   .directory[data-kind="users"] article .actions { display: contents; }
-  .directory[data-kind="users"] article .icon-btn { grid-area: 1 / 2; justify-self: end; }
+  .directory[data-kind="users"] article .identity { grid-column: 1 / -1; }
   .directory[data-kind="users"] article > :nth-child(2) {
     grid-area: 2 / 1 / 3 / -1;
     text-align: left;
@@ -2516,7 +2534,8 @@ button.approve:hover {
     text-align: left;
     justify-content: flex-start;
   }
-  .directory:not([data-kind="users"]) article > :nth-child(3) { grid-area: 3 / 2; }
+  .directory:not([data-kind="users"]) article > .actions { grid-area: 3 / 2; }
+  .directory[data-kind="teams"] article time { grid-column: 1 / -1; justify-self: start; }
   .directory:not([data-kind="users"]) article time { grid-area: 3 / 1; }
   .directory article .secondary-button { padding-inline: 9px; }
 }
@@ -3224,16 +3243,18 @@ button.approve:hover {
 /* Keep the shell in place while only the workspace changes. */
 @media (min-width: 981px) { html { scrollbar-gutter: stable; } }
 .rail .hub-section, .rail:has(.crm-links) ~ .workspace > .page { animation: none; }
-.links:not(.crm-links) a:is([aria-current], :has(.nav-pending)) {
-  background: #e5e5e5;
-  color: #141414;
-}
-.links a[href="/support"], .dock a[href="/support"] { color: #8dd2ff; }
-.links a[href="/support"]:not([aria-current]) { background: #82caff0e; }
-.links a[href="/support"]:hover { background: #82caff1c; }
-.links:not(.crm-links) a[href="/support"]:is([aria-current], :has(.nav-pending)) {
-  color: #0c202e;
-  background: #96d4fc;
+@media (max-width: 980px) {
+  .links:not(.crm-links) a:is([aria-current], :has(.nav-pending)) {
+    background: #e5e5e5;
+    color: #141414;
+  }
+  .links a[href="/support"], .dock a[href="/support"] { color: #8dd2ff; }
+  .links a[href="/support"]:not([aria-current]) { background: #82caff0e; }
+  .links a[href="/support"]:hover { background: #82caff1c; }
+  .links:not(.crm-links) a[href="/support"]:is([aria-current], :has(.nav-pending)) {
+    color: #0c202e;
+    background: #96d4fc;
+  }
 }
 .cabinet-return { display: flex; align-items: center; gap: 7px; min-height: 42px; font-weight: 650; }
 .dock a { min-width: 0; position: relative; }
@@ -3256,11 +3277,11 @@ button.approve:hover {
 .avatar.team-mark[data-tone="2"] { background: #1c3731; color: #94e5c4; }
 .avatar.team-mark[data-tone="3"] { background: #332b46; color: #ccbcff; }
 .avatar.team-mark[data-tone="4"] { background: #402931; color: #ffb6ca; }
-.record-card .owner-mark, .avatar .owner-mark {
+.person-mark .owner-mark, .avatar .owner-mark {
   position: absolute; top: -6px; right: -5px; background: #171717; color: #ffb24d;
   border-radius: 50%; padding: 2px; width: 18px; height: 18px; transform: rotate(12deg);
 }
-.record-page { max-width: 960px; }
+.record-page .management { max-width: 860px; }
 .record-page > .between { margin-bottom: 16px; }
 .record-page .backlink { margin: 0; min-height: 40px; }
 .record-page .record-heading { margin-bottom: 14px; }
