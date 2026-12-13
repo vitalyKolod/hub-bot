@@ -1,4 +1,42 @@
-import Link from 'next/link'
-import type { Subscription } from '@/lib/types'
-import { StatusBadge } from './status-badge'
-export function SubscriptionCard({subscription}:{subscription:Subscription}){const progress=subscription.daysLeft===null?0:Math.min(100,Math.max(4,(subscription.daysLeft/365)*100));return <article className="card p-5"><div className="flex items-start justify-between gap-3"><div><h3 className="text-lg font-bold">{subscription.productName}</h3>{subscription.flowNumber&&<p className="muted mt-1 text-sm">Поток #{subscription.flowNumber}</p>}</div><StatusBadge subscription={subscription}/></div><div className="mt-5 flex items-end justify-between"><div><p className="muted text-xs">{subscription.expiresAt?`до ${new Intl.DateTimeFormat('ru',{day:'numeric',month:'long'}).format(new Date(subscription.expiresAt))}`:'Дата не указана'}</p>{subscription.daysLeft!==null&&<p className="mt-1 text-sm font-semibold">{subscription.daysLeft} дней осталось</p>}</div><Link href={`/catalog/${subscription.productId}`} className="text-sm font-bold text-[#ed4b8d]">Открыть</Link></div><div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full bg-gradient-to-r from-[#c92f70] to-[#ed4b8d]" style={{width:`${progress}%`}}/></div></article>}
+import { Layers3, UsersRound, Headphones, ShoppingCart } from 'lucide-react'
+import Image from 'next/image'
+const colors: Record<string, string> = {
+  propresenter: '#ff7200',
+  procontent: '#a664ff',
+  cmg: '#ffac14',
+  sunday_screens: '#b3c5fc',
+  cgs: '#00cca4',
+  storyloops: '#bbb2d9',
+  yandex_360: '#ff4422',
+}
+export function tint(id: string) {
+  return { '--tint': colors[id] || '#ff812e' } as React.CSSProperties
+}
+export function identify(label: string) {
+  const text = label.toLowerCase().replace(/[^a-zа-я0-9]/g, '')
+  return Object.entries({
+    propresenter: 'propresenter',
+    procontent: 'procontent',
+    cmg: 'churchmotion',
+    sunday_screens: 'sundayscreens',
+    storyloops: 'storyloop',
+    cgs: 'churchgoods',
+    yandex_360: 'яндекс360',
+  }).find(([, v]) => text.includes(v))?.[0]
+}
+export function ProductLogo({ id }: { id?: string }) {
+  return id && Object.hasOwn(colors, id) ? <ProductIcon id={id} /> : null
+}
+export function ProductIcon({ id }: { id: string }) {
+  const Fallback =
+    id === 'add_member' ? UsersRound : id === 'cart' ? ShoppingCart : id === 'other' ? Headphones : Layers3
+  return (
+    <span className="product-icon" aria-hidden>
+      {Object.hasOwn(colors, id) ? (
+        <Image src={'/icons/' + id + '.svg'} width={64} height={64} alt="" unoptimized />
+      ) : (
+        <Fallback size={22} color="#ff812e" />
+      )}
+    </span>
+  )
+}

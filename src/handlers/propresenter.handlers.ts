@@ -122,11 +122,16 @@ export async function handlePropConfirmStream(ctx: MyContext, userId: number, pa
     .text('❌ Отклонить', packCb({ a: 'prop_verify_reject', p: `${teamId}:${flowNumber}` }))
     .row().url('👤 Открыть Telegram-профиль', `tg://user?id=${userId}`)
 
-  await ctx.api.sendMessage(ADMIN_GROUP_ID, adminNotice.text, {
+  const notice = await ctx.api.sendMessage(ADMIN_GROUP_ID, adminNotice.text, {
     entities: adminNotice.entities,
     message_thread_id: PROP_STREAM_VERIFY_THREAD_ID,
     reply_markup: kb,
   })
+  await ProPresenterVerificationModel.updateOne(
+    { adminMessageId: notice.message_id },
+    { $setOnInsert: { teamId, flowNumber: Number(flowNumber), status: 'pending' } },
+    { upsert: true }
+  )
 
   await ctx.editMessageCaption({
     caption:

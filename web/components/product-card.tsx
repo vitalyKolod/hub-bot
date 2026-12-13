@@ -1,4 +1,121 @@
-import Image from 'next/image'
+'use client'
+
 import Link from 'next/link'
-import type { Product } from '@/lib/types'
-export function ProductCard({product}:{product:Product}){return <Link href={`/catalog/${product.id}`} className="card overflow-hidden"><div className="relative aspect-[16/10] bg-[#202024]"><Image src={product.cover} alt="" fill className="object-cover opacity-80" sizes="(max-width:600px) 50vw,280px"/></div><div className="p-4"><div className="flex items-start justify-between gap-2"><h3 className="font-bold">{product.name}</h3>{product.active&&<span className="text-[10px] font-bold uppercase text-emerald-300">Активно</span>}</div><p className="muted mt-2 line-clamp-2 text-xs leading-5">{product.description}</p><p className="mt-3 text-sm font-bold">{product.priceRub===null?'По запросу':`${product.priceRub.toLocaleString('ru-RU')} ₽`}</p></div></Link>}
+import { Check, ChevronRight, ShoppingCart } from 'lucide-react'
+import { useAction, useHub } from '@/lib/data'
+import type { Product, Subscription } from '@/lib/types'
+import { ProductIcon, tint } from './subscription-card'
+import { FlowButton } from './flow'
+import { useToast } from './toast'
+import { Button } from './ui/button'
+
+export function price(product: Product) {
+  return product.priceRub != null
+    ? product.priceRub.toLocaleString('ru-RU') + ' ₽'
+    : product.priceUsd != null
+      ? product.priceUsd + ' $'
+      : ''
+}
+
+export function CartAction({ product, compact = false }: { product: Product; compact?: boolean }) {
+  const { team } = useHub(),
+    toast = useToast()
+  const toggle = useAction(() => toast(added ? 'Убрано из корзины' : 'Добавлено в корзину', 'cart'))
+  if (!product.cartable || team?.viewerRole !== 'owner') return null
+  const added = team.cart.find((i) => i.product === product.id)
+  const label = added ? 'Убрать из корзины' : 'Добавить в корзину'
+  return (
+    <Button
+      variant="ghost"
+      size={compact ? 'icon-lg' : 'default'}
+      className={compact ? 'quick-cart' : 'secondary-button'}
+      data-added={!!added}
+      aria-label={label + ' · ' + product.name}
+      title={label}
+      disabled={toggle.isPending}
+      onClick={() =>
+        toggle.mutate({
+          path: '/api/teams/' + team.id + '/cart',
+          body: added ? { remove: added.id } : { product: product.id },
+        })
+      }
+    >
+      <ShoppingCart className="size-[19px]" />
+      {compact
+        ? added && <Check className="cart-tick size-3.5" strokeWidth={3} />
+        : added
+          ? 'Убрать из корзины'
+          : 'В корзину'}
+    </Button>
+  )
+}
+
+export function ProductPay({ product, sub }: { product: Product; sub?: Subscription }) {
+  const { team, openCart } = useHub()
+  if (team?.viewerRole !== 'owner' || !product.cartable) return null
+  const pending = sub?.status === 'pending'
+  const label = sub?.status === 'active' ? 'Продлить подписку' : 'Оплатить'
+  // A product already in the cart must be submitted via the cart workflow.
+  if (!pending && team.cart.some((item) => item.product === product.id))
+    return (
+      <button className="accent-button" aria-haspopup="dialog" onClick={openCart}>
+        {label}
+      </button>
+    )
+  // The confirmation dialog stays open when the refreshed team reports a pending payment.
+  return (
+    <>
+      {pending && (
+        <Link className="secondary-button" href="/payments">
+          На проверке
+        </Link>
+      )}
+      <div className="product-pay" hidden={pending}>
+        <FlowButton entry="pay" product={product.id} teamId={team.id} label={label} />
+      </div>
+    </>
+  )
+}
+
+export function ProductCard({ product: p, sub }: { product: Product; sub?: Subscription }) {
+  const { team } = useHub()
+  const active = sub?.status === 'active',
+    pending = sub?.status === 'pending'
+  const buy = p.cartable && team?.viewerRole === 'owner' && !active
+  const href = p.id === 'other' ? '/support' : '/catalog/' + p.id
+  return (
+    <article className="card panel product" style={tint(p.id)}>
+      <div className="between">
+        <ProductIcon id={p.id} />
+        {buy && !pending && <CartAction product={p} compact />}
+      </div>
+      <h2>
+        <Link href={href}>{p.name}</Link>
+      </h2>
+      <p className="muted grow">
+        {p.id === 'yandex_360' ? 'Поток, адреса почты и статус подключения.' : p.description}
+      </p>
+      <div className="between product-foot">
+        {price(p) ? (
+          <div className="annual">
+            <strong>{price(p)}</strong>
+            <small>в год</small>
+          </div>
+        ) : (
+          <strong>Открыть</strong>
+        )}
+        {active ? (
+          <span className="owned">Активно</span>
+        ) : buy ? (
+          <ProductPay product={p} sub={sub} />
+        ) : pending ? (
+          <Link className="secondary-button" href="/payments">
+            На проверке
+          </Link>
+        ) : (
+          <ChevronRight className="product-next" size={18} />
+        )}
+      </div>
+    </article>
+  )
+}

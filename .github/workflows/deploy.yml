@@ -38,12 +38,52 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=normal)"
           git fetch origin main
           test "$(git rev-parse origin/main)" = "$TARGET_SHA"
-          git merge --ff-only "$TARGET_SHA"
+          git merge-base --is-ancestor HEAD "$TARGET_SHA"
+          test -f .env
+          # Stage API and tests away from the polling bot's working tree.
+          release=/opt/hub-api-releases/$TARGET_SHA
+          mkdir -p "$release"
+          git archive "$TARGET_SHA" | tar -x -C "$release"
+          cd "$release"
           npm ci
           npm run build
-          npm test
+          npm run typecheck:api
+          ADMIN_GROUP_ID=100001 CONTENT_GROUP_ID=100002 SUPPORT_GROUP_ID=100003 SUNDAY_SCREENS_GROUP_ID=100004 PROP_WAITLIST_THREAD_ID=100005 PROP_STREAM_VERIFY_THREAD_ID=100006 npm test
+          certdir=/etc/hub-web-tls
+          install -d -m 700 "$certdir"
+          if ! test -f "$certdir/cert.pem"; then
+            openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
+              -subj '/CN=186.246.7.84' -addext 'subjectAltName=IP:186.246.7.84,IP:127.0.0.1' \
+              -keyout "$certdir/key.pem" -out "$certdir/cert.pem"
+          fi
+          openssl x509 -in "$certdir/cert.pem" -checkend 86400 -noout
+          export HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=true
+          export API_PORT=8443 API_HOST=0.0.0.0 HUB_TLS_DIR="$certdir" ALLOW_DEV_AUTH=false
+          export DOTENV_CONFIG_PATH=/opt/hub-bot/.env NODE_ENV=production
+          pm2 startOrRestart ecosystem.hub.config.cjs --only hub-web-api --update-env
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 2 --cacert "$certdir/cert.pem" https://127.0.0.1:8443/health
+          REMOTE
+          ssh -o BatchMode=yes root@186.246.7.84 'openssl x509 -in /etc/hub-web-tls/cert.pem' > public.pem
+          echo "Public HTTPS certificate for the Vercel proxy" >> "$GITHUB_STEP_SUMMARY"
+          base64 -w0 public.pem >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          curl -fsS --max-time 15 --cacert public.pem https://186.246.7.84:8443/health
+          test "$(curl -sS --max-time 15 --cacert public.pem -o /dev/null -w '%{http_code}' https://186.246.7.84:8443/api/me)" = 401
+          ssh -o BatchMode=yes root@186.246.7.84 "TARGET_SHA=$TARGET_SHA bash -se" <<'REMOTE'
+          set -euo pipefail
+          cd /opt/hub-bot
+          test "$(git branch --show-current)" = main
           test -z "$(git status --porcelain --untracked-files=normal)"
-          pm2 restart hub-bot --update-env
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$TARGET_SHA"
+          previous=$(git rev-parse HEAD)
+          git merge --ff-only "$TARGET_SHA"
+          if ! git diff --quiet "$previous" HEAD -- package.json package-lock.json; then npm ci; fi
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=true pm2 restart hub-bot --update-env
+          sleep 6
           pm2 describe hub-bot | grep -q 'online'
+          pm2 describe hub-web-api | grep -q 'online'
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test -z "$(git status --porcelain --untracked-files=normal)"
           REMOTE

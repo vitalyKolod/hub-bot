@@ -5,7 +5,7 @@ import { PaymentModel } from '../models/Payment.js'
 import { UserModel } from '../models/User.js'
 import { SupportTicketModel } from '../models/SupportTicket.js'
 import { hasAdminPermission, type AdminPermission } from './adminAccess.service.js'
-import { deliverAdminMessageToUser, deliverUserMessageToAdmin } from './support.service.js'
+import { deliverAdminMessageToUser, deliverUserMessageToAdmin, deliverSupportReply } from './support.service.js'
 
 export type ConversationType = (typeof CONVERSATION_TYPES)[number]
 
@@ -83,7 +83,7 @@ function controlKeyboard(conversation: any) {
 
 async function controlText(conversation: any, contextLabel: string, userLabel: string) {
   return conversation.status === 'open'
-    ? `💬 РЕЖИМ ОБЩЕНИЯ ВКЛЮЧЁН\n\nПользователь: ${userLabel}\nКонтекст: ${contextLabel}\n\nОтправьте сообщение —\nоно будет доставлено пользователю от имени HUB.`
+    ? `💬 РЕЖИМ ОБЩЕНИЯ ВКЛЮЧЁН\n\nПользователь: ${userLabel}\nКонтекст: ${contextLabel}\n\nОтправьте сообщение —\nоно будет доставлено пользователю от имени ХАБ.`
     : `💬 ОБРАЩЕНИЕ ЗАВЕРШЕНО\n\nПользователь: ${userLabel}\nКонтекст: ${contextLabel}`
 }
 
@@ -206,7 +206,9 @@ export async function relayActiveConversationMessage(ctx: any) {
         return true
       }
       conversation.userId = currentContext.userId
-      const delivered = await deliverAdminMessageToUser(ctx, currentContext.userId)
+      const delivered = conversation.type === 'support'
+        ? await deliverSupportReply(ctx, conversation.contextId, currentContext.userId)
+        : await deliverAdminMessageToUser(ctx, currentContext.userId)
       if (delivered) await recordDelivery(conversation, 'admin_to_user', ctx.from.id, ctx.message.message_id, delivered.message_id)
       return true
     }

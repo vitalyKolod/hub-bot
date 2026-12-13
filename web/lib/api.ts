@@ -1,15 +1,26 @@
 import { authHeader } from './telegram'
-
-type Envelope<T> = { data:T }
-export async function api<T>(path:string, init?:RequestInit):Promise<T> {
-  const method=init?.method||'GET'
-  console.info(`[HUB API] ${method} ${path} → start`)
-  let authorization:string
-  try { authorization=authHeader() }
-  catch(error) { console.error(`[HUB API] ${method} ${path} → auth unavailable`,error); throw error }
-  const response=await fetch(path,{...init,headers:{'content-type':'application/json',authorization,...init?.headers}})
-  const body=await response.json().catch(()=>({}))
-  console.info(`[HUB API] ${method} ${path} → ${response.status}`,{code:body?.error?.code||null})
-  if(!response.ok) throw new Error(`${body?.error?.message||'Не удалось выполнить запрос'} [HTTP ${response.status}${body?.error?.code?`, ${body.error.code}`:''}]`)
-  return (body as Envelope<T>).data
+export class HubError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public botUrl?: string,
+  ) {
+    super(message)
+  }
+}
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, {
+    ...init,
+    headers: { 'content-type': 'application/json', authorization: authHeader(), ...init?.headers },
+  })
+  const body = await response.json().catch(() => null)
+  if (!response.ok || !body)
+    throw new HubError(
+      response.status,
+      response.status === 401
+        ? 'Сессия истекла. Открой ХАБ заново в Telegram.'
+        : body?.error?.message || 'Не удалось подключиться к сервису «ХАБ». Попробуй ещё раз.',
+      body?.error?.botUrl,
+    )
+  return body.data
 }

@@ -1,0 +1,237 @@
+'use client'
+import { useEffect, useState } from 'react'
+import { useQuery, keepPreviousData } from '@tanstack/react-query'
+import { ChevronLeft, ChevronRight, ExternalLink, History, UsersRound } from 'lucide-react'
+import { api } from '@/lib/api'
+import { initials, useHub } from '@/lib/data'
+import { Heading } from './dashboard'
+import { SearchBox, Choice } from './controls'
+import { ErrorState, EmptyState } from './ui'
+import { FlowButton } from './flow'
+import { ProductIcon } from './subscription-card'
+import type { Person } from './contact'
+type TeamRow = {
+  id: string
+  name: string
+  owner?: string
+  count: number
+  ownerId: number
+  products: string[]
+  createdAt: string
+}
+type LogRow = {
+  _id: string
+  type: string
+  title: string
+  actor?: string
+  actorType: string
+  actorTelegramId?: number
+  target?: string
+  targetUserId?: number
+  targetTeamId?: string
+  targetPaymentId?: string
+  createdAt: string
+}
+type Row = TeamRow | LogRow | Person
+type Kind = 'users' | 'teams' | 'logs'
+const headings = { users: 'Пользователи', teams: 'Команды', logs: 'Журнал действий' }
+const groups = {
+  all: 'Все события',
+  user: 'Регистрации и профиль',
+  team: 'Команды',
+  payment: 'Заказы и платежи',
+  subscription: 'Подписки',
+  access: 'Доступ',
+  support: 'Поддержка',
+  propresenter: 'ProPresenter',
+  yandex360: 'Яндекс 360',
+  admin: 'Администраторы',
+  errors: 'Ошибки',
+}
+function Details({ row: r }: { row: Row }) {
+  const { me } = useHub()
+  if ('title' in r)
+    return (
+      <>
+        <div className="identity">
+          <History size={21} />
+          <div>
+            <strong>{r.title}</strong>
+            <small>
+              {r.actor || { user: 'Пользователь', admin: 'Администратор', system: 'Система' }[r.actorType]}{' '}
+              {r.actorTelegramId}
+            </small>
+          </div>
+        </div>
+        <div className="log-subject">
+          {r.target || r.targetUserId || 'Событие ХАБ'}
+          {r.targetPaymentId && <small>Платёж {r.targetPaymentId}</small>}
+          {r.targetTeamId && <small>Команда {r.targetTeamId}</small>}
+        </div>
+        <div className="actions">
+          {r.targetUserId && me.permissions.includes('users.view') && (
+            <FlowButton label="Профиль" entry="userCard" teamId={String(r.targetUserId)} secondary />
+          )}
+          {r.targetTeamId && me.permissions.includes('teams.view') && (
+            <FlowButton label="Команда" entry="teamCard" teamId={r.targetTeamId} secondary />
+          )}
+        </div>
+      </>
+    )
+  if ('ownerId' in r)
+    return (
+      <>
+        <div className="identity">
+          <span className="avatar">
+            <UsersRound size={18} />
+          </span>
+          <div>
+            <strong>
+              {r.name} · {r.count}
+            </strong>
+            <small>
+              {r.owner || 'Владелец'} · {r.ownerId}
+            </small>
+          </div>
+        </div>
+        <div className="mini-mark">
+          {r.products.length ? (
+            r.products.map((p) => (
+              <span key={p} title={p}>
+                <ProductIcon id={p} />
+              </span>
+            ))
+          ) : (
+            <small>Нет подписок</small>
+          )}
+        </div>
+        <FlowButton label="Управлять" entry="teamCard" teamId={r.id} secondary />
+      </>
+    )
+  return (
+    <>
+      <div className="identity">
+        <span className="avatar">{initials(r.fio || r.username || 'H')}</span>
+        <div>
+          <strong>{r.fio || r.username || 'Пользователь'}</strong>
+          <small>ID {r.telegramId}</small>
+        </div>
+      </div>
+      <div>
+        <div>{r.city || 'Город не указан'}</div>
+        <small>{r.church}</small>
+      </div>
+      <div className="actions">
+        <a
+          className="textlink"
+          target="_blank"
+          rel="noreferrer"
+          href={
+            r.username ? 'https://t.me/' + encodeURIComponent(r.username) : 'tg://user?id=' + r.telegramId
+          }
+        >
+          {r.username ? '@' + r.username : 'Telegram'}
+          <ExternalLink size={13} />
+        </a>
+        <FlowButton secondary label="Профиль" teamId={String(r.telegramId)} entry="userCard" />
+      </div>
+    </>
+  )
+}
+export function Directory({ kind }: { kind: Kind }) {
+  const [raw, setRaw] = useState(''),
+    [q, set] = useState(''),
+    [page, move] = useState(0),
+    [group, filter] = useState('all')
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      set(raw.trim())
+      move(0)
+    }, 260)
+    return () => clearTimeout(timer)
+  }, [raw])
+  const path =
+    '/api/admin/directory?' +
+    new URLSearchParams({ kind, page: String(page), q, group: group === 'all' ? '' : group })
+  const query = useQuery({
+    queryKey: [path],
+    queryFn: () => api<{ items: Row[]; size: number; total: number }>(path),
+    placeholderData: keepPreviousData,
+    refetchInterval: 30000,
+  })
+  const data = query.data,
+    pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
+  return (
+    <main className="page">
+      <Heading tools={false} title={headings[kind]} />
+      <div className="filters">
+        <SearchBox
+          value={raw}
+          change={setRaw}
+          label={
+            kind === 'teams'
+              ? 'Название, ID команды или владельца'
+              : kind === 'users'
+                ? 'Имя, Telegram, город или церковь'
+                : 'Событие, ID пользователя, команды или платежа'
+          }
+        />
+        {kind === 'logs' && (
+          <Choice
+            label="Категория события"
+            options={groups}
+            value={group}
+            change={(v) => {
+              filter(v)
+              move(0)
+            }}
+          />
+        )}
+      </div>
+      {query.error ? (
+        <ErrorState retry={query.refetch} message={query.error.message} />
+      ) : !data ? (
+        <div className="skeleton h-60" />
+      ) : (
+        <section className="card panel directory">
+          <div className="between">
+            <strong>
+              {kind === 'users' ? 'Регистрации' : headings[kind]} · {data.total}
+            </strong>
+            <div className="actions">
+              <button
+                className="icon-btn"
+                aria-label="Предыдущая страница"
+                disabled={!page || query.isFetching}
+                onClick={() => move(page - 1)}
+              >
+                <ChevronLeft size={17} />
+              </button>
+              {page + 1} / {pages}
+              <button
+                className="icon-btn"
+                aria-label="Следующая страница"
+                disabled={page + 1 >= pages || query.isFetching}
+                onClick={() => move(page + 1)}
+              >
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          </div>
+          {!data.items.length ? (
+            <EmptyState title="Ничего не найдено" />
+          ) : (
+            data.items.map((r) => (
+              <article key={'_id' in r ? r._id : 'telegramId' in r ? r.telegramId : r.id}>
+                <Details row={r} />
+                <time>
+                  {new Date(r.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}
+                </time>
+              </article>
+            ))
+          )}
+        </section>
+      )}
+    </main>
+  )
+}

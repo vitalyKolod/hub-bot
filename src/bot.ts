@@ -1,3 +1,5 @@
+import { pendingLogin } from './services/browserLogin.service.js'
+import { sendLoginCode, hubKeyboard } from './handlers/browserLogin.js'
 import { handleYandex360Callback, handleYandex360Text } from './handlers/yandex360.handlers.js'
 import { handleTutorialAdminMessage } from './handlers/tutorialAdmin.handlers.js'
 import { bindKnownUser } from './services/yandex360.service.js'
@@ -149,6 +151,7 @@ import {
   closeOpenTicketForUser,
   closeSupportTicket,
   relayAdminMessage,
+  relayQuotedSupportReply,
   sendUserMessageToSupport,
   autoCloseInactiveSupportTickets,
   reopenSupportTicket,
@@ -194,7 +197,7 @@ if (!SUPPORT_GROUP_ID) {
 }
 console.log(`🆘 Группа поддержки: ${SUPPORT_GROUP_ID}`)
 
-type MyContext = Context &
+export type MyContext = Context &
   SessionFlavor<{
     payment: null | {
       paymentId?: string
@@ -219,6 +222,7 @@ type MyContext = Context &
     waitingForVolunteer?: boolean
     editingField?: 'fio' | 'city' | 'church' | 'prop_stream_no' | 'screens_end_date'
 
+    webLogin?: string
     adminMode?: 'waiting_broadcast'
     broadcastDraft?: {
       audience: 'all' | 'stream'
@@ -227,6 +231,7 @@ type MyContext = Context &
       messageIds: number[]
       mediaGroupId?: string
       isSending?: boolean
+      includeHub?: boolean
     }
     supportUiMessageId?: number
     supportUiOpened?: boolean
@@ -340,6 +345,8 @@ async function showBroadcastDraftControls(ctx: MyContext) {
     .row()
     .text('✏️ Заменить', 'admin:broadcast:edit')
     .text('✖️ Отмена', 'admin:broadcast:cancel')
+  if (process.env.MINI_APP_URL && draft.messageIds.length === 1)
+    kb.row().text(draft.includeHub ? 'Убрать кнопку ХАБ' : 'Добавить кнопку «Открыть ХАБ»', 'admin:broadcast:hub')
   await ctx.reply(
     `✅ Черновик сохранён (${draft.messageIds.length > 1 ? `${draft.messageIds.length} сообщений` : '1 сообщение'}).\nПолучатели: ${broadcastAudienceLabel(draft)}.`,
     { reply_markup: kb }
@@ -350,7 +357,10 @@ async function copyBroadcastDraft(ctx: MyContext, targetChatId: number) {
   const draft = ctx.session.broadcastDraft
   if (!draft?.sourceChatId || !draft.messageIds.length) throw new Error('Черновик пуст')
   if (draft.messageIds.length === 1) {
-    await ctx.api.copyMessage(targetChatId, draft.sourceChatId, draft.messageIds[0])
+    const keyboard = draft.includeHub && process.env.MINI_APP_URL ? hubKeyboard() : undefined
+    await ctx.api.copyMessage(targetChatId, draft.sourceChatId, draft.messageIds[0], {
+      reply_markup: keyboard,
+    })
   } else {
     await ctx.api.copyMessages(targetChatId, draft.sourceChatId, draft.messageIds)
   }
@@ -363,7 +373,7 @@ async function getBroadcastRecipients(draft: NonNullable<MyContext['session']['b
 }
 
 async function handleBroadcastCallback(ctx: MyContext, data: string) {
-  if (!ctx.from || !isAdmin(ctx.from.id)) return
+  if (!ctx.from || !(await hasAdminPermission(ctx.from.id, 'broadcasts.send'))) return
   if (data === 'admin:broadcast:all') return promptBroadcastMessage(ctx, 'all')
   if (data === 'admin:broadcast:streams') return showBroadcastStreams(ctx)
   if (data.startsWith('admin:broadcast:stream:')) {
@@ -378,7 +388,13 @@ async function handleBroadcastCallback(ctx: MyContext, data: string) {
   if (data === 'admin:broadcast:edit') {
     return promptBroadcastMessage(ctx, draft.audience, draft.flowNumber)
   }
+  if (data === 'admin:broadcast:hub' && process.env.MINI_APP_URL &&
+      draft.messageIds.length === 1 && !draft.isSending) {
+    draft.includeHub = !draft.includeHub
+    return showBroadcastDraftControls(ctx)
+  }
   if (data === 'admin:broadcast:add') {
+    draft.includeHub = false
     if (draft.messageIds.length >= 100) {
       return ctx.reply('В одном черновике уже максимум — 100 сообщений.')
     }
@@ -432,9 +448,9 @@ async function handleBroadcastCallback(ctx: MyContext, data: string) {
   }
 }
 
-export function registerHandlers(bot: Bot<MyContext>) {
+export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web' = 'telegram') {
   bot.api.config.use(telegramDeliveryFallback)
-  auditLogService.setTelegramApi(bot.api)
+  if(channel==='telegram')auditLogService.setTelegramApi(bot.api)
   initScreens()
 
   bot.on('chat_join_request', async (ctx) => {
@@ -462,7 +478,7 @@ export function registerHandlers(bot: Bot<MyContext>) {
     }
   })
 
-  bot.use(
+  if (channel === 'telegram') bot.use(
     session<MyContext['session'], Context>({
       initial: () => ({
         payment: null,
@@ -486,9 +502,27 @@ export function registerHandlers(bot: Bot<MyContext>) {
   bot.command('start', async (ctx) => {
     const payload = ctx.match
     const userId = ctx.from.id
+    const ticket = typeof payload === 'string' && payload.startsWith('web_') ? payload.slice(4) : null
+    if (ticket !== null) {
+      if (channel !== 'telegram' || ctx.chat.type !== 'private') return
+      if (!/^[\w-]{43}$/.test(ticket) || !(await pendingLogin(ticket))) {
+        await ctx.reply('Запрос уже использован или истёк. Начни вход на сайте заново.')
+        return
+      }
+      if (await UserModel.exists({ telegramId: userId, reg: 'done' })) {
+        await sendLoginCode(ctx, ticket)
+        return
+      }
+      ctx.session.webLogin = ticket
+      await ctx.reply('Заверши регистрацию в ХАБ. После подтверждения данных сюда придёт код для сайта.')
+    }
     await clearInputMode(userId)
 
     const profile = await getOrCreateUser(userId)
+    if (payload === 'hub' && profile.reg === 'done' && ctx.chat.type === 'private' && process.env.MINI_APP_URL) {
+      await ctx.reply('Твой кабинет ХАБ', { reply_markup: hubKeyboard() })
+      return
+    }
     await bindKnownUser(userId)
     if (profile.createdAt && Date.now() - new Date(profile.createdAt).getTime() < 10_000) {
       const first = await UserModel.updateOne(
@@ -1381,8 +1415,8 @@ export function registerHandlers(bot: Bot<MyContext>) {
 
   // Черновик рассылки должен перехватываться до более узких text/photo handlers.
   bot.on('message', async (ctx, next) => {
-    if (!ctx.from || !isAdmin(ctx.from.id)) return next()
-    if (ctx.session.adminMode !== 'waiting_broadcast') return next()
+    if (!ctx.from || ctx.session.adminMode !== 'waiting_broadcast') return next()
+    if (!(await hasAdminPermission(ctx.from.id,'broadcasts.send'))) return next()
     if (ctx.chat.type !== 'private') return next()
 
     const draft = ctx.session.broadcastDraft
@@ -1434,6 +1468,11 @@ export function registerHandlers(bot: Bot<MyContext>) {
     )
   })
 
+  if (channel === 'telegram') bot.on('message', async (ctx, next) => {
+    if (await relayQuotedSupportReply(ctx)) return
+    return next()
+  })
+
   // ====================== СООБЩЕНИЯ ======================
   bot.on('message:text', async (ctx) => {
     const userId = ctx.from?.id
@@ -1444,6 +1483,7 @@ export function registerHandlers(bot: Bot<MyContext>) {
     if (await handleDeviceNameText(ctx)) return
     if (await handlePropWaitlistDeviceCountText(ctx)) return
     if (await handleCustomPaymentRejectText(ctx)) return
+    if (channel === 'web') return
     if (await relayActiveConversationMessage(ctx)) return
 
     // В топике поддержки ввод из админ-панели (дата, имя, статус и т.д.)
@@ -1586,6 +1626,7 @@ export function registerHandlers(bot: Bot<MyContext>) {
       await ctx.reply('⚠️ Этот тип сообщения не удалось отправить. Попробуйте текст или файл.')
     }
   })
+  if (channel === 'web') return
   let checkingSubscriptions = false
   const checkSubscriptions = async () => {
     if (checkingSubscriptions) return
@@ -1614,4 +1655,3 @@ export function registerHandlers(bot: Bot<MyContext>) {
     setInterval(checkInactiveSupport, 1000 * 60 * 10)
   }
 }
-console.log('✅ Бот запущен')

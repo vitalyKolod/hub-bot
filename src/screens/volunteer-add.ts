@@ -3,6 +3,7 @@
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 
+import { getProduct } from '../config/products.js'
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
 
@@ -56,9 +57,12 @@ export function addVolunteerScreen(userId: number, teamId: string): ScreenView {
     )
     .plain('\n\n')
 
-  message = message.bold('Стоимость: ').plain('250 ₽')
+  const item = getProduct('add_member')!
+  const price = item.priceRub == null ? 'по договорённости' : item.priceRub.toLocaleString('ru-RU') + ' ₽'
+  message = message.bold('Стоимость: ').plain(price)
 
   return {
+    order: { product: item.id, name: item.name, rub: item.priceRub, usd: item.priceUsd },
     photo: './public/add-volunteer.png',
     caption: message.caption,
     caption_entities: message.caption_entities,

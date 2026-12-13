@@ -2,10 +2,11 @@ import { InputFile, InlineKeyboard } from 'grammy'
 import { renderSupportUi } from '../ui/supportUi.js'
 import type { MessageEntity } from 'grammy/types'
 
-import { getUi, setUiMessageId } from '../state/ui.js'
-import type { ScreenId } from '../state/ui.js'
+import { getUi, setUiMessageId, webNavigation } from '../state/ui.js'
+import type { ScreenId, OrderSummary } from '../state/ui.js'
 
 export type ScreenView = {
+  order?: OrderSummary
   photo: string
   video?: string
   mediaIsFileId?: boolean
@@ -58,6 +59,15 @@ export async function renderScreen(
   }
 
   const view = await screenFactory(userId, params, ctx)
+  // Browser clients use the same amounts and destination as the rendered Telegram caption.
+  if (webNavigation.getStore()) {
+    if (view.order) ui.order = view.order.transfer ? { ...ui.order, ...view.order } : view.order
+    else if (!['rub_methods', 'rub_sbp_methods', 'rub_card_methods', 'crypto_method'].includes(screenId)) {
+      ui.order = undefined
+    } else if (ui.order) {
+      delete ui.order.transfer
+    }
+  }
   if (!view.caption_entities && view.caption.includes('*')) {
     const formatted = formatLegacyCaption(view.caption)
     view.caption = formatted.caption

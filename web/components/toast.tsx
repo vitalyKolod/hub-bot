@@ -1,5 +1,30 @@
 'use client'
-import { createContext, useCallback, useContext, useState } from 'react'
-const ToastContext=createContext<(message:string)=>void>(()=>{})
-export function ToastProvider({children}:{children:React.ReactNode}) { const [message,setMessage]=useState(''); const show=useCallback((value:string)=>{setMessage(value);window.setTimeout(()=>setMessage(''),2600)},[]); return <ToastContext.Provider value={show}>{children}{message&&<div role="status" className="fixed left-1/2 z-50 -translate-x-1/2 rounded-2xl border border-white/10 bg-[#242429] px-4 py-3 text-sm shadow-2xl" style={{bottom:'calc(92px + env(safe-area-inset-bottom))'}}>{message}</div>}</ToastContext.Provider> }
-export const useToast=()=>useContext(ToastContext)
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { ShoppingCart } from 'lucide-react'
+import { paymentIcons, type PaymentStatus } from './payment-status'
+
+type Tone = PaymentStatus | 'cart'
+const ToastContext = createContext<(message: string, tone?: Tone) => void>(() => {})
+export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const [notice, setNotice] = useState<{ message: string; tone?: Tone }>()
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const show = useCallback((message: string, tone?: Tone) => {
+    window.clearTimeout(timer.current)
+    setNotice({ message, tone })
+    timer.current = window.setTimeout(() => setNotice(undefined), 2600)
+  }, [])
+  const Icon = notice?.tone === 'cart' ? ShoppingCart : notice?.tone && paymentIcons[notice.tone]
+  return (
+    <ToastContext.Provider value={show}>
+      {children}
+      {notice && (
+        <div role="status" className="hub-toast" data-payment={notice.tone}>
+          {Icon && <Icon size={18} />}
+          {notice.message}
+        </div>
+      )}
+    </ToastContext.Provider>
+  )
+}
+export const useToast = () => useContext(ToastContext)

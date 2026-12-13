@@ -72,7 +72,7 @@ export const PRODUCTS: Record<string, ProductConfig> = {
     customEmojiId: '5190419001703963847',
     id: 'cgs',
     name: 'Church Goods Studio',
-    description: 'Медиаресурсы Church Graphics Studio для вашей команды.',
+    description: 'Медиаресурсы Church Goods Studio для вашей команды.',
     cover: '/media/sgc.png',
 
     priceRub: 350,
@@ -99,7 +99,7 @@ export const PRODUCTS: Record<string, ProductConfig> = {
   other: {
     id: 'other',
     name: 'Другое',
-    description: 'Другие продукты и помощь команды HUB.',
+    description: 'Другие продукты и помощь команды ХАБ.',
     cover: '/media/others.jpg',
 
     priceRub: null,

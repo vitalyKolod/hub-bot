@@ -1,0 +1,336 @@
+import { randomUUID } from 'node:crypto'
+import type { ServerResponse } from 'node:http'
+import { Api, InputFile } from 'grammy'
+import type { TelegramWebAppUser } from './auth/telegramWebAppAuth.js'
+import { CartModel } from '../models/Cart.js'
+import { getProduct } from '../config/products.js'
+import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
+import { refreshProductPrices } from '../services/productPrice.service.js'
+import { WebError, requireTeam } from './client.js'
+import { packCb, parseCb } from '../core/callback.js'
+import type { UiState } from '../state/ui.js'
+import type { SessionData } from '../types/context.js'
+
+const adminEntries: Record<string, [AdminPermission, string]> = {
+  users: ['users.view', 'ap:ul:0'],
+  teams: ['teams.view', 'ap:tl:0'],
+  subscriptions: ['subscriptions.view', 'ap:subs'],
+  streams: ['streams.view', 'ap:streams_home'],
+  requests: ['requests.view', 'ap:wait'],
+  admins: ['admins.view', 'ap:admins'],
+  lessons: ['tutorials.view', 'ap:tuts'],
+  yandex: ['streams.view', 'y360:admin'],
+  broadcast: ['broadcasts.send', 'admin:broadcast'],
+}
+const simple = ['tutorials', 'faq_hub', 'legal', 'about_payment', 'yandex360']
+type Entry = { entry: string; teamId?: string; product?: string }
+type Step = {
+  text: string
+  notice?: string
+  pagination?: { page: number; total: number }
+  buttons: { text: string; callback_data?: string; url?: string }[]
+  media?: { type: string; id: string }
+  spoilers?: { offset: number; length: number }[]
+}
+export type Workflow = {
+  uid: number
+  start: Entry
+  ui: UiState
+  session: SessionData & {
+    adminPanelInput?: unknown
+    tutorialAdminInput?: { kind: string }
+    y360Input?: unknown
+  }
+  checkout?: string
+  step: Step
+  expires: number
+  token: string
+}
+export type FlowInput = { callback?: string; text?: string; message?: object }
+type Runner = (telegram: Api, user: TelegramWebAppUser, flow: Workflow, input: FlowInput) => Promise<Step>
+const flows = new Map<number, Workflow>()
+const busy = new Set<number>()
+const ttl = 15 * 60 * 1000
+setInterval(() => {
+  for (const [id, f] of flows) if (f.expires < Date.now()) flows.delete(id)
+}, 60_000).unref()
+
+async function entryCallback(uid: number, { entry, teamId, product }: Entry) {
+  if (entry === 'userCard' || entry === 'teamCard') {
+    const person = entry === 'userCard'
+    if (!teamId || !(person ? /^[1-9]\d{0,14}$/ : /^[a-f0-9]{24}$/).test(teamId))
+      throw new WebError('Проверь идентификатор')
+    const access = await getAdminAccess(uid)
+    if (!access?.permissions.includes(person ? 'users.view' : 'teams.view'))
+      throw new WebError('Недостаточно прав', 403)
+    return (person ? 'ap:u:' : 'ap:t:') + teamId
+  }
+  if (simple.includes(entry)) return packCb({ a: 'open', s: entry })
+  if (Object.hasOwn(adminEntries, entry)) {
+    const [permission, data] = adminEntries[entry]
+    const access = await getAdminAccess(uid)
+    if (!access?.permissions.includes(permission)) throw new WebError('Недостаточно прав', 403)
+    return data
+  }
+  if (!teamId || typeof teamId !== 'string') throw new WebError('Выбери команду')
+  await requireTeam(teamId, uid, entry !== 'team_propresenter')
+  if (['team_propresenter', 'propresenter', 'add_volunteer'].includes(entry))
+    return packCb({ a: 'open', s: entry, p: teamId })
+  if (entry === 'checkout') return packCb({ a: 'checkout_cart', p: teamId })
+  if (entry === 'renew') return packCb({ a: 'pay_product', p: 'propresenter:' + teamId })
+  if (entry === 'pay' && typeof product === 'string' && getProduct(product)?.cartable)
+    return packCb({ a: 'pay_product', p: product + ':' + teamId })
+  throw new WebError('Раздел недоступен')
+}
+
+function inputMode({ session: s }: Workflow) {
+  if (s.waitingForReceipt) return 'receipt'
+  if (s.tutorialAdminInput?.kind === 'lesson-content') return 'media'
+  if (s.adminMode === 'waiting_broadcast') return 'broadcast'
+  if (
+    s.adminPanelInput ||
+    s.tutorialAdminInput ||
+    s.y360Input ||
+    s.deviceDraft ||
+    s.propWaitlistDraft?.step === 'count'
+  )
+    return 'text'
+  return null
+}
+export function uploadedFile(value: unknown) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !('data' in value) ||
+    typeof value.data !== 'string' ||
+    !('name' in value) ||
+    typeof value.name !== 'string'
+  )
+    throw new WebError('Выбери файл')
+  const bytes = Buffer.from(value.data, 'base64')
+  if (!bytes.length || bytes.length > 8 * 1024 * 1024) throw new WebError('Максимальный размер файла 8 МБ')
+  return new InputFile(bytes, value.name.replace(/[^\p{L}\d ._-]/gu, '_').slice(-100))
+}
+
+async function nextInput(api: Api, flow: Workflow, body: Record<string, unknown>): Promise<FlowInput> {
+  if (typeof body.action === 'number' && Number.isInteger(body.action)) {
+    const callback = flow.step.buttons[body.action]?.callback_data
+    if (!callback) throw new WebError('Выбери доступное действие')
+    if (callback.startsWith('admin:broadcast') && flow.start.entry !== 'broadcast')
+      throw new WebError('Открой раздел рассылок', 403)
+    if (!callback.includes('a=paid')) flow.session.waitingForReceipt = false
+    return { callback }
+  }
+  const mode = inputMode(flow)
+  if (!mode) throw new WebError('На этом шаге ввод недоступен')
+  if (mode === 'broadcast') {
+    const draft = flow.session.broadcastDraft
+    if (!draft || flow.start.entry !== 'broadcast') throw new WebError('Открой рассылку заново')
+    const caption = typeof body.text === 'string' ? body.text.trim() : ''
+    const files: unknown[] = Array.isArray(body.files) ? body.files : body.file ? [body.file] : []
+    if (files.length > 10 || draft.messageIds.length + Math.max(1, files.length) > 100)
+      throw new WebError('До 10 файлов в альбоме и до 100 сообщений в черновике')
+    if (!files.length) {
+      if (!caption || caption.length > 4000)
+        throw new WebError('Введи текст до 4000 символов или выбери файл')
+      return { message: await api.sendMessage(flow.uid, caption) }
+    }
+    if (caption.length > 1024) throw new WebError('Подпись может содержать до 1024 символов')
+    const media = files.map((item, index) => {
+      const file = uploadedFile(item)
+      const mime = item && typeof item === 'object' && 'mime' in item ? String(item.mime) : ''
+      const type =
+        mime === 'video/mp4'
+          ? ('video' as const)
+          : /^image\/(jpeg|png|webp)$/.test(mime)
+            ? ('photo' as const)
+            : ('document' as const)
+      return { type, media: file, caption: index === 0 ? caption : undefined }
+    })
+    if (media.length === 1) {
+      const { type, media: file } = media[0]
+      const message =
+        type === 'video'
+          ? await api.sendVideo(flow.uid, file, { caption })
+          : type === 'photo'
+            ? await api.sendPhoto(flow.uid, file, { caption })
+            : await api.sendDocument(flow.uid, file, { caption })
+      return { message }
+    }
+    const album = media.map(({ type, ...file }) => {
+      if (type === 'document')
+        throw new WebError('Для альбома выбери фото или MP4. Документ добавь отдельным сообщением.')
+      return { type, ...file }
+    })
+    const messages = await api.sendMediaGroup(flow.uid, album)
+    // Telegram has already assembled this album. Feed its final message to the
+    // normal draft controls without waiting for more Telegram updates.
+    const last = messages.pop()
+    if (!last) throw new WebError('Не удалось создать альбом')
+    draft.messageIds.push(...messages.map((m) => m.message_id))
+    return { message: { ...last, media_group_id: undefined } }
+  }
+  if (body.file && mode !== 'text') {
+    const file = uploadedFile(body.file)
+    // Telegram assigns the file id. Never accept a file id or a message id from a browser.
+    const message =
+      mode === 'receipt'
+        ? await api.sendDocument(flow.uid, file)
+        : body.video === true
+          ? await api.sendVideo(flow.uid, file)
+          : await api.sendPhoto(flow.uid, file)
+    return { message }
+  }
+  if (mode !== 'text' || typeof body.text !== 'string' || !body.text.trim() || body.text.length > 4000)
+    throw new WebError('Проверь данные')
+  return { text: body.text.trim() }
+}
+
+async function cartSignature(flow: Workflow) {
+  const cart = await CartModel.findOne({ teamId: flow.start.teamId })
+  return JSON.stringify(
+    cart?.items
+      .filter((i) => i.status === 'pending')
+      .map((i) => [i._id, i.product, getProduct(i.product)?.priceRub, getProduct(i.product)?.priceUsd]) || [],
+  )
+}
+
+export function checkBotEnvironment() {
+  const keys = ['BOT_TOKEN', 'ADMIN_ID', 'PAYMENT_CARD', 'PAYMENT_SBP', 'PAYMENT_RECEIVER_NAME']
+  if (keys.some((key) => !process.env[key])) throw new WebError('Сценарии бота не настроены на сервере', 503)
+}
+
+export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<string, unknown>) {
+  const uid = user.id
+  if (!body || typeof body !== 'object') throw new WebError('Некорректный запрос')
+  if (busy.has(uid)) throw new WebError('Дождись завершения действия', 409)
+  busy.add(uid)
+  try {
+    await refreshProductPrices()
+    let flow = flows.get(uid),
+      input: FlowInput
+    if (typeof body.entry === 'string') {
+      const start = {
+        entry: body.entry,
+        teamId: typeof body.teamId === 'string' ? body.teamId : undefined,
+        product: typeof body.product === 'string' ? body.product : undefined,
+      }
+      input = { callback: await entryCallback(uid, start) }
+      flow = {
+        uid,
+        start,
+        token: '',
+        expires: 0,
+        session: { payment: null, isExtension: false },
+        ui: { userId: uid, current: 'main', stack: [] },
+        step: { text: '', buttons: [] },
+      }
+      if (start.entry === 'checkout') flow.checkout = await cartSignature(flow)
+    } else {
+      if (!flow || flow.token !== body.token || flow.expires < Date.now())
+        throw new WebError('Этот шаг устарел. Открой раздел заново.', 409)
+      await entryCallback(uid, flow.start)
+      if (flow.checkout && flow.checkout !== (await cartSignature(flow)))
+        throw new WebError('Состав или стоимость корзины изменились. Открой заказ заново.', 409)
+      input = await nextInput(api, flow, body)
+    }
+    flows.delete(uid)
+    // The Telegram runtime is optional for API reads and loads only for interactive flows.
+    checkBotEnvironment()
+    const adapter: { runStep: Runner } = await import(new URL('../adapters/web.js', import.meta.url).href)
+    flow.step = await adapter.runStep(api, user, flow, input)
+    if (flow.start.entry === 'broadcast') {
+      if (input.callback === 'admin:broadcast:cancel' || input.callback === 'admin:broadcast')
+        flow.session.adminMode = undefined
+      if (inputMode(flow) === 'broadcast')
+        flow.step.text = flow.step.text
+          .split('\n')[0]
+          .replace(
+            'Пришли следующее сообщение или альбом для этого же черновика.',
+            'Добавь следующее сообщение.',
+          )
+      if (input.callback === 'admin:broadcast:preview')
+        flow.step.text =
+          'Предпросмотр отправлен тебе в Telegram. Проверь сообщения перед отправкой.\n' +
+          flow.step.text.split('\n').at(-1)
+    }
+    flow.token = randomUUID()
+    flow.expires = Date.now() + ttl
+    flows.set(uid, flow)
+    const { text, buttons, media, spoilers } = flow.step
+    const order = flow.ui.order
+    const receipt = inputMode(flow) === 'receipt'
+    return {
+      text,
+      pagination: flow.step.pagination,
+      order:
+        order && (buttons.length || receipt || flow.ui.receiptSubmitted)
+          ? {
+              ...order,
+              screen: flow.ui.receiptSubmitted ? 'submitted' : receipt ? 'receipt' : flow.ui.current,
+              notice: flow.step.notice || (receipt && input.message ? text : undefined),
+              bank: flow.session.payment?.rubBank,
+              byCard: flow.session.payment?.rubType === 'card',
+            }
+          : undefined,
+      token: flow.token,
+      mode: inputMode(flow),
+      media: media?.type,
+      spoilers,
+      buttons: buttons.map(({ text, url, callback_data }, index) => ({
+        kind: order && callback_data ? paymentOption(callback_data) : undefined,
+        text,
+        index,
+        url: url && (/^\/[a-z/]*$/.test(url) || /^(https?:\/\/|tg:\/\/)/i.test(url)) ? url : undefined,
+      })),
+    }
+  } finally {
+    busy.delete(uid)
+  }
+}
+
+function paymentOption(raw: string) {
+  const cb = parseCb(raw)
+  if (!cb) return
+  if (cb.a === 'paid' || cb.a === 'pay_product' || cb.a === 'back') return cb.a
+  if (cb.a === 'open') return cb.s
+  if (['rub_type', 'rub_card_type', 'rub_bank', 'crypto_selected'].includes(cb.a)) return cb.m
+}
+
+export function workflowMedia(uid: number, token: string) {
+  const flow = flows.get(uid)
+  if (flow && flow.expires > Date.now() && flow.token === token) return flow.step.media?.id
+}
+
+export async function streamFile(telegram: Api, id: string | undefined, response: ServerResponse) {
+  if (!id) throw new WebError('Файл недоступен', 404)
+  const file = await telegram.getFile(id)
+  if (!file.file_path) throw new WebError('Файл недоступен', 404)
+  const result = await fetch(
+    'https://api.telegram.org/file/bot' + telegram.token + '/' + file.file_path,
+  ).catch(() => null)
+  if (!result?.ok) throw new WebError('Не удалось получить файл', 502)
+  const ext = file.file_path.split('.').pop()?.toLowerCase() || ''
+  const type =
+    (
+      {
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        mp4: 'video/mp4',
+        ogg: 'audio/ogg',
+        oga: 'audio/ogg',
+        mp3: 'audio/mpeg',
+        m4a: 'audio/mp4',
+        webp: 'image/webp',
+        pdf: 'application/pdf',
+      } as Record<string, string>
+    )[ext] || 'application/octet-stream'
+  const buffer = Buffer.from(await result.arrayBuffer())
+  response.writeHead(200, {
+    'content-type': type,
+    'cache-control': 'private, no-store',
+    'x-content-type-options': 'nosniff',
+  })
+  response.end(buffer)
+}

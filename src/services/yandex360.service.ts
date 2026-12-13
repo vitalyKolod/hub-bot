@@ -89,7 +89,7 @@ export async function assignKnownUserToStream(actor: number, telegramId: number,
   await requireAdminPermission(actor, 'streams.edit')
   if (!validTelegramId(telegramId)) throw new Error('Некорректный Telegram ID')
   const user = await UserModel.findOne({ telegramId })
-  if (!user) throw new Error('Пользователь HUB не найден')
+  if (!user) throw new Error('Пользователь ХАБ не найден')
   const stream = await Yandex360StreamModel.findById(oid(streamId))
   if (!stream) throw new Error('Поток не найден')
   if (stream.status !== 'active') throw new Error('Поток закрыт для новых участников')

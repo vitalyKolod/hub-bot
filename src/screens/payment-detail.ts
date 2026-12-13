@@ -27,7 +27,7 @@ const PAGES = [
     `Мы всегда на связи и поможем с оплатой максимально выгодно и безопасно.`,
 ]
 
-const TOTAL_PAGES = PAGES.length
+export const TOTAL_PAGES = PAGES.length
 
 export function paymentDetailsScreen(userId: number, params?: { page: number }): ScreenView {
   const page = Math.max(1, Math.min(TOTAL_PAGES, params?.page ?? 1))

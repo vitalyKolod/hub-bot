@@ -3,7 +3,7 @@ import { getProduct } from '../config/products.js'
 export const SUPPORT_CATEGORIES = {
   payment: '💳 Оплата', subscription: '📦 Подписка / доступ',
   team: '👥 Команда / волонтёры', propresenter: '📡 ProPresenter',
-  yandex360: '✉️ Яндекс 360', hub: '⚙️ Работа HUB', other: '❓ Другое',
+  yandex360: '✉️ Яндекс 360', hub: '⚙️ Работа ХАБ', other: '❓ Другое',
 } as const
 export type SupportCategory = keyof typeof SUPPORT_CATEGORIES
 export const SUPPORT_ISSUES: Record<SupportCategory, Record<string, string>> = {

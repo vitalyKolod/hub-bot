@@ -1,21 +1,55 @@
+import { browserRoutes, browserUser } from './auth/browser.js'
+import { overview, directory, paymentRows, peopleMap } from './crm.js'
+import { markSeen, inbox, publish } from './notifications.js'
+import { getProduct } from '../config/products.js'
 import http from 'node:http'
+import https from 'node:https'
+import { webFlow, streamFile, workflowMedia, uploadedFile } from './workflows.js'
 import { Api } from 'grammy'
+import { auditLogService } from '../services/auditLog.service.js'
+import { reviewAction, reviewQueue, syncPayment } from './review.js'
+import { communityUrl } from '../config/community.js'
 import { PRODUCTS } from '../config/products.js'
 import { refreshProductPrices } from '../services/productPrice.service.js'
 import { SUPPORT_GROUP_ID } from '../config/env.js'
+import { SupportTicketModel } from '../models/SupportTicket.js'
+import { SupportMessageModel } from '../models/SupportMessage.js'
 import { UserModel } from '../models/User.js'
 import { getTeamById, getUserTeams } from '../services/team.service.js'
-import { acceptPayment, getPayment, listPayments, rejectPayment } from '../services/payment.service.js'
-import { createSupportTicketForUser, getSupportTicketWithMessages, listAllSupportTickets, listSupportTicketsForUser, saveSupportMessage } from '../services/support.service.js'
+import {
+  returnPaymentToPending,
+  returnAcceptedRenewalPaymentToPending,
+  acceptPayment,
+  getPayment,
+  rejectPayment,
+} from '../services/payment.service.js'
+import {
+  createSupportTicketForUser,
+  getSupportTicketWithMessages,
+  listAllSupportTickets,
+  listSupportTicketsForUser,
+  saveSupportMessage,
+  supportPayload,
+  replyParameters,
+} from '../services/support.service.js'
 import {
   readTelegramInitData,
   TelegramWebAppAuthError,
   verifyTelegramWebAppInitData,
 } from './auth/telegramWebAppAuth.js'
-import { requireAdminUser } from './auth/admin.js'
+import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
+import { clientAction, purchases, WebError } from './client.js'
+import { SUPPORT_CATEGORIES, SUPPORT_ISSUES, type SupportCategory } from '../services/supportContext.js'
+import { closeSupportTicket, reopenSupportTicket } from '../services/support.service.js'
 import { isTeamMember } from './auth/teamAccess.js'
 import { methodNotAllowed, readJson, routePath, sendJson } from './http.js'
-import { serializePayment, serializeSupportMessage, serializeSupportTicket, serializeTeam, serializeUser } from './serializers.js'
+import {
+  serializePayment,
+  serializeSupportMessage,
+  serializeSupportTicket,
+  teamOverview,
+  serializeUser,
+} from './serializers.js'
 import { deliverAcceptedPayment, deliverRejectedPayment } from '../adapters/telegram/paymentDelivery.js'
 
 export type ApiServerOptions = {
@@ -24,15 +58,19 @@ export type ApiServerOptions = {
   host?: string
   maxAuthAgeSeconds?: number
   allowDevAuth?: boolean
+  tls?: { key: Buffer; cert: Buffer }
 }
 
-export function createApiServer(options: ApiServerOptions) {
-  const telegram = new Api(options.botToken)
-  return http.createServer(async (request, response) => {
+export function createApiServer(options: ApiServerOptions, telegram = new Api(options.botToken)) {
+  auditLogService.setTelegramApi(telegram)
+  const auth = browserRoutes(telegram)
+  const handler: http.RequestListener = async (request, response) => {
     const startedAt = Date.now()
     const authScheme = request.headers.authorization?.split(/\s+/, 1)[0]?.toLowerCase() || 'none'
     response.once('finish', () => {
-      console.info(`[API] ${request.method || 'UNKNOWN'} ${request.url || '/'} -> ${response.statusCode} ${Date.now() - startedAt}ms auth=${authScheme}`)
+      console.info(
+        `[API] ${request.method || 'UNKNOWN'} ${request.url?.split('?')[0] || '/'} -> ${response.statusCode} ${Date.now() - startedAt}ms auth=${authScheme}`,
+      )
     })
     try {
       const path = routePath(request)
@@ -41,117 +79,376 @@ export function createApiServer(options: ApiServerOptions) {
         return sendJson(response, 200, { status: 'ok' })
       }
 
-      const devMatch = options.allowDevAuth && process.env.NODE_ENV !== 'production'
-        ? request.headers.authorization?.match(/^dev\s+(\d+)$/i)
-        : null
-      const session = devMatch
-        ? { user: { id: Number(devMatch[1]), first_name: 'Developer' }, authDate: new Date() }
-        : verifyTelegramWebAppInitData(readTelegramInitData(request.headers.authorization), options.botToken, { maxAgeSeconds: options.maxAuthAgeSeconds })
-      const user = await UserModel.findOne({ telegramId: session.user.id })
-      if (!user) {
-        console.warn(`[API auth] Verified Telegram user ${session.user.id} is absent from HUB User collection`)
-        return sendJson(response, 403, {
-          error: { code: 'HUB_USER_NOT_FOUND', message: 'Complete registration in the bot first' },
+      if (path.startsWith('/api/auth/')) return await auth(path, request, response)
+      const browser = request.headers.authorization === 'HubBrowser'
+      const devMatch =
+        options.allowDevAuth && process.env.NODE_ENV !== 'production'
+          ? request.headers.authorization?.match(/^dev\s+(\d+)$/i)
+          : null
+      const session = browser
+        ? await browserUser(request)
+        : devMatch
+          ? { user: { id: Number(devMatch[1]), first_name: 'Developer' }, authDate: new Date() }
+          : verifyTelegramWebAppInitData(
+              readTelegramInitData(request.headers.authorization),
+              options.botToken,
+              { maxAgeSeconds: options.maxAuthAgeSeconds },
+            )
+      const uid = session.user.id
+      const restricted = process.env.HUB_WEB_ADMINS_ONLY === 'true'
+      const needsAccess = restricted || path.startsWith('/api/admin/') || path === '/api/me' || path === '/api/inbox'
+      const [user, access] = await Promise.all([
+        UserModel.findOne({ telegramId: uid }),
+        needsAccess ? getAdminAccess(uid) : null,
+      ])
+      if (!user || user.reg !== 'done') {
+        return sendJson(response, browser ? 401 : 403, {
+          error: {
+            code: 'HUB_REGISTRATION_REQUIRED',
+            message: 'Заверши регистрацию в Telegram и открой ХАБ заново.',
+            botUrl: browser ? undefined : 'https://t.me/' + (await telegram.getMe()).username + '?start=hub',
+          },
         })
       }
 
-      const adminRequired = () => {
-        try { return requireAdminUser(session.user.id) }
-        catch { sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Administrator access is required' } }); return false }
+      if (restricted && !access?.permissions.length)
+        throw new WebError('Веб-версия пока доступна только администраторам.', 403)
+      const adminRequired = (permission?: AdminPermission) => {
+        if (access?.permissions.length && (!permission || access.permissions.includes(permission))) return true
+        sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
+        return false
       }
-
+      if (path === '/api/inbox' && request.method === 'GET')
+        return sendJson(response, 200, { data: await inbox(uid, access) })
+      if (path === '/api/inbox/read' && request.method === 'POST')
+        return sendJson(response, 200, { data: await markSeen(uid, (await readJson(request))?.at) })
+      if (path === '/api/admin/announcements' && request.method === 'POST') {
+        if (!adminRequired('broadcasts.send')) return
+        return sendJson(response, 201, { data: await publish(uid, await readJson(request)) })
+      }
+      if ((path === '/api/admin/overview' || path === '/api/admin/directory') && request.method === 'GET') {
+        if (!adminRequired() || !access) return
+        const params = new URL(request.url!, 'http://localhost').searchParams
+        return sendJson(response, 200, {
+          data: path.endsWith('overview') ? await overview(access) : await directory(access, params),
+        })
+      }
+      if (path === '/api/workflow/media' && request.method === 'POST')
+        return await streamFile(telegram, workflowMedia(uid, (await readJson(request)).token), response)
+      if (path === '/api/workflow' && request.method === 'POST') {
+        const result = await webFlow(
+          telegram,
+          { ...session.user, username: user.username || undefined },
+          await readJson(request, 12_000_000),
+        )
+        return sendJson(response, 200, { data: result })
+      }
+      if (
+        request.method === 'POST' &&
+        (path === '/api/me' ||
+          path === '/api/invite' ||
+          path === '/api/teams' ||
+          path.startsWith('/api/teams/'))
+      ) {
+        const body = await readJson(request)
+        if (!body || typeof body !== 'object') throw new WebError('Проверь данные')
+        return sendJson(response, 200, { data: await clientAction(path, uid, body, telegram) })
+      }
+      if (path === '/api/payments' && request.method === 'GET')
+        return sendJson(response, 200, { data: await purchases(uid) })
+      if (path === '/api/support/topics' && request.method === 'GET')
+        return sendJson(response, 200, { data: { categories: SUPPORT_CATEGORIES, issues: SUPPORT_ISSUES } })
+      const statusMatch = path.match(
+        /^\/api\/(admin\/support|support\/conversations)\/([a-f0-9]{24})\/(close|reopen)$/i,
+      )
+      if (statusMatch && request.method === 'POST') {
+        const admin = statusMatch[1] === 'admin/support'
+        if (admin && !adminRequired('support.reply')) return
+        if (
+          !admin &&
+          (statusMatch[3] !== 'close' || !(await getSupportTicketWithMessages(statusMatch[2], uid)))
+        )
+          throw new WebError('Обращение недоступно', 403)
+        const ticket =
+          statusMatch[3] === 'close'
+            ? await closeSupportTicket(telegram, statusMatch[2], admin ? 'admin' : 'user')
+            : await reopenSupportTicket(telegram, statusMatch[2], uid)
+        if (!ticket) throw new WebError('Статус уже изменился', 409)
+        return sendJson(response, 200, { data: serializeSupportTicket(ticket) })
+      }
+      if (path === '/api/admin/review') {
+        if (!adminRequired() || !access) return
+        if (request.method === 'GET') return sendJson(response, 200, { data: await reviewQueue(access) })
+        if (request.method === 'POST')
+          return sendJson(response, 200, {
+            data: await reviewAction(telegram, access, await readJson(request)),
+          })
+      }
       const supportMatch = path.match(/^\/api\/support\/conversations\/([a-f\d]{24})$/i)
       const supportMessagesMatch = path.match(/^\/api\/support\/conversations\/([a-f\d]{24})\/messages$/i)
       const adminPaymentMatch = path.match(/^\/api\/admin\/payments\/([a-f\d]{24})$/i)
-      const adminDecisionMatch = path.match(/^\/api\/admin\/payments\/([a-f\d]{24})\/(accept|reject)$/i)
+      const adminDecisionMatch = path.match(
+        /^\/api\/admin\/payments\/([a-f\d]{24})\/(accept|reject|retry|undo)$/i,
+      )
       const adminSupportMatch = path.match(/^\/api\/admin\/support\/([a-f\d]{24})$/i)
       const adminSupportMessagesMatch = path.match(/^\/api\/admin\/support\/([a-f\d]{24})\/messages$/i)
       const teamMatch = path.match(/^\/api\/teams\/([a-f\d]{24})$/i)
 
       if (path === '/api/support/conversations' && request.method === 'GET') {
         const tickets = await listSupportTicketsForUser(session.user.id)
-        return sendJson(response, 200, { data: tickets.map(serializeSupportTicket) })
+        return sendJson(response, 200, {
+          data: tickets.map((ticket) => ({ ...serializeSupportTicket(ticket), userId: ticket.userId })),
+        })
       }
       if (path === '/api/support/conversations' && request.method === 'POST') {
-        const ticket = await createSupportTicketForUser(telegram, session.user.id, { username: session.user.username })
+        const body = await readJson(request)
+        const category = body?.category as SupportCategory
+        const subcategory = body?.subcategory
+        if (
+          (category != null &&
+            (typeof category !== 'string' ||
+              !Object.hasOwn(SUPPORT_CATEGORIES, category) ||
+              typeof subcategory !== 'string' ||
+              (category === 'other'
+                ? subcategory !== 'other'
+                : !Object.hasOwn(SUPPORT_ISSUES[category], subcategory)))) ||
+          (body?.product != null && (typeof body.product !== 'string' || !getProduct(body.product)))
+        )
+          throw new WebError('Выбери тему обращения')
+        const ticket = await createSupportTicketForUser(
+          telegram,
+          uid,
+          { username: user.username || undefined },
+          category
+            ? {
+                category,
+                subcategory,
+                source: 'support_menu',
+                productIds: body.product ? [body.product] : undefined,
+              }
+            : undefined,
+        )
         return sendJson(response, 200, { data: serializeSupportTicket(ticket) })
       }
       if (supportMatch && request.method === 'GET') {
         const result = await getSupportTicketWithMessages(supportMatch[1], session.user.id)
-        if (!result) return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Conversation not found' } })
-        return sendJson(response, 200, { data: { ...serializeSupportTicket(result.ticket), messages: result.messages.map(serializeSupportMessage) } })
+        if (!result)
+          return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Conversation not found' } })
+        return sendJson(response, 200, {
+          data: {
+            ...serializeSupportTicket(result.ticket),
+            messages: result.messages.map(serializeSupportMessage),
+          },
+        })
       }
-      if (supportMessagesMatch && request.method === 'POST') {
-        const result = await getSupportTicketWithMessages(supportMessagesMatch[1], session.user.id)
-        if (!result || result.ticket.status !== 'open') return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Open conversation not found' } })
-        const body = await readJson(request)
-        const text = typeof body.text === 'string' ? body.text.trim() : ''
-        if (!text || text.length > 4000) return sendJson(response, 422, { error: { code: 'INVALID_TEXT', message: 'Message must contain 1-4000 characters' } })
-        const delivered = await telegram.sendMessage(SUPPORT_GROUP_ID, text, { message_thread_id: result.ticket.threadId })
-        const message = await saveSupportMessage({ ticketId: result.ticket.id, senderType: 'user', senderId: session.user.id, text, source: 'web', telegramDestinationMessageId: delivered.message_id })
+      const attachment = path.match(
+        /^\/api\/(admin\/support|support\/conversations)\/([a-f0-9]{24})\/files\/([a-f0-9]{24})\/(\d+)$/i,
+      )
+      if (attachment && request.method === 'GET') {
+        const admin = attachment[1] === 'admin/support'
+        if (admin && !adminRequired('support.view')) return
+        const result = await getSupportTicketWithMessages(attachment[2], admin ? undefined : uid)
+        const message = result?.messages.find((m) => m.id === attachment[3])
+        return await streamFile(
+          telegram,
+          message?.attachments[Number(attachment[4])]?.telegramFileId,
+          response,
+        )
+      }
+      const readMatch = path.match(/^\/api\/(admin\/support|support\/conversations)\/([a-f0-9]{24})\/read$/i)
+      if (readMatch && request.method === 'POST') {
+        const admin = readMatch[1] === 'admin/support'
+        if (admin && !adminRequired('support.view')) return
+        const ticketId = readMatch[2]
+        if (!(await SupportTicketModel.exists({ _id: ticketId, ...(admin ? {} : { userId: uid }) })))
+          throw new WebError('Обращение недоступно', 404)
+        const ids = (await readJson(request))?.ids
+        if (
+          !Array.isArray(ids) ||
+          ids.length > 100 ||
+          !ids.every((id) => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id))
+        )
+          throw new WebError('Проверь сообщения')
+        await SupportMessageModel.updateMany(
+          { ticketId, _id: { $in: ids }, senderType: admin ? 'user' : 'admin', readAt: null },
+          { $set: { readAt: new Date() } },
+          { timestamps: false },
+        )
+        return sendJson(response, 200, { data: { ok: true } })
+      }
+      const conversation = adminSupportMessagesMatch || supportMessagesMatch
+      if (conversation && request.method === 'POST') {
+        const admin = !!adminSupportMessagesMatch
+        if (admin && !adminRequired('support.reply')) return
+        const result = await getSupportTicketWithMessages(conversation[1], admin ? undefined : uid)
+        if (!result || result.ticket.status !== 'open')
+          throw new WebError('Обращение недоступно или уже закрыто', 404)
+        const body = await readJson(request, 12_000_000)
+        const text = typeof body?.text === 'string' ? body.text.trim() : ''
+        if ((!text && !body?.file) || text.length > (body?.file ? 1000 : 4000))
+          throw new WebError('Проверь длину сообщения')
+        const parent = body.replyTo ? result.messages.find((m) => m.id === body.replyTo) : undefined
+        if (body.replyTo && !parent) throw new WebError('Сообщение не из этого диалога')
+        const options = { message_thread_id: result.ticket.threadId, ...replyParameters(parent, 'admin') }
+        const file = body.file ? uploadedFile(body.file) : null
+        const mime = String(body.file?.mime || '').split(';')[0]
+        const mediaOptions = { ...options, caption: text }
+        const sent = !file
+          ? await telegram.sendMessage(SUPPORT_GROUP_ID, admin ? '🌐 ' + text : text, options)
+          : ['image/png', 'image/jpeg', 'image/webp'].includes(mime)
+            ? await telegram.sendPhoto(SUPPORT_GROUP_ID, file, mediaOptions)
+            : mime === 'video/mp4'
+              ? await telegram.sendVideo(SUPPORT_GROUP_ID, file, mediaOptions)
+              : ['audio/mp4', 'audio/mpeg', 'audio/ogg', 'audio/x-m4a'].includes(mime)
+                ? await telegram.sendVoice(SUPPORT_GROUP_ID, file, mediaOptions)
+                : await telegram.sendDocument(SUPPORT_GROUP_ID, file, mediaOptions)
+        const delivered = admin
+          ? await telegram.copyMessage(
+              result.ticket.userId,
+              SUPPORT_GROUP_ID,
+              sent.message_id,
+              replyParameters(parent, 'user'),
+            )
+          : sent
+
+        const message = await saveSupportMessage({
+          ticketId: result.ticket.id,
+          senderType: admin ? 'admin' : 'user',
+          senderId: uid,
+          text,
+          source: 'web',
+          attachments: supportPayload(sent).attachments,
+          replyTo: parent?.id,
+          ...(admin ? { telegramSourceMessageId: sent.message_id } : {}),
+          telegramDestinationMessageId: delivered.message_id,
+        })
         return sendJson(response, 201, { data: serializeSupportMessage(message) })
+      }
+      const contactPayment = path.match(/^\/api\/admin\/payments\/([a-f0-9]{24})\/contact$/i)
+      if (contactPayment && request.method === 'POST') {
+        if (!adminRequired('payments.view') || !adminRequired('support.reply')) return
+        const payment = await getPayment(contactPayment[1])
+        if (!payment) throw new WebError('Платёж не найден', 404)
+        const existing = await SupportTicketModel.findOne({ userId: payment.userId, status: 'open' })
+        const ticket =
+          existing ||
+          (await createSupportTicketForUser(telegram, payment.userId, undefined, {
+            category: 'payment',
+            paymentId: payment.id,
+            teamId: payment.teamId,
+            productIds: [payment.productId],
+          }))
+        return sendJson(response, 200, { data: { id: ticket.id } })
+      }
+      const receipt = path.match(/^\/api\/admin\/payments\/([a-f0-9]{24})\/receipt$/i)
+      if (receipt && request.method === 'GET') {
+        if (!adminRequired('payments.view')) return
+        return await streamFile(telegram, (await getPayment(receipt[1]))?.receipt?.telegramFileId, response)
       }
 
       if (path === '/api/admin/payments' && request.method === 'GET') {
-        if (!adminRequired()) return
-        const payments = await listPayments()
-        return sendJson(response, 200, { data: payments.map(serializePayment) })
+        if (!adminRequired('payments.view')) return
+        return sendJson(response, 200, { data: await paymentRows(access!) })
       }
       if (adminPaymentMatch && request.method === 'GET') {
-        if (!adminRequired()) return
+        if (!adminRequired('payments.view')) return
         const payment = await getPayment(adminPaymentMatch[1])
-        if (!payment) return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Payment not found' } })
+        if (!payment)
+          return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Payment not found' } })
         return sendJson(response, 200, { data: serializePayment(payment) })
       }
       if (adminDecisionMatch && request.method === 'POST') {
-        if (!adminRequired()) return
-        const accepting = adminDecisionMatch[2] === 'accept'
-        const body = accepting ? {} : await readJson(request)
-        const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
-        if (!accepting && !reason) return sendJson(response, 422, { error: { code: 'REASON_REQUIRED', message: 'Rejection reason is required' } })
-        const result = accepting
-          ? await acceptPayment(adminDecisionMatch[1], session.user.id)
-          : await rejectPayment(adminDecisionMatch[1], session.user.id, reason)
-        if (accepting) await deliverAcceptedPayment(telegram, result)
-        else await deliverRejectedPayment(telegram, result)
+        if (!adminRequired('payments.manage')) return
+        const [, id, decision] = adminDecisionMatch
+        const body = await readJson(request)
+        const reason = typeof body?.reason === 'string' ? body.reason.trim() : ''
+        if (decision === 'reject' && (!reason || reason.length > 500))
+          throw new WebError('Укажи причину отклонения, до 500 символов')
+        const result =
+          decision === 'accept'
+            ? await acceptPayment(id, uid)
+            : decision === 'retry'
+              ? await returnPaymentToPending(id, uid)
+              : decision === 'undo'
+                ? await returnAcceptedRenewalPaymentToPending(id, uid)
+                : await rejectPayment(id, uid, reason)
+        if (!result.applied) throw new WebError('Статус платежа уже изменился', 409)
+        await syncPayment(telegram, result.payment)
+        try {
+          if (decision === 'accept') await deliverAcceptedPayment(telegram, result)
+          if (decision === 'reject') await deliverRejectedPayment(telegram, result)
+        } catch {
+          throw new WebError('Статус изменён, но уведомление не доставлено. Проверь платёж.', 502)
+        }
         return sendJson(response, 200, { data: serializePayment(result.payment), applied: result.applied })
       }
       if (path === '/api/admin/support' && request.method === 'GET') {
-        if (!adminRequired()) return
+        if (!adminRequired('support.view')) return
         const tickets = await listAllSupportTickets()
-        return sendJson(response, 200, { data: tickets.map(serializeSupportTicket) })
+        const users = access?.permissions.includes('users.view')
+          ? await peopleMap(tickets.map((t) => t.userId))
+          : null
+        return sendJson(response, 200, {
+          data: tickets.map((ticket) => ({
+            ...serializeSupportTicket(ticket),
+            userId: ticket.userId,
+            person: users?.get(ticket.userId),
+          })),
+        })
       }
       if (adminSupportMatch && request.method === 'GET') {
-        if (!adminRequired()) return
+        if (!adminRequired('support.view')) return
         const result = await getSupportTicketWithMessages(adminSupportMatch[1])
-        if (!result) return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Conversation not found' } })
-        return sendJson(response, 200, { data: { ...serializeSupportTicket(result.ticket), messages: result.messages.map(serializeSupportMessage) } })
+        if (!result)
+          return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Conversation not found' } })
+        const owner = result.ticket.userId
+        const person = access?.permissions.includes('users.view')
+          ? (await peopleMap([owner])).get(owner)
+          : undefined
+        const teams = access?.permissions.includes('teams.view')
+          ? (await getUserTeams(owner)).map((t) => ({ name: t.name, id: t.id }))
+          : undefined
+        return sendJson(response, 200, {
+          data: {
+            ...serializeSupportTicket(result.ticket),
+            userId: owner,
+            person,
+            teams,
+            messages: result.messages.map(serializeSupportMessage),
+          },
+        })
       }
-      if (adminSupportMessagesMatch && request.method === 'POST') {
-        if (!adminRequired()) return
-        const result = await getSupportTicketWithMessages(adminSupportMessagesMatch[1])
-        if (!result || result.ticket.status !== 'open') return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Open conversation not found' } })
-        const body = await readJson(request)
-        const text = typeof body.text === 'string' ? body.text.trim() : ''
-        if (!text || text.length > 4000) return sendJson(response, 422, { error: { code: 'INVALID_TEXT', message: 'Message must contain 1-4000 characters' } })
-        await telegram.sendMessage(SUPPORT_GROUP_ID, `🌐 ${text}`, { message_thread_id: result.ticket.threadId })
-        const delivered = await telegram.sendMessage(result.ticket.userId, text)
-        const message = await saveSupportMessage({ ticketId: result.ticket.id, senderType: 'admin', senderId: session.user.id, text, source: 'web', telegramDestinationMessageId: delivered.message_id })
-        return sendJson(response, 201, { data: serializeSupportMessage(message) })
-      }
-
       if (request.method !== 'GET') return methodNotAllowed(response, ['GET'])
 
       if (path === '/api/me') {
-        return sendJson(response, 200, { data: { ...serializeUser(user), avatarUrl: session.user.photo_url || null } })
+        return sendJson(response, 200, {
+          data: {
+            ...serializeUser(user),
+            browserSession: browser,
+            telegramId: uid,
+            communityUrl,
+            permissions: access?.permissions || [],
+            canReadLogs: access?.role === 'superadmin',
+            pendingInviteCode: user.pendingInviteCode,
+            avatarUrl: session.user.photo_url || null,
+          },
+        })
       }
       if (path === '/api/teams') {
         const teams = await getUserTeams(session.user.id)
-        const memberIds = [...new Set(teams.flatMap((team) => team.members.map((member: any) => member.telegramId)))]
-        const users = await UserModel.find({ telegramId: { $in: memberIds } }).select('telegramId username fio city church').lean()
+        const memberIds = [
+          ...new Set(teams.flatMap((team) => team.members.map((member: any) => member.telegramId))),
+        ]
+        const users = await UserModel.find({ telegramId: { $in: memberIds } })
+          .select('telegramId username fio city church')
+          .lean()
         const profiles = new Map(users.map((profile) => [profile.telegramId, profile]))
         return sendJson(response, 200, {
-          data: teams.map((team) => serializeTeam(team, session.user.id, profiles)),
+          data: await Promise.all(
+            teams
+              .filter((t) => t.ownerId === uid || isTeamMember(t, uid))
+              .map((team) => teamOverview(team, uid, profiles)),
+          ),
         })
       }
       if (teamMatch) {
@@ -160,9 +457,11 @@ export function createApiServer(options: ApiServerOptions) {
           return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Team not found' } })
         }
         const memberIds = team.members.map((member: any) => member.telegramId)
-        const users = await UserModel.find({ telegramId: { $in: memberIds } }).select('telegramId username fio city church').lean()
+        const users = await UserModel.find({ telegramId: { $in: memberIds } })
+          .select('telegramId username fio city church')
+          .lean()
         const profiles = new Map(users.map((profile) => [profile.telegramId, profile]))
-        return sendJson(response, 200, { data: serializeTeam(team, session.user.id, profiles) })
+        return sendJson(response, 200, { data: await teamOverview(team, uid, profiles) })
       }
       if (path === '/api/products') {
         await refreshProductPrices()
@@ -170,7 +469,13 @@ export function createApiServer(options: ApiServerOptions) {
         const statuses = new Map<string, any>()
         for (const team of teams) {
           for (const [productId, subscription] of team.subscriptions.entries()) {
-            if (subscription.status === 'active') statuses.set(productId, subscription)
+            if (
+              isTeamMember(team, uid) &&
+              subscription.status === 'active' &&
+              subscription.expiresAt &&
+              subscription.expiresAt.getTime() > Date.now()
+            )
+              statuses.set(productId, subscription)
           }
         }
         return sendJson(response, 200, {
@@ -195,16 +500,26 @@ export function createApiServer(options: ApiServerOptions) {
 
       return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Not found' } })
     } catch (error) {
+      if (error instanceof WebError)
+        return sendJson(response, error.status, { error: { code: 'ACTION_FAILED', message: error.message } })
+      if (
+        error instanceof SyntaxError ||
+        (error instanceof Error && error.message === 'Request body is too large')
+      )
+        return sendJson(response, 400, { error: { message: 'Проверь формат и размер данных' } })
       if (error instanceof TelegramWebAppAuthError) {
-        console.warn(`[API auth] ${request.method || 'UNKNOWN'} ${request.url || '/'}: ${error.message}`)
+        console.warn(
+          `[API auth] ${request.method || 'UNKNOWN'} ${request.url?.split('?')[0] || '/'}: ${error.message}`,
+        )
         return sendJson(response, 401, { error: { code: 'UNAUTHORIZED', message: error.message } })
       }
-      console.error('API request failed:', error)
+      console.error('API request failed:', error instanceof Error ? error.name : 'Unknown error')
       return sendJson(response, 500, {
         error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
       })
     }
-  })
+  }
+  return options.tls ? https.createServer(options.tls, handler) : http.createServer(handler)
 }
 
 export function startApiServer(options: ApiServerOptions) {

@@ -19,6 +19,7 @@ export type SessionData = {
   volunteerId?: number
   waitingForVolunteer?: boolean
   editingField?: 'fio' | 'city' | 'church' | 'prop_stream_no' | 'screens_end_date'
+  webLogin?: string
   adminMode?: 'waiting_broadcast'
   broadcastDraft?: {
     audience: 'all' | 'stream'
@@ -27,6 +28,7 @@ export type SessionData = {
     messageIds: number[]
     mediaGroupId?: string
     isSending?: boolean
+    includeHub?: boolean
   }
   supportUiMessageId?: number
   supportUiOpened?: boolean

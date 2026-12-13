@@ -1,8 +1,406 @@
 'use client'
-import Link from 'next/link'
+import { FlowButton, CopyId } from './flow'
+import { Dialog, DialogTitle, DialogTrigger, DialogContent } from './ui/dialog'
+import { Login } from './login'
+import { HubError, api } from '@/lib/api'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Inbox, InboxProvider, PaymentCount, SupportCount } from './inbox'
+import { CartSheet } from './cart-sheet'
+import { ChatButton } from './support'
+import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { CircleUserRound, Headphones, House, PackageSearch, UsersRound } from 'lucide-react'
-import { useEffect } from 'react'
+import {
+  History,
+  LayoutDashboard,
+  CircleUserRound,
+  Headphones,
+  House,
+  LayoutGrid,
+  UsersRound,
+  Layers3,
+  ShoppingCart,
+  ShieldCheck,
+  BookOpen,
+  ChevronRight,
+  Menu,
+  ReceiptText,
+  Radio,
+} from 'lucide-react'
+import Image from 'next/image'
+import { Combo } from './controls'
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from './ui/sheet'
+import { useState, useEffect, useRef } from 'react'
 import { haptic, initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram'
-const nav=[['/','Главная',House],['/teams','Команды',UsersRound],['/catalog','Каталог',PackageSearch],['/support','Поддержка',Headphones],['/profile','Профиль',CircleUserRound]] as const
-export function AppShell({children}:{children:React.ReactNode}) { const pathname=usePathname(); const router=useRouter(); useEffect(()=>{initializeTelegramWebApp()},[]); useEffect(()=>{const tg=telegramWebApp();if(!tg)return;try{if(!tg.isVersionAtLeast('6.1'))return}catch{return}const root=nav.some(([href])=>href===pathname);const back=()=>router.back();try{if(!root){tg.BackButton.show();tg.BackButton.onClick(back)}else tg.BackButton.hide()}catch{return}return()=>{try{tg.BackButton.offClick(back)}catch{/* Unsupported clients are a no-op. */}}},[pathname,router]); return <div className="mx-auto min-h-dvh max-w-[600px] border-x border-white/[.035]"><header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/[.06] bg-[#0b0b0d]/90 px-5 pb-3 pt-[calc(14px+env(safe-area-inset-top))] backdrop-blur-xl"><Link href="/" className="text-xl font-black tracking-[.18em]">HUB<span className="text-[#e43d82]">.</span></Link><div className="h-2 w-2 rounded-full bg-[#e43d82] shadow-[0_0_18px_rgba(228,61,130,.65)]"/></header>{children}<nav className="fixed bottom-0 left-1/2 z-40 grid w-full max-w-[600px] -translate-x-1/2 grid-cols-5 border-t border-white/[.07] bg-[#101012]/95 px-1 pt-2 backdrop-blur-xl" style={{paddingBottom:'max(10px, env(safe-area-inset-bottom))'}}>{nav.map(([href,label,Icon])=>{const active=href==='/'?pathname===href:pathname.startsWith(href);return <Link key={href} href={href} onClick={()=>haptic()} className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[10px] font-semibold transition ${active?'text-[#ed4b8d]':'text-[#777780]'}`}><Icon size={21} strokeWidth={active?2.5:2}/><span>{label}</span></Link>})}</nav></div> }
+import { productQuery, Workspace, useData, initials, useHub } from '@/lib/data'
+import type { User, Team } from '@/lib/types'
+import { ErrorState, PageSkeleton } from './ui'
+const navGroups = [
+  {
+    title: 'Кабинет',
+    items: [
+      ['/', 'Главная', House],
+      ['/teams', 'Команды', UsersRound],
+      ['/subscriptions', 'Подписки', Layers3],
+    ],
+  },
+  {
+    title: 'Покупки',
+    items: [
+      ['/catalog', 'Каталог', LayoutGrid],
+      ['/payments', 'Платежи', ReceiptText],
+    ],
+  },
+  {
+    title: 'Помощь и общение',
+    items: [
+      ['/guide', 'Инструкции', BookOpen],
+      ['/support', 'Поддержка', Headphones],
+    ],
+    community: true,
+  },
+  {
+    title: 'Аккаунт',
+    items: [
+      ['/profile', 'Профиль', CircleUserRound],
+      ['/admin', 'Админка', ShieldCheck],
+    ],
+  },
+] as const
+type NavItem = (typeof navGroups)[number]['items'][number]
+const nav = navGroups.flatMap<NavItem>((group) => group.items)
+const dockRoutes = new Set(['/', '/teams', '/subscriptions', '/catalog', '/profile'])
+const crmNav = [
+  ['/admin', 'Обзор CRM', LayoutDashboard, ''],
+  ['/admin/users', 'Пользователи', CircleUserRound, 'users.view'],
+  ['/admin/teams', 'Команды', UsersRound, 'teams.view'],
+  ['/admin/payments', 'Платежи', ReceiptText, 'payments.view'],
+  ['/admin/support', 'Обращения', Headphones, 'support.view'],
+  ['/admin/review', 'Проверки', ShieldCheck, 'requests.view'],
+  ['/admin/logs', 'Журнал действий', History, 'logs'],
+  ['/', 'В кабинет', House, ''],
+] as const
+function Brand() {
+  return (
+    <Link className="brand" href="/" aria-label="ХАБ">
+      <Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized />
+      <span>ХАБ</span>
+    </Link>
+  )
+}
+export function TeamSelect() {
+  const { team, teams, select } = useHub()
+  if (!team) return null
+  return (
+    <Combo
+      label="Выбрать команду"
+      options={Object.fromEntries(teams.map((t) => [t.id, t.name]))}
+      value={team.id}
+      change={select}
+    >
+      <UsersRound size={17} />
+    </Combo>
+  )
+}
+function NavigationPending() {
+  const { pending } = useLinkStatus()
+  return pending ? <span className="nav-pending" aria-hidden /> : null
+}
+function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () => void }) {
+  const { me } = useHub(),
+    path = usePathname()
+  if (!mobile && path.startsWith('/admin') && me.permissions.length)
+    return (
+      <nav className="links">
+        {crmNav.map(([href, title, Icon, permission]) => {
+          if (
+            permission &&
+            !(permission === 'logs'
+              ? me.canReadLogs
+              : me.permissions.includes(permission) ||
+                (href === '/admin/review' && me.permissions.includes('streams.view')))
+          )
+            return null
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={
+                path === href || (href === '/admin/support' && path.startsWith('/admin/support/'))
+                  ? 'page'
+                  : undefined
+              }
+              onClick={close}
+            >
+              <Icon size={20} />
+              <NavigationPending />
+              {title}
+              {href === '/admin/support' && <SupportCount admin />}
+              {href === '/admin/payments' && <PaymentCount />}
+            </Link>
+          )
+        })}
+      </nav>
+    )
+  function renderItem([href, label, Icon]: NavItem) {
+    if (href === '/admin' && !me.permissions.length) return null
+    if (mobile && href === '/profile' && path.startsWith('/admin') && me.permissions.length)
+      return (
+        <AdminAccount key={href}>
+          <ShieldCheck size={20} />
+          Профиль
+        </AdminAccount>
+      )
+    return (
+      <Link
+        key={href}
+        href={href}
+        prefetch={href === '/admin' ? false : undefined}
+        aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}
+        onClick={() => {
+          haptic()
+          if (!mobile) close?.()
+        }}
+      >
+        {mobile && href === '/profile' && me.avatarUrl ? (
+          <Image alt="" unoptimized className="rounded-full" src={me.avatarUrl} width={21} height={21} />
+        ) : (
+          <Icon size={20} />
+        )}
+        <NavigationPending />
+        {label}
+        {href === '/support' && <SupportCount />}
+      </Link>
+    )
+  }
+  if (mobile)
+    return <nav className="dock">{nav.filter(([href]) => dockRoutes.has(href)).map(renderItem)}</nav>
+  return (
+    <nav className="links hub-links" aria-label="Меню ХАБ">
+      {navGroups.map((group) => (
+        <div key={group.title} className="hub-section" role="group" aria-label={group.title}>
+          <div className="hub-section-title" aria-hidden="true">{group.title}</div>
+          {group.items.map(renderItem)}
+          {'community' in group && (
+            <a href={me.communityUrl} target="_blank" rel="noreferrer">
+              <Radio size={20} />
+              ХАБ Комьюнити
+            </a>
+          )}
+        </div>
+      ))}
+    </nav>
+  )
+}
+
+function AdminAccount({ children, className }: { children: React.ReactNode; className?: string }) {
+  const { me } = useHub()
+  const trigger = (
+    <button className={className} aria-label="Профиль администратора">
+      {children}
+    </button>
+  )
+  if (me.permissions.includes('admins.view'))
+    return <FlowButton entry="admins" label="Администраторы" trigger={trigger} />
+  return (
+    <Dialog>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>Мой доступ в CRM</DialogTitle>
+        <strong>{me.fio || me.username}</strong>
+        <CopyId value={String(me.telegramId)} />
+        <p className="muted">
+          У тебя нет доступа к списку администраторов. Чтобы изменить права, обратись к суперадмину.
+        </p>
+      </DialogContent>
+    </Dialog>
+  )
+}
+function Account({ close }: { close?: () => void }) {
+  const { me } = useHub(),
+    path = usePathname()
+  const name = me.fio || me.username || 'Профиль'
+  const content = (
+    <>
+      <span className="avatar">{initials(name)}</span>
+      <span className="account-name">
+        <strong>{name}</strong>
+        <small>{me.username ? '@' + me.username : 'Telegram'}</small>
+      </span>
+      <ChevronRight size={17} />
+    </>
+  )
+  return path.startsWith('/admin') && me.permissions.length ? (
+    <AdminAccount className="account">{content}</AdminAccount>
+  ) : (
+    <Link className="account" href="/profile" onClick={close}>
+      {content}
+    </Link>
+  )
+}
+export function CartLink() {
+  const { team, openCart } = useHub()
+  if (team?.viewerRole !== 'owner') return null
+  return (
+    <button onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
+      <ShoppingCart size={21} />
+      {!!team.cart.length && <b>{team.cart.length}</b>}
+    </button>
+  )
+}
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const me = useQuery({
+    queryKey: ['/api/me'],
+    queryFn: async () => {
+      try {
+        return await api<User>('/api/me')
+      } catch (error) {
+        if (error instanceof HubError && error.status === 403 && !error.botUrl)
+          return { restricted: true as const }
+        if (error instanceof HubError && (error.status === 401 || error.botUrl))
+          return { login: true as const, botUrl: error.botUrl }
+        throw error
+      }
+    },
+    refetchInterval: (query) => (query.state.data && !('login' in query.state.data) ? 15000 : false),
+    retry: false,
+  })
+  useEffect(() => {
+    const sync = (e: StorageEvent) => {
+      if (e.key === 'hub.account.change') window.location.reload()
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
+  useEffect(() => {
+    initializeTelegramWebApp()
+  }, [])
+  if (me.isLoading) return <PageSkeleton />
+  if (me.data && 'restricted' in me.data)
+    return (
+      <main className="page">
+        <h1 className="title">ХАБ</h1>
+        <p>Веб-версия пока доступна только администраторам.</p>
+      </main>
+    )
+  if (me.data && 'login' in me.data) return <Login botUrl={me.data.botUrl} />
+  if (!me.data)
+    return (
+      <main className="page">
+        <ErrorState retry={me.refetch} message={me.error?.message} />
+      </main>
+    )
+  return (
+    <Cabinet key={me.data.telegramId} user={me.data}>
+      {children}
+    </Cabinet>
+  )
+}
+function Cabinet({ user, children }: { user: User; children: React.ReactNode }) {
+  const teams = useData<Team[]>('/api/teams', 10000)
+  const client = useQueryClient()
+  useEffect(() => {
+    void client.prefetchQuery(productQuery)
+  }, [client])
+  const [id, select] = useState(''),
+    [menu, setMenu] = useState(false)
+  const [cartPath, setCartPath] = useState<string | null>(null)
+  const trigger = useRef<HTMLElement | null>(null)
+  const pathname = usePathname(),
+    router = useRouter()
+  useEffect(() => {
+    const tg = telegramWebApp(),
+      back = () => router.back()
+    if (!tg) return
+    try {
+      if (!tg.isVersionAtLeast('6.1')) return
+      if (nav.some(([url]) => pathname === url)) tg.BackButton.hide()
+      else {
+        tg.BackButton.show()
+        tg.BackButton.onClick(back)
+      }
+    } catch {
+      return
+    }
+    return () => {
+      try {
+        tg.BackButton.offClick(back)
+      } catch {}
+    }
+  }, [pathname, router])
+  if (cartPath && cartPath !== pathname) setCartPath(null)
+  function openCart() {
+    trigger.current = document.activeElement as HTMLElement | null
+    setCartPath(pathname)
+  }
+  function closeCart() {
+    setCartPath(null)
+    if (pathname === '/cart') router.replace('/catalog', { scroll: false })
+  }
+  if (teams.isLoading) return <PageSkeleton />
+  if (!teams.data)
+    return (
+      <main className="page">
+        <Brand />
+        <ErrorState message={teams.error?.message} retry={teams.refetch} />
+      </main>
+    )
+  const team = teams.data.find((t) => t.id === id) || teams.data[0]
+  return (
+    <Workspace.Provider value={{ me: user, teams: teams.data, team, select, openCart }}>
+      <InboxProvider>
+        <aside className="rail">
+          <Brand />
+          <Navigation />
+          <Account />
+        </aside>
+        <header className="mobile-header">
+          <Brand />
+          <div className="toolbar">
+            <Inbox />
+            <CartLink />
+            <Sheet open={menu} onOpenChange={setMenu}>
+              <SheetTrigger className="icon-btn" aria-label="Меню">
+                <Menu size={21} />
+              </SheetTrigger>
+              <SheetContent
+                onOpenAutoFocus={(e) => {
+                  e.preventDefault()
+                  ;(e.target as HTMLElement).focus()
+                }}
+                aria-describedby={undefined}
+                side="right"
+              >
+                <SheetTitle>Меню ХАБ</SheetTitle>
+                <Navigation close={() => setMenu(false)} />
+                <Account close={() => setMenu(false)} />
+              </SheetContent>
+            </Sheet>
+          </div>
+        </header>
+        <div className="workspace">
+          {pathname.startsWith('/admin') && !user.permissions.length ? (
+            <main className="page">
+              <h1 className="title">Нет доступа к CRM</h1>
+              <Link className="textlink" href="/">
+                В кабинет
+              </Link>
+            </main>
+          ) : (
+            children
+          )}
+        </div>
+        <Navigation mobile />
+        {!pathname.startsWith('/support') && !pathname.startsWith('/admin') && <ChatButton />}
+        {team?.viewerRole === 'owner' && (
+          <CartSheet
+            key={team.id}
+            team={team}
+            open={cartPath === pathname || pathname === '/cart'}
+            close={closeCart}
+            trigger={trigger}
+          />
+        )}
+      </InboxProvider>
+    </Workspace.Provider>
+  )
+}

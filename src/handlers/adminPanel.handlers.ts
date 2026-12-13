@@ -480,7 +480,7 @@ async function showAddAdminConfirm(ctx: Context, telegramId: number, role: Admin
   if (user?.fio) text = text.plain(`Имя: ${user.fio}\n`)
   if (user?.username) text = text.plain(`Username: @${user.username.replace(/^@/, '')}\n`)
   text = text.plain(`Telegram ID: ${telegramId}\n\nРоль: ${meta.fallbackEmoji} ${meta.label}`)
-  if (role === 'superadmin') text = text.plain('\n\nСуперадмин получит полный доступ\nко всем функциям HUB.\n\n⚠️ Это максимальный уровень доступа.')
+  if (role === 'superadmin') text = text.plain('\n\nСуперадмин получит полный доступ\nко всем функциям ХАБ.\n\n⚠️ Это максимальный уровень доступа.')
   const kb = new InlineKeyboard().text('✅ Подтвердить', apCb('admin', telegramId, 'add', role)).row().text('❌ Отмена', apCb('admins'))
   await render(ctx, text, kb, false)
 }
@@ -515,7 +515,7 @@ async function showAdminPermissions(ctx: Context, telegramId: number) {
   if (!access) throw new Error('Администратор не найден')
   if (access.role === 'superadmin') {
     const meta = ADMIN_ROLE_META.superadmin
-    const text = new FormattedString('').emoji(meta.fallbackEmoji, meta.customEmojiId).plain(' СУПЕРАДМИН\n\nСуперадмин имеет полный доступ\nко всем функциям HUB.\n\nПрава этой роли не настраиваются вручную.')
+    const text = new FormattedString('').emoji(meta.fallbackEmoji, meta.customEmojiId).plain(' СУПЕРАДМИН\n\nСуперадмин имеет полный доступ\nко всем функциям ХАБ.\n\nПрава этой роли не настраиваются вручную.')
     return render(ctx, text, new InlineKeyboard().text('← Назад', apCb('admin', telegramId)), false)
   }
   if (access.role === 'consultant') return showAdminAccessCard(ctx, telegramId)

@@ -4,8 +4,9 @@ import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
 import { getTeamById, hasActiveTeamSubscription } from '../services/team.service.js'
 import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
-import { listTeamDevices, DEVICE_ICON } from '../services/proPresenterDevice.service.js'
-import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
+import { DEVICE_ICON } from '../services/proPresenterDevice.service.js'
+import { webNavigation } from '../state/ui.js'
+import { propData } from '../services/teamFlows.js'
 import { UserModel } from '../models/User.js'
 import { getProduct } from '../config/products.js'
 import { createProtectedChatInvite } from '../services/groupJoinAccess.service.js'
@@ -55,23 +56,6 @@ const header = (name: string) => new FormattedString('').bold(`👥 КОМАНД
 function navigation(kb: InlineKeyboard) {
   kb.text('◀️ НАЗАД', packCb({ a: 'back' })).text('🏠 ГЛАВНОЕ МЕНЮ', packCb({ a: 'home' })).row()
 }
-async function propData(teamId: string, sub: Subscription) {
-  const devices = await listTeamDevices(teamId)
-  const assignedFlow = Number(sub?.meta?.flowNumber)
-  const flowNumbers = devices.length
-    ? [...new Set(devices.map(device => device.flowNumber))]
-    : Number.isSafeInteger(assignedFlow) && assignedFlow > 0 ? [assignedFlow] : []
-  const streams = flowNumbers.length ? await ProPresenterStreamModel.find({ flowNumber: { $in: flowNumbers } }) : []
-  const expiryByFlow = new Map(streams.map((stream) => {
-    const paidDates = devices.filter((device) => device.flowNumber === stream.flowNumber && device.paidThrough).map((device) => new Date(device.paidThrough!))
-    const paidUntil = paidDates.sort((a, b) => b.getTime() - a.getTime())[0]
-    const teamUntil = assignedFlow === stream.flowNumber ? sub?.expiresAt : null
-    return [stream.flowNumber, paidUntil && (!teamUntil || paidUntil > new Date(teamUntil)) ? paidUntil : teamUntil || stream.expiresAt] as const
-  }))
-  const nextExpiry = [...expiryByFlow.values()].filter((date): date is Date => !!date && new Date(date).getTime() > Date.now()).sort((a, b) => a.getTime() - b.getTime())[0]
-  return { devices, streams, expiryByFlow, nextExpiry: nextExpiry || (active(sub) ? sub?.expiresAt : null) }
-}
-
 export async function teamScreen(userId: number, input: string | { teamId: string }): Promise<ScreenView> {
   const teamId = typeof input === 'string' ? input : input.teamId
   const { team, byProduct } = await data(teamId)
@@ -101,21 +85,22 @@ export async function teamProPresenterScreen(userId: number, teamId: string, ctx
   const prop = team.subscriptions.get('propresenter')
   const { devices, streams, expiryByFlow, nextExpiry } = await propData(teamId, prop)
   const meta = prop?.meta as { flowNumber?: number; chatLink?: string; email?: string; password?: string } | undefined
+  const canShowAccess = (expiry?: Date | null) => !webNavigation.getStore() || (expiry && new Date(expiry).getTime() > Date.now())
   const hasActiveFlow = [...expiryByFlow.values()].some(date => date && new Date(date).getTime() > Date.now()) || (active(prop) && !!meta?.flowNumber)
   let quote = new FormattedString('').emoji('🎬', '5251272469175631339').plain(' ProPresenter\n┗ Статус: ').bold(nextExpiry ? '✅ Активна' : status(prop, byProduct.get('propresenter')))
   if (nextExpiry) quote = quote.plain(`\n┗ Осталось: ${days(nextExpiry)} дн.`)
   if (streams.length) {
     for (const stream of [...streams].sort((a, b) => a.flowNumber - b.flowNumber).slice(0, 5)) {
       quote = quote.plain(`\n┗ Поток №${stream.flowNumber}`)
-      if (stream.email) quote = quote.plain('\n┗ Логин: ').code(stream.email)
-      if (stream.password) quote = quote.plain('\n┗ Пароль: ').spoiler(stream.password)
       const expiry = expiryByFlow.get(stream.flowNumber)
+      if (canShowAccess(expiry) && stream.email) quote = quote.plain('\n┗ Логин: ').code(stream.email)
+      if (canShowAccess(expiry) && stream.password) quote = quote.plain('\n┗ Пароль: ').spoiler(stream.password)
       if (expiry) quote = quote.plain(`\n┗ До: ${dateText(expiry)}`)
     }
     if (streams.length > 5) quote = quote.plain(`\n┗ Ещё потоков: ${streams.length - 5}`)
   } else {
-    if (meta?.email) quote = quote.plain('\n┗ Логин: ').code(meta.email)
-    if (meta?.password) quote = quote.plain('\n┗ Пароль: ').spoiler(meta.password)
+    if (canShowAccess(active(prop) ? prop?.expiresAt : null) && meta?.email) quote = quote.plain('\n┗ Логин: ').code(meta.email)
+    if (canShowAccess(active(prop) ? prop?.expiresAt : null) && meta?.password) quote = quote.plain('\n┗ Пароль: ').spoiler(meta.password)
     if (prop?.expiresAt) quote = quote.plain(`\n┗ До: ${dateText(prop.expiresAt)}`)
   }
   quote = quote.plain('\n').emoji('🖥', DEVICE_ICON).plain(` Устройства: ${devices.length}`)
@@ -125,7 +110,7 @@ export async function teamProPresenterScreen(userId: number, teamId: string, ctx
   const kb = new InlineKeyboard()
   if (devices.length || ['active', 'expired'].includes(prop?.status || '')) kb.text('УСТРОЙСТВА', packCb({ a: 'open', s: 'devices', p: teamId })).icon(DEVICE_ICON).row()
   const links = new Map<number, string>()
-  for (const stream of streams) if (stream.chatLink) links.set(stream.flowNumber, stream.chatLink)
+  for (const stream of streams) if (canShowAccess(expiryByFlow.get(stream.flowNumber)) && stream.chatLink) links.set(stream.flowNumber, stream.chatLink)
   if (active(prop) && meta?.chatLink && meta.flowNumber && !links.has(meta.flowNumber)) links.set(meta.flowNumber, meta.chatLink)
   for (const [number, link] of links) kb.url(`Чат потока №${number}`, link).icon('5251272469175631339').row()
   if (team.ownerId === userId && !hasActiveFlow) kb.text('ДОБАВИТЬ PROPRESENTER', packCb({ a: 'open', s: 'propresenter', p: teamId })).icon('5397916757333654639').row()

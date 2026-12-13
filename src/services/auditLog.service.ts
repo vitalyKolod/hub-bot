@@ -12,7 +12,7 @@ import { getProduct } from '../config/products.js'
 import { LOG_GROUP_ID, LOG_THREADS, HUB_DEVICE_LOG_THREAD_ID } from '../config/logs.js'
 import { apCb, TEAM_PRODUCT_IDS } from '../constants/admin-panel.js'
 
-const TYPE_LABELS: Record<AuditLogType, { emoji: string; title: string }> = {
+export const TYPE_LABELS: Record<AuditLogType, { emoji: string; title: string }> = {
   'user.first_started': { emoji: '👋', title: 'Первый запуск бота' },
   'user.registration_started': { emoji: '📝', title: 'Регистрация начата' },
   'user.registration_failed': { emoji: '⚠️', title: 'Ошибка регистрации' },

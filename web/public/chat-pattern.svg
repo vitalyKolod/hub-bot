@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="336" viewBox="0 0 384 336">
+  <g fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity=".079">
+    <!-- HUB and the product marks use the same silhouettes as the catalogue. -->
+    <g transform="translate(18 18) rotate(-12 14 14) scale(.43)" stroke-width="6"><path d="M12 12a20 20 0 0 0 40 0M12 52c0-5 2-10 5-13M32 32a20 20 0 0 1 20 20"/></g>
+    <g transform="translate(206 13) rotate(12 17 17) scale(.135)" stroke-width="11"><path d="M89 78 57 71q-15-2-15 14v87q0 17 16 14l31-6q-6-4-6-15V94q0-11 6-16"/><path d="M104 83 196 60q13-3 13 12v113q0 16-14 13l-91-23q-10-3-10-14V97q0-11 10-14Z"/></g>
+    <g transform="translate(76 74) rotate(12 14 14) scale(.068)" fill="white" stroke="none"><path d="M307 98C155 76 101 294 234 290q10 0 2 9C188 352 49 316 79 188 104 85 213 39 306 88q9 5 1 10M199 149c38-50 134-43 165 2q6 7-1 11l-58 35q-9 5-13-3-26-57-89-38-9 3-4-7M137 334q106 32 155-84 3-9 12-4l58 34q7 4 2 13c-41 76-149 112-228 50q-7-8 1-9"/></g>
+    <g transform="translate(264 88) rotate(-13 14 14) scale(.068)" stroke-width="22">
+      <circle cx="224" cy="224" r="179"/><path d="M150 150H297V297M230 224c0-33-63-31-63-1s64 6 64 41-67 31-67-3"/>
+    </g>
+    <g transform="translate(144 201) rotate(10 16 16) scale(.135)" stroke-width="21"><path d="M38 51C128 51 128 205 218 205M38 128a39 39 0 0 1 0 78M218 128a39 39 0 0 1 0-78"/></g>
+    <g transform="translate(319 184) rotate(-9 18 18) scale(.18)" fill="white" stroke="none"><path d="M52 105c16-16-2-25-15-2-18 37 10 39 36-2l8-20q1-3 13 3 3 1 1 6l-12 29c12-23 23-39 29-39q14 1 12 6l-15 40c11-20 27-46 33-46 7 0 14 4 12 7-7 14-17 43-12 44q6 1 17-22c18-44 66-33 47-8-7 9-22 6-14 1 13-12 0-22-12-5-14 20-16 46 2 28q14-18 28-11-8 14-13 30-16 2-13-11c-13 18-31 13-32-3q-12 21-25 10-7-6 4-38-10 15-21 42-22 2-9-43-10 16-21 43-13-1-13-21c-30 38-66 23-56-9 9-34 51-45 56-23 2 14-14 21-16 14"/></g>
+    <g transform="translate(22 224) rotate(-12 14 14)">
+      <circle cx="13" cy="13" r="12"/><ellipse cx="13" cy="13" rx="4" ry="7"/><ellipse cx="5" cy="13" rx="2" ry="5"/><ellipse cx="21" cy="13" rx="2" ry="5"/>
+    </g>
+    <g transform="translate(250 268) rotate(11)" stroke-width="2.3">
+      <path d="M0 0l9 12M9 0 0 12M13 12l5-12h1l5 12M15 8h7M37 0h-9v12h6a3 3 0 0 0 0-6h-6"/>
+    </g>
+    <g transform="translate(91 292) rotate(-9)" stroke-width="1.2">
+      <circle cx="0" cy="0" r="6"/><circle cx="12" cy="0" r="6"/><circle cx="24" cy="0" r="6"/><circle cx="36" cy="0" r="6"/><circle cx="48" cy="0" r="6"/>
+      <path d="M2-2a3 3 0 1 0 0 4V0H0M14 0a2 3 0 1 1-4 0 2 3 0 1 1 4 0M26 0a2 3 0 1 1-4 0 2 3 0 1 1 4 0M34-3v6q6-3 0-6M50-2q-4-2-4 0t4 3q0 3-4 1"/>
+    </g>
+    <!-- Members, layers, send, support and chat -->
+    <path d="M151 114a4 4 0 1 0 8 0 4 4 0 1 0-8 0m-4 13q0-12 16 0M163 110q7 4 0 8m2 3q6 1 6 6"/>
+    <path d="m295 42 13-7 13 7-13 7Zm0 6 13 7 13-7m-26 6 13 7 13-7"/>
+    <path d="m64 164 25-11-8 25-6-10-11-4 11 4 14-15m108 158 18-9-5 18-5-7-8-2 8 2 10-11"/>
+    <path transform="translate(214 174) rotate(12)" d="M-12 2v-5a12 12 0 0 1 24 0v7m-24-5h5v10h-3q-2 0-2-3Zm24 0h-5v10h3q2 0 2-3Z"/>
+    <path transform="translate(332 279) rotate(-12)" d="M0 0h19q4 0 4 4v10q0 4-4 4H8l-7 6v-6q-5 0-5-4V4q0-4 4-4Zm7 5 7 4-7 4Z"/>
+    <path d="M115 33q8 0 10-10 0 9 10 10-9 1-10 10-1-9-10-10Zm22-16v6m-3-3h6M275 193q8-1 10-10 1 9 10 10-9 1-10 10-2-9-10-10Z"/>
+    <path d="M18 98q6 8 12 0t12 0m-24 6q6 8 12 0t12 0m300 27v9m5-15v20m5-16v12m5-9v6m-20-5v5M22 301c-22-9-6-25 0-13 9-12 21 3 0 13Z"/>
+    <path d="M78 228v-18l15-4v18m-15 4a4 3 0 1 1-8 0 4 3 0 1 1 8 0m15-4a4 3 0 1 1-8 0 4 3 0 1 1 8 0M212 240h8m-4-4v8M354 67h8m-4-4v8M131 168h6m-3-3v6"/>
+    <circle cx="70" cy="42" r="2"/><circle cx="188" cy="74" r="3"/><circle cx="284" cy="146" r="2"/><circle cx="312" cy="235" r="2"/><circle cx="125" cy="253" r="2"/><circle cx="24" cy="163" r="3"/>
+  </g>
+</svg>
