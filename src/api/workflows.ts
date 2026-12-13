@@ -285,7 +285,18 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     }
     // Only the current server-issued edit button can submit an inline value.
     const field = input.callback && flow.ui.fields?.rows.find(r => r.callback === input.callback)
-    if (field && !field.menu && body.value !== undefined) {
+    if (input.callback?.match(/^ap:t:[a-f0-9]{24}:owner$/)) {
+      const card = flow.ui.card
+      const access = await getAdminAccess(uid)
+      if (card?.kind !== 'team' || input.callback !== 'ap:t:' + card.id + ':owner' ||
+        !access?.permissions.includes('teams.edit')) throw new WebError('Недостаточно прав', 403)
+      const target = card.members.find(m => m.canOwn && String(m.id) === body.value)
+      if (!target) throw new WebError('Выбери одного действующего участника команды')
+      const { adminTransferOwnership } = await import('../services/adminPanel.service.js')
+      const team = await adminTransferOwnership(card.id, target.id, uid, { expectedOwnerId: card.owner.id })
+      if (!team) throw new WebError('Состав или владелец изменились. Открой команду заново.', 409)
+      input = { callback: 'ap:t:' + card.id }
+    } else if (field && !field.menu && body.value !== undefined) {
       if (typeof body.value !== 'string' || !body.value.trim() || body.value.length > 4000)
         throw new WebError('Проверь значение поля')
     } else if (body.value !== undefined) {

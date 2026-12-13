@@ -73,7 +73,7 @@ type CardPerson = { id: number; name: string; username?: string | null }
 export type AdminCard =
   | { kind: 'user'; person: CardPerson; city?: string | null; church?: string | null; registered: boolean
       teams: { id: string; name: string; owner: boolean }[] }
-  | { kind: 'team'; id: string; name: string; owner: CardPerson; members: CardPerson[]
+  | { kind: 'team'; id: string; name: string; owner: CardPerson; members: (CardPerson & { canOwn: boolean })[]
       devices: string[]; products: { id: string; name: string; status: string; days?: number
         expiry?: string; flow?: number; login?: string; password?: string; chat?: boolean }[] }
 

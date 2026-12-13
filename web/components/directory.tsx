@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus } from 'lucide-react'
 import { api } from '@/lib/api'
-import { useHub } from '@/lib/data'
+import { count, useHub } from '@/lib/data'
 import { Heading } from './dashboard'
 import { SearchBox, Choice } from './controls'
 import { ErrorState, EmptyState } from './ui'
@@ -16,7 +16,7 @@ import type { Person } from './contact'
 type TeamRow = {
   id: string
   name: string
-  owner?: string
+  memberPreview?: { id: number; name: string }[]
   count: number
   ownerId: number
   products: string[]
@@ -98,11 +98,15 @@ function Details({ row: r }: { row: Row }) {
           <TeamMark name={r.name} />
           <div>
             <strong>
-              <Link className="person-name" href={'/admin/teams/' + r.id}>{r.name} · {r.count}</Link>
+              <Link className="person-name" href={'/admin/teams/' + r.id}>{r.name}</Link>
             </strong>
-            <small>
-              <UserAvatar size="small" id={r.ownerId} name={r.owner || 'Владелец'} />
-              {r.owner || 'Владелец'} · {r.ownerId}
+            <small className="team-members">
+              {!!r.memberPreview?.length && (
+                <span className="team-avatars">
+                  {r.memberPreview.map(m => <UserAvatar key={m.id} size="small" id={m.id} name={m.name} />)}
+                </span>
+              )}
+              {count(r.count, ['человек', 'человека', 'человек'])}
             </small>
           </div>
         </div>

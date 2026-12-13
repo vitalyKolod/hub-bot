@@ -381,20 +381,22 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
         {!list.length ? (
           <p className="muted mt-4">Обращений пока нет.</p>
         ) : (
-          <div className="rows">
+          <div className="rows ticket-list">
             {list.map((t) => (
               <Link className="row" key={t.id} href={route(admin) + '/' + t.id}>
                 <TicketLogo ticket={t} admin={admin} />
-                <div className="grow">
-                  <strong>{admin ? t.person?.fio || 'ID ' + t.userId : topic(t, topics.data)}</strong>
-                  <small>
-                    {admin ? topic(t, topics.data) + ' · ' : ''}
-                    {date(t.updatedAt)}
-                  </small>
+                <div className="grow ticket-summary">
+                  <div>
+                    <strong>{admin ? t.person?.fio || 'ID ' + t.userId : topic(t, topics.data)}</strong>
+                    {admin && <small>{topic(t, topics.data)}</small>}
+                  </div>
+                  <div className="ticket-meta">
+                    <span className={'badge ' + (t.status === 'open' ? 'active' : 'pending')}>
+                      {t.status === 'open' ? 'Открыто' : 'Закрыто'}
+                    </span>
+                    <small>{date(t.updatedAt)}</small>
+                  </div>
                 </div>
-                <span className={'badge ' + (t.status === 'open' ? 'active' : 'pending')}>
-                  {t.status === 'open' ? 'Открыто' : 'Закрыто'}
-                </span>
                 <ChevronRight size={17} />
               </Link>
             ))}

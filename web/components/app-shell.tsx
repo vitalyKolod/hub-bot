@@ -122,8 +122,14 @@ const crmGroups = [
 ] as const
 type CrmItem = (typeof crmGroups)[number]['items'][number]
 const crmLinks = crmGroups.flatMap<CrmItem>(group => group.items)
-const crmDock = ['/admin/users', '/admin/payments', '/admin/support', '/admin/review']
-  .map(path => crmLinks.find(([href]) => href === path)!)
+const crmDock = [
+  ['/admin', 'Главное', House, ''],
+  ...['/admin/payments', '/admin/support', '/admin/review'].map(path => crmLinks.find(([href]) => href === path)!),
+] as const
+
+function isCrmPage(path: string, href: string) {
+  return path === href || (href !== '/admin' && path.startsWith(href + '/'))
+}
 
 function canOpen(me: User, href: string, permission: string) {
   return permission === 'logs' ? me.canReadLogs : !permission || me.permissions.includes(permission) ||
@@ -189,7 +195,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
                     {label}
                   </>
                 )
-                const current = path === key || (key !== '/admin' && path.startsWith(key + '/'))
+                const current = isCrmPage(path, key)
                 return (
                   <Link key={key} href={key} onNavigate={() => activate(key)} aria-current={current ? 'page' : undefined} onClick={close}>
                     {content}
@@ -248,7 +254,7 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
     return <nav className="dock crm-dock" aria-label="Быстрый доступ CRM">
       {crmDock.map(([href, label, Icon, permission]) => canOpen(me, href, permission) &&
         <Link key={href} href={href} onNavigate={() => activate(href)}
-          aria-current={active === href || active.startsWith(href + '/') ? 'page' : undefined}>
+          aria-current={isCrmPage(active, href) ? 'page' : undefined}>
           <Icon size={20} />{label}
           {href === '/admin/support' && <SupportCount admin />}
           {href === '/admin/payments' && <PaymentCount />}

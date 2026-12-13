@@ -1,8 +1,12 @@
 'use client'
 import { Fragment, useState, type ReactNode } from 'react'
-import { CalendarDays, FileText, KeyRound, Mail, MessageCircle, Tag, Wallet, AtSign, Settings, ChevronRight, BadgeCheck, Check, Church, ExternalLink, MapPin, Monitor, SquarePen, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { CalendarDays, FileText, KeyRound, Mail, MessageCircle, Tag, Wallet, AtSign, Settings, ChevronRight, BadgeCheck, Check, Church, Crown, ExternalLink, MapPin, Monitor, SquarePen, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import type { Option } from './checkout'
 import { UserAvatar } from './user-avatar'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
+} from './ui/alert-dialog'
 import { ProductIcon } from './subscription-card'
 import { Secret } from './secret'
 import Link from 'next/link'
@@ -13,7 +17,7 @@ type Person = { id: number; name: string; username?: string }
 export type AdminCard =
   | { kind: 'user'; person: Person; city?: string; church?: string; registered: boolean
       teams: { id: string; name: string; owner: boolean }[] }
-  | { kind: 'team'; id: string; name: string; owner: Person; members: Person[]; devices: string[]
+  | { kind: 'team'; id: string; name: string; owner: Person; members: (Person & { canOwn: boolean })[]; devices: string[]
       products: { id: string; name: string; status: string; days?: number; expiry?: string
         flow?: number; login?: string; password?: string; chat?: boolean }[] }
 
@@ -49,15 +53,53 @@ function Editable({ label, value, save, busy, secret, draftValue }: {
   </div>
 }
 
-function PersonLine({ person, crown, link, action }: { person: Person; crown?: boolean; link?: string; action?: ReactNode }) {
+function PersonLine({ person, crown, link, profile }: { person: Person; crown?: boolean; link?: string; profile?: string }) {
   return <div className="card-person">
     <span className="person-mark"><UserAvatar id={person.id} name={person.name} />{crown && <OwnerMark />}</span>
-    <div><div className="record-name"><strong>{person.name}</strong>{action}</div>
+    <div>
+      {profile ? <Link className="record-name person-profile" href={profile}>
+        <strong>{person.name}</strong><ChevronRight size={16} />
+      </Link> : <strong>{person.name}</strong>}
       <small>{link ? <a href={link} className="card-link" target="_blank" rel="noreferrer">
         {person.username ? '@' + person.username : 'Telegram'} <ExternalLink size={12} />
       </a> : person.username && '@' + person.username}{(link || person.username) && ' · '}ID {person.id}</small>
     </div>
   </div>
+}
+
+function OwnerPicker({ team, busy, transfer }: {
+  team: Extract<AdminCard, { kind: 'team' }>; busy: boolean; transfer: (id: string) => void
+}) {
+  const [selected, select] = useState<number>()
+  const candidates = team.members.filter(m => m.canOwn)
+  return <AlertDialog onOpenChange={open => { if (open) select(undefined) }}>
+    <AlertDialogTrigger asChild>
+      <button className="card-command" disabled={busy}><Crown />Передать владение</button>
+    </AlertDialogTrigger>
+    <AlertDialogContent className="hub-confirm owner-picker">
+      <AlertDialogTitle>Передать владение</AlertDialogTitle>
+      <AlertDialogDescription>
+        {candidates.length
+          ? 'Выбери нового владельца команды «' + team.name + '». ' + team.owner.name + ' останется участником.'
+          : 'В команде нет других активных участников.'}
+      </AlertDialogDescription>
+      {candidates.length > 0 &&
+        <div className="owner-options" role="radiogroup" aria-label="Новый владелец">
+          {candidates.map(m => <label key={m.id}>
+            <input type="radio" name="owner" checked={selected === m.id} onChange={() => select(m.id)} />
+            <UserAvatar id={m.id} name={m.name} />
+            <span><strong>{m.name}</strong><small>{m.username && '@' + m.username + ' · '}ID&nbsp;{m.id}</small></span>
+          </label>)}
+        </div>
+      }
+      <AlertDialogFooter>
+        <AlertDialogCancel>{candidates.length ? 'Отмена' : 'Закрыть'}</AlertDialogCancel>
+        {candidates.length > 0 &&
+          <AlertDialogAction className="accent-button" disabled={!selected || busy}
+            onClick={() => selected && transfer(String(selected))}>Подтвердить передачу</AlertDialogAction>}
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>
 }
 
 export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
@@ -69,7 +111,12 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
   const user = card.kind === 'user'
   const edit = me.permissions.includes(user ? 'users.edit' : 'teams.edit')
   const person = user ? card.person : card.owner
+  const memberParams = new URLSearchParams(context)
+  if (!user) memberParams.set('team', card.id)
+  const profile = (id: number) => me.permissions.includes('users.view')
+    ? '/admin/users/' + id + '?' + memberParams : undefined
   const get = (kind: string) => buttons.find(b => b.kind === kind)
+  const owner = get('owner')
   const field = (kind: string, label: string, value?: string) => {
     const button = get('edit:' + kind)
     return <Editable label={label} value={value} busy={busy}
@@ -90,12 +137,12 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
   </a>
   const group = user ? 'Команды' : 'Состав'
   return <section className="record-card" aria-busy={busy}>
-    <div className="record-heading">
+    <div className={user ? 'record-heading profile-heading' : 'record-heading'}>
       {user ? <UserAvatar id={person.id} name={person.name} /> :
         <TeamMark name={card.name} />}
       {user ? field('fio', 'ФИО', person.name) : field('name', 'название команды', card.name)}
-      <div className="record-tools">{copy}{user ? tool('del', 'Удалить пользователя', Trash2) :
-        tool('delete', 'Удалить команду', Trash2)}</div>
+      {user && tool('del', 'Удалить пользователя', Trash2)}
+      <div className="record-tools">{user ? copy : tool('delete', 'Удалить команду', Trash2)}</div>
     </div>
     {user ? <>
       <dl className="record-fields">
@@ -107,7 +154,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
           <dd>{command('yandex', 'Добавить', <Plus />)}</dd></>}
       </dl>
     </> : <>
-      <PersonLine person={person} crown link={link} action={tool('owner', 'Передать владение')} />
+      <PersonLine person={person} crown link={link} profile={profile(person.id)} />
       <div className="record-section">Подписки</div>
       {card.products.map(p => <div key={p.id} className="record-row">
         <ProductIcon id={p.id} />
@@ -140,6 +187,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
       </> : <>
         {command('mem:add', 'Добавить участника', <UserPlus />)}
         {command('mem:rmmenu', 'Удалить участника', <UserMinus />)}
+        {owner && <OwnerPicker team={card} busy={busy} transfer={id => run(owner, id)} />}
       </>}
     </div>}
     {user ? card.teams.length ? card.teams.map(team => {
@@ -152,7 +200,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
           </Link>
         : <div className="record-row" key={team.id}>{row}</div>
     }) : <small>Нет команд</small> :
-      card.members.map(m => <PersonLine key={m.id} person={m} crown={m.id === person.id} />)}
+      card.members.map(m => <PersonLine key={m.id} person={m} crown={m.id === person.id} profile={profile(m.id)} />)}
   </section>
 }
 

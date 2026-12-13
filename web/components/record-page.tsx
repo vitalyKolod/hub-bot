@@ -8,15 +8,18 @@ import { Inbox } from './inbox'
 export function RecordPage() {
   const { id, product } = useParams<{ id: string; product?: string }>()
   const user = usePathname().startsWith('/admin/users/')
-  const params = useSearchParams()
+  const params = new URLSearchParams(useSearchParams())
   const origin = params.get('from') || ''
   const profile = params.get('profile') || ''
+  const team = params.get('team') || ''
+  params.delete('team')
   const parent = origin === '/admin' || /^\/admin\/(logs|payments|support(?:\/[a-f0-9]+)?)$/.test(origin) ? origin : ''
   const context = params.size ? '?' + params.toString() : ''
   const back = product ? '/admin/teams/' + encodeURIComponent(id) + context
+    : user && /^[a-f0-9]{24}$/.test(team) ? '/admin/teams/' + team + context
     : !user && /^\d+$/.test(profile) ? '/admin/users/' + profile + (parent ? '?from=' + encodeURIComponent(parent) : '')
     : parent || (user ? '/admin/users' : '/admin/teams')
-  const label = product ? 'К команде' : back.startsWith('/admin/users/') ? 'К профилю'
+  const label = back.startsWith('/admin/teams/') ? 'К команде' : back.startsWith('/admin/users/') ? 'К профилю'
     : parent === '/admin' ? 'В CRM' : parent.endsWith('/logs') ? 'К логам' : parent.endsWith('/payments') ? 'К платежам'
     : parent.includes('/support') ? 'К обращению' : user ? 'К пользователям' : 'К командам'
   const title = user ? 'Профиль' : product ? 'Настройки подписки' : 'Команда'
