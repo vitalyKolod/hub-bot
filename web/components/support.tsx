@@ -5,6 +5,11 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  CreditCard,
+  KeyRound,
+  UsersRound,
+  Settings2,
+  MessageCircleMore,
   ChevronRight,
   Send,
   MessageCircle,
@@ -26,6 +31,7 @@ import { Choice, Confirm, SearchBox } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Textarea } from './ui/textarea'
 import { ProductLogo } from './subscription-card'
+import { useToast } from './toast'
 import { Voice } from './voice'
 import { SupportCount } from './inbox'
 import { Contact } from './contact'
@@ -70,80 +76,228 @@ function ClosedNotice({ ticket, admin }: { ticket: Conversation; admin: boolean 
     </div>
   )
 }
+function TopicIcon({ id }: { id: string }) {
+  if (id === 'propresenter' || id === 'yandex360')
+    return <ProductLogo id={id === 'yandex360' ? 'yandex_360' : id} />
+  const Icon =
+    (
+      {
+        payment: CreditCard,
+        subscription: KeyRound,
+        team: UsersRound,
+        hub: Settings2,
+        other: MessageCircleMore,
+      } as Record<string, typeof CreditCard>
+    )[id] || MessageCircleMore
+  return <Icon className="topic-icon" data-topic={id} size={18} aria-hidden />
+}
+function OpeningNotice({
+  ticket,
+  topics,
+  empty,
+  admin,
+}: {
+  ticket: Conversation
+  topics?: Topics
+  empty: boolean
+  admin: boolean
+}) {
+  const products = useProducts()
+  const category = topics?.categories[ticket.category || '']
+  const issue = topics?.issues[ticket.category || '']?.[ticket.subcategory || '']
+  const product = products.data?.find((p) => p.id === ticket.productId)?.name
+  return (
+    <div className="opening-notice" role="status">
+      <div>
+        <strong>Обращение создано</strong>
+        <time dateTime={ticket.createdAt}>{date(ticket.createdAt)}</time>
+      </div>
+      {category && (
+        <p>
+          Тема <b>{clean(category)}</b>
+        </p>
+      )}
+      {issue && (
+        <p>
+          Вопрос <b>{clean(issue)}</b>
+        </p>
+      )}
+      {product && product !== clean(category || '') && (
+        <p>
+          Продукт <b>{product}</b>
+        </p>
+      )}
+      {empty && !admin && <small>Ответ поддержки появится здесь. Можешь добавить сообщение или файл.</small>}
+    </div>
+  )
+}
+type FirstMessage = { text: string; file?: File }
 function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void }) {
   const [category, choose] = useState(''),
     [subcategory, setIssue] = useState(''),
     [product, setProduct] = useState('none')
-  const create = useAction<Conversation>((t) => go(t.id)),
+  const [text, setText] = useState(''),
+    [file, setFile] = useState<File>(),
+    [warning, warn] = useState('')
+  const toast = useToast(),
+    client = useQueryClient(),
     products = useProducts()
   const options = Object.fromEntries(
     (products.data || []).filter((p) => p.id !== 'other').map((p) => [p.id, p.name]),
   )
   const showProducts = ['subscription', 'payment'].includes(category)
+  const create = useMutation({
+    mutationFn: async () => {
+      const attachment = file ? await encodeFile(file) : undefined
+      const ticket = await post<Conversation>(base(false), {
+        category,
+        subcategory,
+        product:
+          showProducts && product !== 'none'
+            ? product
+            : category === 'propresenter'
+              ? 'propresenter'
+              : category === 'yandex360'
+                ? 'yandex_360'
+                : undefined,
+      })
+      if (text.trim() || attachment) {
+        try {
+          await post(base(false) + '/' + ticket.id + '/messages', { text: text.trim(), file: attachment })
+        } catch {
+          client.setQueryData<FirstMessage>(['support-draft', ticket.id], { text, file })
+        }
+      }
+      return ticket
+    },
+    onSuccess: (ticket) => {
+      go(ticket.id)
+      if ((text.trim() || file) && !client.getQueryData(['support-draft', ticket.id]))
+        toast('Обращение создано · Сообщение отправлено', 'accepted')
+      void client.invalidateQueries()
+    },
+  })
+  const limit = file ? 1000 : 4000
   return (
     <form
-      className="stack"
+      className="ticket-form"
       onSubmit={(e) => {
         e.preventDefault()
-        create.mutate({
-          path: base(false),
-          body: {
-            category,
-            subcategory,
-            product:
-              showProducts && product !== 'none'
-                ? product
-                : category === 'propresenter'
-                  ? 'propresenter'
-                  : category === 'yandex360'
-                    ? 'yandex_360'
-                    : undefined,
-          },
-        })
+        if (subcategory && !create.isPending && !warning && text.length <= limit) create.mutate()
       }}
     >
       <h2>Новое обращение</h2>
-      <Choice
-        label="Выбери тему"
-        value={category}
-        options={labels(topics.categories)}
-        icon={(id) => (
-          <ProductLogo id={id === 'yandex360' ? 'yandex_360' : id === 'propresenter' ? id : undefined} />
+      <fieldset disabled={create.isPending}>
+        <div className="ticket-field">
+          <div>
+            Тема <span aria-hidden>*</span>
+          </div>
+          <Choice
+            required
+            label="Выбери тему"
+            value={category}
+            options={labels(topics.categories)}
+            icon={(id) => <TopicIcon id={id} />}
+            change={(c) => {
+              choose(c)
+              setIssue(c === 'other' ? 'other' : '')
+              setProduct('none')
+            }}
+          />
+        </div>
+        {category && category !== 'other' && (
+          <div className="ticket-field">
+            <div>
+              Вопрос <span aria-hidden>*</span>
+            </div>
+            <Choice
+              required
+              label="В чём вопрос?"
+              value={subcategory}
+              options={labels(topics.issues[category])}
+              change={setIssue}
+            />
+          </div>
         )}
-        change={(c) => {
-          choose(c)
-          setIssue(c === 'other' ? 'other' : '')
-          setProduct('none')
-        }}
-      />
-      {category && category !== 'other' && (
-        <Choice
-          label="В чём вопрос?"
-          value={subcategory}
-          options={labels(topics.issues[category])}
-
-          change={setIssue}
-        />
-      )}
-      {showProducts && (
-        <Choice
-          label="Продукт"
-          value={product}
-          options={{ none: 'Без привязки к продукту', ...options }}
-          change={setProduct}
-          icon={(id) => <ProductLogo id={id} />}
-        />
-      )}
-      <button disabled={!subcategory || create.isPending} className="accent-button start-chat">
-        <MessageCircle size={18} />
-        {create.isPending
-          ? 'Открываем…'
-          : !category
-            ? 'Выбери тему'
-            : !subcategory
-              ? 'Уточни вопрос'
-              : 'Открыть диалог'}
-      </button>
+        {showProducts && (
+          <div className="ticket-field">
+            <div>Продукт</div>
+            <Choice
+              label="Продукт"
+              value={product}
+              options={{ none: 'Без привязки к продукту', ...options }}
+              change={setProduct}
+              icon={(id) => <ProductLogo id={id} />}
+            />
+          </div>
+        )}
+        <label className="ticket-field">
+          <span>
+            Сообщение <small>Необязательно</small>
+          </span>
+          <Textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            maxLength={limit}
+            placeholder="Расскажи, что случилось"
+            rows={3}
+          />
+        </label>
+        {file ? (
+          <div className="preview" key={file.name + file.lastModified}>
+            <Media
+              path=""
+              name={file.name}
+              file={file}
+              type={file.type === 'video/mp4' ? 'video' : 'image'}
+            />
+            <span className="grow truncate">{file.name}</span>
+            <button type="button" aria-label="Убрать файл" onClick={() => setFile(undefined)}>
+              <X size={17} />
+            </button>
+          </div>
+        ) : (
+          <label className="ticket-attach">
+            <Paperclip size={17} /> Фото или видео <small>До 8 МБ</small>
+            <input
+              type="file"
+              className="sr-only"
+              aria-label="Фото или видео"
+              accept="image/png,image/jpeg,image/webp,video/mp4"
+              onChange={(e) => {
+                const selected = e.target.files?.[0]
+                e.target.value = ''
+                if (!selected) return
+                if (selected.size > 8388608 || !selected.size) warn('Выбери непустой файл до 8 МБ')
+                else if (!['image/png', 'image/jpeg', 'image/webp', 'video/mp4'].includes(selected.type))
+                  warn('Подойдут JPG, PNG, WebP или видео MP4')
+                else {
+                  warn('')
+                  setFile(selected)
+                }
+              }}
+            />
+          </label>
+        )}
+        {warning && (
+          <button type="button" className="file-warning" onClick={() => warn('')}>
+            {warning}
+            <X size={16} />
+          </button>
+        )}
+        {text.length > limit && (
+          <p role="alert">С вложением можно отправить до 1 000 символов. Сократи текст или убери файл.</p>
+        )}
+        {create.error && <p role="alert">{create.error.message}</p>}
+        <button
+          type="submit"
+          disabled={!subcategory || create.isPending || !!warning || text.length > limit}
+          className="accent-button start-chat"
+        >
+          <MessageCircle size={17} />
+          {create.isPending ? 'Открываем…' : 'Открыть диалог'}
+        </button>
+      </fieldset>
     </form>
   )
 }
@@ -276,18 +430,23 @@ function excerpt(m: SupportMessage) {
   )
 }
 function ConversationView({ id, admin = false, onNew }: { id: string; admin?: boolean; onNew?: () => void }) {
-  const [hasText, setHasText] = useState(false)
+  const client = useQueryClient()
+  const [draft] = useState(() =>
+    admin ? undefined : client.getQueryData<FirstMessage>(['support-draft', id]),
+  )
+  const [hasText, setHasText] = useState(!!draft?.text.trim())
   const path = base(admin) + '/' + id
   const { me } = useHub(),
     query = useData<Conversation>(path, 5000),
     change = useAction(),
-    client = useQueryClient(),
     topics = useData<Topics>('/api/support/topics', 600000)
   const form = useRef<HTMLFormElement>(null),
     list = useRef<HTMLDivElement>(null),
     stick = useRef(true)
-  const [file, setFile] = useState<File>(),
-    [warning, warn] = useState(''),
+  const [file, setFile] = useState<File | undefined>(draft?.file),
+    [warning, warn] = useState(
+      draft ? 'Обращение создано. Проверь переписку и повтори отправку, если сообщения нет.' : '',
+    ),
     [locked, lock] = useState(false)
   const [answer, reply] = useState<SupportMessage>()
   const send = useMutation({
@@ -298,7 +457,10 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
         file: file ? await encodeFile(file) : undefined,
       }),
     onSuccess: () => {
-      form.current?.reset()
+      const input = form.current?.querySelector('textarea')
+      if (input) input.value = ''
+      if (draft) client.removeQueries({ queryKey: ['support-draft', id] })
+      warn('')
       setHasText(false)
       setFile(undefined)
       reply(undefined)
@@ -409,95 +571,85 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
             ) : null)}
         </div>
         <div ref={list} className="chat" role="log" aria-label="Переписка">
-          {!messages.length && open ? (
-            <div className="welcome">
-              <strong>{admin ? 'Диалог с клиентом' : 'Поддержка HUB'}</strong>
-              <p>
-                {admin
-                  ? 'Напиши первое сообщение или дождись вопроса клиента.'
-                  : 'Опиши вопрос. Можешь приложить фото, видео или записать голосовое.'}
-              </p>
-            </div>
-          ) : (
-            <div className="message-list">
-              {messages.map((m) => {
-                const parent = m.replyTo ? byId.get(m.replyTo) : undefined,
-                  mine = m.senderType === own
-                return (
-                  <div
-                    key={m.id}
-                    tabIndex={-1}
-                    id={'msg-' + m.id}
-                    className={'bubble ' + (mine ? 'mine' : '')}
-                    data-incoming={!mine && !m.readAt && m.senderType !== 'system' ? m.id : undefined}
-                  >
-                    {parent && (
+          <div className="message-list">
+            <OpeningNotice ticket={t} topics={topics.data} empty={!messages.length && open} admin={admin} />
+            {messages.map((m) => {
+              const parent = m.replyTo ? byId.get(m.replyTo) : undefined,
+                mine = m.senderType === own
+              return (
+                <div
+                  key={m.id}
+                  tabIndex={-1}
+                  id={'msg-' + m.id}
+                  className={'bubble ' + (mine ? 'mine' : '')}
+                  data-incoming={!mine && !m.readAt && m.senderType !== 'system' ? m.id : undefined}
+                >
+                  {parent && (
+                    <button
+                      type="button"
+                      className="quoted"
+                      onClick={() => {
+                        const target = document.getElementById('msg-' + parent.id)
+                        target?.scrollIntoView({ block: 'center', behavior: 'instant' })
+                        target?.focus({ preventScroll: true })
+                      }}
+                    >
+                      <strong>{parent.senderType === 'admin' ? 'Поддержка' : 'Клиент'}</strong>
+                      {excerpt(parent)}
+                    </button>
+                  )}
+                  {m.attachments.map((a, i) => (
+                    <Media
+                      key={i}
+                      path={path + '/files/' + m.id + '/' + i}
+                      type={a.type}
+                      name={a.fileName || 'Вложение'}
+                    />
+                  ))}
+                  {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
+                  <small>
+                    {m.senderType === 'admin'
+                      ? 'Поддержка'
+                      : m.senderType === 'system'
+                        ? 'HUB'
+                        : admin
+                          ? t.person?.fio || 'Клиент'
+                          : 'Ты'}{' '}
+                    ·{' '}
+                    {new Date(m.createdAt).toLocaleString('ru-RU', {
+                      day: 'numeric',
+                      month: 'short',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                    {mine && (
+                      <span
+                        role="img"
+                        aria-label={m.readAt ? 'Прочитано' : 'Отправлено'}
+                        title={m.readAt ? 'Прочитано в HUB' : 'Отправлено'}
+                      >
+                        {m.readAt ? <CheckCheck size={16} /> : <Check size={15} />}
+                      </span>
+                    )}
+                    {open && canReply && (
                       <button
-                        type="button"
-                        className="quoted"
+                        className="reply"
+                        aria-label={'Ответить на «' + excerpt(m) + '»'}
+                        title="Ответить"
                         onClick={() => {
-                          const target = document.getElementById('msg-' + parent.id)
-                          target?.scrollIntoView({ block: 'center', behavior: 'instant' })
-                          target?.focus({ preventScroll: true })
+                          reply(m)
+                          form.current?.querySelector('textarea')?.focus()
                         }}
                       >
-                        <strong>{parent.senderType === 'admin' ? 'Поддержка' : 'Клиент'}</strong>
-                        {excerpt(parent)}
+                        <Reply size={16} />
                       </button>
                     )}
-                    {m.attachments.map((a, i) => (
-                      <Media
-                        key={i}
-                        path={path + '/files/' + m.id + '/' + i}
-                        type={a.type}
-                        name={a.fileName || 'Вложение'}
-                      />
-                    ))}
-                    {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
-                    <small>
-                      {m.senderType === 'admin'
-                        ? 'Поддержка'
-                        : m.senderType === 'system'
-                          ? 'HUB'
-                          : admin
-                            ? t.person?.fio || 'Клиент'
-                            : 'Ты'}{' '}
-                      ·{' '}
-                      {new Date(m.createdAt).toLocaleString('ru-RU', {
-                        day: 'numeric',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                      {mine && (
-                        <span
-                          role="img"
-                          aria-label={m.readAt ? 'Прочитано' : 'Отправлено'}
-                          title={m.readAt ? 'Прочитано в HUB' : 'Отправлено'}
-                        >
-                          {m.readAt ? <CheckCheck size={16} /> : <Check size={15} />}
-                        </span>
-                      )}
-                      {open && canReply && (
-                        <button
-                          className="reply"
-                          aria-label={'Ответить на «' + excerpt(m) + '»'}
-                          title="Ответить"
-                          onClick={() => {
-                            reply(m)
-                            form.current?.querySelector('textarea')?.focus()
-                          }}
-                        >
-                          <Reply size={16} />
-                        </button>
-                      )}
-                    </small>
-                  </div>
-                )
-              })}
-              {!open && <ClosedNotice ticket={t} admin={admin} />}
-            </div>
-          )}
+                  </small>
+                </div>
+              )
+            })}
+            {!open && <ClosedNotice ticket={t} admin={admin} />}
+          </div>
         </div>
         {!open && onNew && (
           <button className="new-chat" onClick={onNew}>
@@ -571,6 +723,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
                 </label>
                 <Textarea
                   name="text"
+                  defaultValue={draft?.text}
                   aria-label="Сообщение"
                   maxLength={file ? 1000 : 4000}
                   placeholder="Сообщение"

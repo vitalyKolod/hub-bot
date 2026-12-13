@@ -1629,17 +1629,161 @@ body:has(dialog[open]) {
   gap: 12px;
   margin-top: auto;
 }
-.welcome {
-  margin: auto;
-  max-width: 275px;
-  text-align: center;
+
+.ticket-form,
+.ticket-form fieldset,
+.ticket-field {
   display: grid;
-  place-items: center;
-  gap: 9px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
-.welcome p {
-  color: #aaa;
+.ticket-form fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ticket-field {
+  gap: 6px;
+}
+.ticket-field > :is(div, span) {
+  color: #d8d8dc;
+  font-size: 12px;
+  font-weight: 650;
+}
+.ticket-field > div > span {
+  color: #ff8585;
+}
+.ticket-field small,
+.ticket-attach small {
+  font-size: 11px;
+  color: #a6a6aa;
+  font-weight: 500;
+  float: right;
+}
+.ticket-field textarea {
+  min-height: 84px;
+  max-height: 150px;
+  resize: vertical;
+  overflow: auto;
+  background: #191919;
+  border-radius: 14px;
+  line-height: 1.55;
+  border: 1px solid #343434;
+  padding: 11px 13px;
+}
+.ticket-field textarea:focus {
+  border-color: #64646a;
+}
+.ticket-attach,
+.file-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 10px 12px;
+  border: 1px dashed #464646;
+  border-radius: 12px;
+  font-weight: 620;
+  font-size: 12px;
+}
+.ticket-attach small,
+.file-warning svg {
+  margin-left: auto;
+}
+.ticket-attach:hover,
+.ticket-attach:focus-within {
+  background: #242425;
+  border-color: #aaa;
+}
+.ticket-form .preview {
+  border-radius: 13px;
+  font-size: 12px;
+  gap: 10px;
+}
+.ticket-form .preview :is(img, video) {
+  width: 72px;
+  height: 54px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+.ticket-form [role='alert'],
+.file-warning {
+  color: #ff9797;
+  font-size: 12px;
+}
+.ticket-form .start-chat {
+  min-height: 43px;
+}
+.ticket-form .hub-choice {
+  min-height: 43px;
+}
+[data-slot] .topic-icon {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.8;
+  color: #babcc5;
+}
+[data-topic='subscription'].topic-icon {
+  color: #c1abff;
+}
+[data-topic='payment'].topic-icon {
+  color: #71daa2;
+}
+[data-topic='team'].topic-icon {
+  color: #ffb27b;
+}
+[data-topic='hub'].topic-icon {
+  color: #89c8ff;
+}
+.opening-notice {
+  display: grid;
+  align-self: center;
+  gap: 5px;
+  width: min(100%, 394px);
+  padding: 14px 16px;
+  border: 1px solid #ffffff0f;
+  border-radius: 17px;
+  background: #202021;
+  color: #b9b9be;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.opening-notice > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding-bottom: 5px;
+}
+.opening-notice strong {
+  color: var(--success);
   font-size: 13px;
+}
+.opening-notice time {
+  font-size: 11px;
+}
+.opening-notice p {
+  display: grid;
+  grid-template-columns: 65px minmax(0, 1fr);
+  gap: 4px;
+}
+.opening-notice b {
+  font-weight: 600;
+  color: #f1f1f1;
+}
+.opening-notice small {
+  border-top: 1px solid #ffffff14;
+  padding-top: 9px;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.quick-chat:has(.ticket-form) {
+  max-height: calc(100dvh - 44px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .composer {
   padding: 12px;

@@ -38,16 +38,17 @@ export function SearchBox({
   )
 }
 type Choices = {
+  required?: boolean
   label: string
   value: string
   change: (s: string) => void
   options: Record<string, string>
   icon?: (id: string) => ReactNode
 }
-export function Choice({ label, value, options, change, icon }: Choices) {
+export function Choice({ label, value, options, change, icon, required }: Choices) {
   return (
     <Select value={value} onValueChange={change}>
-      <SelectTrigger aria-label={label} className="hub-choice">
+      <SelectTrigger aria-required={required} aria-label={label} className="hub-choice">
         <SelectValue placeholder={label} />
       </SelectTrigger>
       <SelectContent position="popper" sideOffset={5}>
