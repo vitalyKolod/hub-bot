@@ -91,7 +91,6 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
   if (kind === 'users' && access.permissions.includes('users.view')) {
     const query = {
       reg: 'done',
-      ...(filter === 'username' ? { username: /\S/ } : filter === 'missing' ? { username: { $not: /\S/ } } : {}),
       ...(term
         ? {
             $or: [

@@ -193,16 +193,14 @@ export function Directory({ kind }: { kind: Kind }) {
                 : 'Событие, ID пользователя, команды или платежа'
           }
         />
-        <Choice
-            label={kind === 'logs' ? 'Категория события' : kind === 'teams' ? 'Подписки команд' : 'Ник в Telegram'}
-            options={kind === 'logs' ? groups : kind === 'teams'
-              ? { all: 'Все команды', active: 'С подпиской', empty: 'Без подписок' }
-              : { all: 'Все пользователи', username: 'С ником', missing: 'Без ника' }}
+        {kind !== 'users' && (
+          <Choice
+            label={kind === 'logs' ? 'Категория события' : 'Подписки команд'}
+            options={kind === 'logs' ? groups : { all: 'Все команды', active: 'С подпиской', empty: 'Без подписок' }}
             value={group}
-            change={(v) => {
-              apply({ group: v })
-            }}
+            change={group => apply({ group })}
           />
+        )}
       </div>
       {query.error ? (
         <ErrorState retry={query.refetch} message={query.error.message} />
