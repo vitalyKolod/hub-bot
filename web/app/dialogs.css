@@ -1092,6 +1092,10 @@ button.view-check:hover {
 .record-heading, .record-menu { flex-wrap: wrap; }
 .record-heading > .card-edit { font-size: 16px; font-weight: 720; flex: 1 1 175px; }
 .record-tools { margin-left: auto; gap: 5px; }
+.profile-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 6px; }
+.profile-heading > .avatar { margin-right: 4px; }
+.profile-heading > .card-edit > span { flex: 1; }
+.profile-heading:has(form) .tool-del { display: none; }
 .card-edit { gap: 5px; width: 100%; }
 .card-edit > span { flex: 0 1 auto; }
 .card-edit :is(input,textarea):focus-visible {
@@ -1139,6 +1143,20 @@ button.view-check:hover {
 .record-fields dt .product-icon { width: 17px; height: 17px; border-radius: 5px; }
 .card-link, .card-command { font-size: 12px; color: var(--sky); gap: 7px; }
 .card-command { min-height: 36px; border-radius: 9px; padding: 0 7px; }
+.hub-confirm.owner-picker[data-slot='alert-dialog-content'] { max-width: 480px; }
+.owner-options { max-height: 42dvh; overflow-y: auto; overscroll-behavior: contain; }
+.owner-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.owner-options label:hover { background: #ffffff0f; }
+.owner-options label:has(:checked) { background: #ff812e17; }
+.owner-options input { flex: none; width: 18px; height: 18px; accent-color: var(--accent); }
+.owner-options .avatar { width: 32px; height: 32px; font-size: 11px; }
 .record-card > .card-command { margin-top: 16px; color: var(--muted); }
 .record-section {
   margin: 15px 0 4px;
@@ -1154,11 +1172,26 @@ button.view-check:hover {
 }
 .record-row .product-icon { border-radius: 9px; }
 .record-row > .card-person { flex: 1; }
-.record-card .card-person { padding: 6px 0; }
+.record-card .card-person { position: relative; padding: 6px 0; }
+.card-person:has(.person-profile) { padding-right: 24px; }
+.card-person .person-profile::after { content: ''; position: absolute; inset: 0; }
+.card-person .person-profile svg {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.person-profile:hover, .person-profile:focus-visible { color: var(--sky); }
+.card-person .card-link { position: relative; }
 .record-card small, .record-row details { display: block; font-size: 12px; color: var(--muted); }
 .record-row summary { cursor: pointer; color: var(--sky); }
 .record-status { font-size: 12px; text-align: right; max-width: 28%; }
 @container (max-width: 420px) {
+  .profile-heading { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 0; }
+  .profile-heading > .avatar { margin-right: 10px; }
+  .profile-heading .record-tools { grid-column: 2 / -1; margin: 0; }
+  .profile-heading .card-tool { width: 42px; height: 44px; }
   .record-fields { grid-template-columns: minmax(0,1fr); gap: 2px; }
   .record-fields dt { min-height: 22px; margin-top: 10px; font-size: 12px; }
   .record-fields dd { min-height: 30px; }

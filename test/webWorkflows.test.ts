@@ -2,6 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Api } from 'grammy'
 import { ProductPriceModel } from '../src/models/ProductPrice.js'
+import { AdminAccessModel } from '../src/models/AdminAccess.js'
+import { TeamModel } from '../src/models/Team.js'
+import { UserModel } from '../src/models/User.js'
+import { ProPresenterDeviceModel } from '../src/models/ProPresenterDevice.js'
+import { auditLogService } from '../src/services/auditLog.service.js'
+import { teamOwnerTransferScreen } from '../src/screens/team.js'
 import { isTeamMember } from '../src/api/auth/teamAccess.js'
 import { serializeSubscription, serializeTeam } from '../src/api/serializers.js'
 import { WebError, clientAction } from '../src/api/client.js'
@@ -71,6 +77,63 @@ test('a workflow accepts only its own latest buttons and checks permissions', as
   const previous = await webFlow(api, actor, { token: more.token, action: back.index })
   assert.equal(previous.text, step.text)
   await assert.rejects(webFlow(api, actor, input), { status: 409 })
+})
+
+test('CRM transfers ownership to one active member and Telegram sees the new owner', async (t) => {
+  const admin = { id: 42, first_name: 'Admin' }
+  const teamId = '507f1f77bcf86cd799439011'
+  Object.assign(process.env, {
+    BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
+    PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test',
+  })
+  const team = {
+    name: 'Команда', ownerId: 10, subscriptions: new Map(),
+    members: [
+      { telegramId: 10, role: 'owner', status: 'active' },
+      { telegramId: 20, role: 'member', status: 'active' },
+      { telegramId: 30, role: 'member', status: 'pending' },
+      { telegramId: 40, role: 'member', status: 'active' },
+    ],
+    save: t.mock.fn(async () => {}),
+  }
+  const people = team.members.map(m => ({ telegramId: m.telegramId, fio: 'Участник ' + m.telegramId }))
+  t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  t.mock.method(TeamModel, 'findById', async () => team)
+  t.mock.method(UserModel, 'find', () => Object.assign([...people], { select: () => ({ lean: async () => people }) }))
+  t.mock.method(UserModel, 'exists', async () => true)
+  t.mock.method(ProPresenterDeviceModel, 'find', () => ({ sort: async () => [] }))
+  const log = t.mock.method(auditLogService, 'createLog', async () => ({}))
+  const entry = { entry: 'teamCard', teamId }
+  const step = await webFlow(api, admin, entry)
+  assert.equal(step.card?.kind, 'team')
+  assert.deepEqual(step.card.members.filter(m => m.canOwn).map(m => m.id), [20, 40])
+  const transfer = { token: step.token, action: step.buttons.find(b => b.kind === 'owner')!.index }
+  for (const value of [undefined, '10', '30', '99', ['20', '40']]) {
+    await assert.rejects(webFlow(api, admin, { ...transfer, value }), { status: 422 })
+  }
+  team.members[3].status = 'pending'
+  await assert.rejects(webFlow(api, admin, { ...transfer, value: '40' }), { status: 409 })
+  assert.equal(team.save.mock.callCount(), 0)
+  const stale = await webFlow(api, admin, entry)
+  const confirm = { ...transfer, value: '20' }
+  const updated = await webFlow(api, admin, confirm)
+  assert.equal(updated.card?.kind, 'team')
+  assert.equal(updated.card.owner.id, 20)
+  assert.deepEqual(team.members.map(m => m.role), ['member', 'owner', 'member', 'member'])
+  await assert.rejects(webFlow(api, admin, confirm), { status: 409 })
+  await assert.rejects(webFlow(api, admin, { ...confirm, token: stale.token }), { status: 409 })
+  assert.equal(team.save.mock.callCount(), 1)
+  assert.equal(log.mock.calls[0].arguments[0].actorTelegramId, admin.id)
+  await assert.rejects(teamOwnerTransferScreen(10, teamId), /только владелец/)
+  assert.match((await teamOwnerTransferScreen(20, teamId)).caption!, /Выберите участника/)
+
+  Object.defineProperty(AdminAccessModel.db, 'readyState', { value: 1, configurable: true })
+  t.after(() => { Reflect.deleteProperty(AdminAccessModel.db, 'readyState') })
+  t.mock.method(AdminAccessModel, 'findOne', () => ({ lean: async () => ({ role: 'admin', permissions: ['teams.view'] }) }))
+  const reader = await webFlow(api, actor, entry)
+  await assert.rejects(webFlow(api, actor, { entry: 'userCard', teamId: '10' }), { status: 403 })
+  await assert.rejects(webFlow(api, actor, { token: reader.token, action: transfer.action, value: '10' }), { status: 403 })
+  assert.equal(team.ownerId, 20)
 })
 
 test('web broadcast saves an album with one caption and waits for preview', async (t) => {

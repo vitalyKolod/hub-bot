@@ -1274,9 +1274,6 @@ body:has(dialog[open]) {
     padding: 4px;
     margin-inline: -4px;
   }
-  .backlink[href='/']:has(+ .heading) {
-    display: none;
-  }
 }
 @media (min-width: 981px) and (max-height: 749px) {
   .rail:has(.crm-links) {
@@ -3207,6 +3204,22 @@ button.approve:hover {
     }
   }
 }
+.ticket-list { container-type: inline-size; }
+.ticket-list .row > svg { flex: none; }
+.ticket-summary, .ticket-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.ticket-meta { flex: none; flex-direction: column; align-items: flex-end; gap: 4px; }
+.ticket-meta small { margin: 0; }
+.ticket-list .badge { white-space: nowrap; flex: none; max-width: none; padding: 3px 8px; }
+@container (max-width: 460px) {
+  .ticket-summary { flex-direction: column; align-items: flex-start; gap: 5px; }
+  .ticket-meta { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+  .ticket-meta small { font-size: 11px; }
+}
 .ticket-person {
   flex: none;
   display: inline-flex;
@@ -3243,9 +3256,8 @@ button.approve:hover {
 /* Keep the shell in place while only the workspace changes. */
 @media (min-width: 981px) { html { scrollbar-gutter: stable; } }
 .rail .hub-section, .rail:has(.crm-links) ~ .workspace > .page { animation: none; }
-@media (max-width: 980px) {
-  .dock a[href="/support"] { color: #8dd2ff; }
-}
+a[href="/support"] { --tone: var(--accent); }
+.dock a[href="/support"] { color: var(--accent); }
 @media (max-width: 359px) {
   .mobile-header .toolbar { gap: 4px; }
   .mobile-header .toolbar :is(.icon-btn, .cart-link) { width: 38px; }
@@ -3254,7 +3266,7 @@ button.approve:hover {
 .dock a { min-width: 0; position: relative; }
 .dock .payment-count { white-space: nowrap; width: max-content; padding: 0 4px; position: absolute; top: 0; left: calc(50% + 6px); min-width: 16px; height: 16px; font-size: 10px; }
 .dock:not(.crm-dock) a[aria-current] { color: #fff; background: #ffffff10; border-radius: 12px; }
-.dock:not(.crm-dock) a[href="/support"][aria-current] { background: #8dd2ff20; color: #9edbff; }
+.dock:not(.crm-dock) a[href="/support"][aria-current] { background: #ff812e20; color: var(--accent); }
 .dock .profile-active { color: var(--accent); }
 @media (max-width: 440px) {
   .dock.crm-dock { gap: 0; }

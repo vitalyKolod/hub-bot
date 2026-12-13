@@ -1125,7 +1125,10 @@ async function showTeamCard(
     const person = (id: number) => ({ id, name: byId.get(id)?.fio || 'Без имени', username: byId.get(id)?.username })
     web.card = {
       kind: 'team', id: teamId, name: team.name, owner: person(team.ownerId),
-      members: team.members.map(m => person(m.telegramId)),
+      members: team.members.map(m => ({
+        ...person(m.telegramId),
+        canOwn: m.telegramId !== team.ownerId && m.status === 'active' && byId.has(m.telegramId),
+      })),
       devices: devices.map(d => d.name + ' · поток №' + d.flowNumber),
       products: TEAM_PRODUCT_IDS.map(id => {
         const sub = team.subscriptions.get(id)

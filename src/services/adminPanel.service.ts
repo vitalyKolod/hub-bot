@@ -400,17 +400,22 @@ export async function adminDeleteTeam(teamId: string, adminTelegramId?: number) 
 export async function adminTransferOwnership(
   teamId: string,
   newOwnerTelegramId: number,
-  adminTelegramId?: number
+  adminTelegramId?: number,
+  selection?: { expectedOwnerId: number }
 ) {
   const team = await TeamModel.findById(teamId)
+  // Telegram accepts an arbitrary ID. A CRM selection must still match the displayed team.
+  const member = team?.members.find(m => m.telegramId === newOwnerTelegramId)
+  if (selection && (team?.ownerId !== selection.expectedOwnerId ||
+    newOwnerTelegramId === selection.expectedOwnerId || member?.status !== 'active')) return null
   if (!team) throw new Error('Команда не найдена')
   if (!(await UserModel.exists({ telegramId: newOwnerTelegramId }))) {
+    if (selection) return null
     throw new Error('Пользователь не найден')
   }
 
   const previousOwnerTelegramId = team.ownerId
-  const isMember = team.members.some((m: any) => m.telegramId === newOwnerTelegramId)
-  if (!isMember) {
+  if (!member) {
     team.members.push({ telegramId: newOwnerTelegramId, role: 'owner', status: 'active' } as any)
   }
 
@@ -423,7 +428,7 @@ export async function adminTransferOwnership(
 
   team.ownerId = newOwnerTelegramId
   await saveTeam(team)
-  if (!isMember) {
+  if (!member) {
     await auditLogService.createLog({
       type: 'team.member_added',
       ...adminAuditActor(adminTelegramId),

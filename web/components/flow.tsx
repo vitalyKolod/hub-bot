@@ -296,6 +296,7 @@ type Props = {
 }
 export function FlowButton({ label, entry, context, teamId, product, secondary, disabled, trigger, inline = false }: Props) {
   const ref = useRef<HTMLDivElement>(null),
+    toast = useToast(),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
   const previousHeight = useRef(0)
@@ -460,7 +461,11 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                 ) : step.card ? (
                   <RecordCard context={context} card={step.card} buttons={step.buttons} busy={action.isPending}
                     copy={step.card.kind === 'user' ? <CopyId value={String(step.card.person.id)} /> : undefined}
-                    run={(button, value) => action.mutate({ data: { token: step.token, action: button.index, value } })} />
+                    run={(button, value) => action.mutate({ data: { token: step.token, action: button.index, value } },
+                      button.kind === 'owner' ? {
+                        onSuccess: () => toast('Владение передано'),
+                        onError: error => toast(error.message),
+                      } : undefined)} />
                 ) : inline && clean(step.text).trim() === label ? null : mode === 'receipt' ? (
                   <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
                 ) : (
