@@ -33,7 +33,7 @@ export function ProductIcon({ id }: { id: string }) {
   return (
     <span className="product-icon" aria-hidden>
       {Object.hasOwn(colors, id) ? (
-        <Image src={'/icons/' + id + '.svg'} width={64} height={64} alt="" unoptimized />
+        <Image src={id === 'cgs' ? '/icons/cgs.png' : '/icons/' + id + '.svg'} width={64} height={64} alt="" unoptimized />
       ) : (
         <Fallback size={22} color="#ff812e" />
       )}

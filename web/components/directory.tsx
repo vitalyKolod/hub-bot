@@ -2,7 +2,7 @@
 import { UserAvatar } from './user-avatar'
 import { useEffect, useState } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -49,6 +49,14 @@ const groups = {
   admin: 'Администраторы',
   errors: 'Ошибки',
 }
+const eventIcons: Record<string, typeof History> = {
+  user: UserRound, team: UsersRound, payment: ReceiptText, subscription: Layers3,
+  access: KeyRound, support: Headphones, propresenter: MonitorPlay, yandex360: Mail, admin: ShieldCheck,
+}
+function LogIcon({ type }: { type: string }) {
+  const Icon = type === 'user.registered' ? UserPlus : eventIcons[type.split('.')[0]] ?? History
+  return <Icon size={20} className="shrink-0" aria-hidden />
+}
 function teamInitials(name: string) {
   const letters = name.split(/[\s·,]+/).flatMap((word) => word.match(/\p{L}/u) ?? [])
   if (!letters.length) return name.match(/\p{N}/u)?.[0] ?? '?'
@@ -61,7 +69,7 @@ function Details({ row: r }: { row: Row }) {
     return (
       <>
         <div className="identity">
-          <History size={21} />
+          <LogIcon type={r.type} />
           <div>
             <strong>{r.title}</strong>
             <small>

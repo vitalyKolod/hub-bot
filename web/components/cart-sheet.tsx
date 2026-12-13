@@ -4,12 +4,12 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { RefObject } from 'react'
 import { ShoppingCart, Trash2, UsersRound } from 'lucide-react'
-import { count, useAction, useProducts } from '@/lib/data'
+import { count, useHub, useProducts } from '@/lib/data'
 import type { Team } from '@/lib/types'
 import { FlowButton } from './flow'
 import { ProductIcon } from './subscription-card'
 import { price } from './product-card'
-import { useToast } from './toast'
+import { useCartChange } from '@/lib/cart'
 import { Button } from './ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetClose } from './ui/sheet'
 import { ErrorState } from './ui'
@@ -56,8 +56,8 @@ export function CartSheet({ team, open, close, trigger }: Props) {
 
 function CartContents({ team }: { team: Team }) {
   const products = useProducts(),
-    toast = useToast(),
-    remove = useAction(() => toast('Убрано из корзины', 'cart'))
+    { busyProducts } = useHub(),
+    remove = useCartChange(team.id)
   const path = usePathname()
   const items = team.cart.map((item) => ({ ...item, p: products.data?.find((p) => p.id === item.product) }))
   const total = items.reduce((sum, i) => sum + (i.p?.priceRub ?? 0), 0)
@@ -97,10 +97,8 @@ function CartContents({ team }: { team: Team }) {
                   variant="ghost"
                   size="icon-lg"
                   aria-label={'Убрать ' + (p?.name || product)}
-                  disabled={remove.isPending}
-                  onClick={() =>
-                    remove.mutate({ path: '/api/teams/' + team.id + '/cart', body: { remove: id } })
-                  }
+                  disabled={busyProducts.includes(product)}
+                  onClick={() => remove.mutate({ product, remove: id })}
                 >
                   <Trash2 className="size-[18px]" />
                 </Button>
@@ -121,7 +119,7 @@ function CartContents({ team }: { team: Team }) {
           entry="checkout"
           teamId={team.id}
           label="Оформить заказ"
-          disabled={remove.isPending || missing || !items.length}
+          disabled={busyProducts.length > 0 || missing || !items.length}
         />
       </footer>
     </>

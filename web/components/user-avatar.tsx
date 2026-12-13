@@ -30,7 +30,9 @@ export function UserAvatar({ id, name, size = 'normal' }: {
     queryKey: ['telegram-photo', me.telegramId, path],
     enabled: !direct && (own || me.permissions.includes('users.view')),
     queryFn: ({ signal }) => loadPhoto(path, signal),
-    staleTime: 300000,
+    staleTime: 'static',
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
     retry: false,
   })
   const src = direct || photo.data
