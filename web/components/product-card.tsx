@@ -18,13 +18,12 @@ export function price(product: Product) {
 }
 
 export function CartAction({ product, compact = false }: { product: Product; compact?: boolean }) {
-  const { team, openCart } = useHub(),
+  const { team } = useHub(),
     toast = useToast()
   const toggle = useAction(() => toast(added ? 'Убрано из корзины' : 'Добавлено в корзину', 'cart'))
-  if (!product.cartable) return null
-  const owner = team?.viewerRole === 'owner'
-  const added = owner && team.cart.find((i) => i.product === product.id)
-  const label = !owner ? 'Выбрать команду для корзины' : added ? 'Убрать из корзины' : 'Добавить в корзину'
+  if (!product.cartable || team?.viewerRole !== 'owner') return null
+  const added = team.cart.find((i) => i.product === product.id)
+  const label = added ? 'Убрать из корзины' : 'Добавить в корзину'
   return (
     <Button
       variant="ghost"
@@ -34,7 +33,7 @@ export function CartAction({ product, compact = false }: { product: Product; com
       aria-label={label + ' · ' + product.name}
       title={label}
       disabled={toggle.isPending}
-      onClick={!owner ? openCart : () =>
+      onClick={() =>
         toggle.mutate({
           path: '/api/teams/' + team.id + '/cart',
           body: added ? { remove: added.id } : { product: product.id },
@@ -46,7 +45,7 @@ export function CartAction({ product, compact = false }: { product: Product; com
         ? added && <Check className="cart-tick size-3.5" strokeWidth={3} />
         : added
           ? 'Убрать из корзины'
-          : owner ? 'В корзину' : 'Выбрать команду для корзины'}
+          : 'В корзину'}
     </Button>
   )
 }

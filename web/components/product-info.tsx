@@ -46,7 +46,9 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
             Написать в поддержку
           </Link>
         ) : !team ? (
-          p.cartable ? <CartAction product={p} /> : <Link className="accent-button" href="/teams">Добавить команду</Link>
+          <Link className="accent-button" href="/teams">
+            Добавить команду
+          </Link>
         ) : (
           <>
             {p.cartable &&
@@ -70,7 +72,7 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
               <FlowButton entry="team_propresenter" label="Устройства и чаты потоков" teamId={team.id} />
             )}
             {team.viewerRole !== 'owner' ? (
-              p.cartable ? <CartAction product={p} /> : <p className="muted">Оплатить подписку может владелец команды.</p>
+              <p className="muted">Оплатить подписку может владелец команды.</p>
             ) : !p.cartable && sub?.status === 'pending' ? (
               <Link href="/payments" className="textlink">
                 Платёж на проверке

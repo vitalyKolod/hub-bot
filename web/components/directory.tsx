@@ -2,7 +2,7 @@
 import { UserAvatar } from './user-avatar'
 import { useEffect, useState } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, ExternalLink, History } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -126,19 +126,29 @@ function Details({ row: r }: { row: Row }) {
         <div>{r.city || 'Город не указан'}</div>
         <small>{r.church}</small>
       </div>
-      <div className="actions">
+      <div className="actions user-actions">
         <a
           className="textlink"
+          title={r.username ? '@' + r.username : 'Telegram'}
           target="_blank"
           rel="noreferrer"
           href={
             r.username ? 'https://t.me/' + encodeURIComponent(r.username) : 'tg://user?id=' + r.telegramId
           }
         >
-          {r.username ? '@' + r.username : 'Telegram'}
+          <span>{r.username ? '@' + r.username : 'Telegram'}</span>
           <ExternalLink size={13} />
         </a>
-        <FlowButton secondary label="Профиль" teamId={String(r.telegramId)} entry="userCard" />
+        <FlowButton
+          label="Профиль"
+          teamId={String(r.telegramId)}
+          entry="userCard"
+          trigger={
+            <button className="icon-btn" title="Профиль" aria-label={'Профиль · ' + (r.fio || r.username || r.telegramId)}>
+              <UserRound size={18} />
+            </button>
+          }
+        />
       </div>
     </>
   )

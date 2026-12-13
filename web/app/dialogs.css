@@ -1015,45 +1015,32 @@ button.view-check:hover {
   }
 }
 .person-summary {
-  display: grid;
-  gap: 8px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   font-size: 13px;
   overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
 }
-.person-summary > div {
-  grid-column: 1/-1;
-}
-.person-summary strong {
-  font-size: 16px;
-}
-.person-summary > span {
+.person-heading {
   display: flex;
   align-items: center;
-  gap: 9px;
-  color: #dedee3;
-  background: #202123;
-  border-radius: 11px;
-  padding: 11px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
 }
-.person-summary > span svg {
-  width: 16px;
-  flex: none;
-  color: var(--sky);
+.person-heading strong {
+  flex: 1 1 140px;
+  font-size: 16px;
 }
-.person-summary > span:nth-child(3) svg {
-  color: #c3a6ff;
+.person-summary dl {
+  display: grid;
+  grid-template-columns: minmax(100px, 26%) minmax(0, 1fr);
+  gap: 10px 14px;
 }
-.person-summary > span:nth-child(4) svg {
-  color: #ffb675;
+.person-summary dt {
+  color: var(--muted);
 }
-.person-summary > span:nth-child(5) svg {
-  color: var(--success);
-}
-.person-summary > div:last-child {
-  padding: 6px;
-  color: #c4c4c8;
-  line-height: 1.75;
+.person-summary dd {
+  white-space: pre-line;
 }
 .flow-options[data-profile] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1068,7 +1055,6 @@ button.view-check:hover {
   color: var(--sky);
 }
 @media (max-width: 500px) {
-  .person-summary,
   .flow-options[data-profile] {
     grid-template-columns: minmax(0, 1fr);
   }
