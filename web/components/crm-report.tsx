@@ -3,11 +3,11 @@
 import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { CalendarDays, ChartNoAxesCombined, ChevronLeft, ChevronRight, Wallet } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, ChartNoAxesCombined, ChevronLeft, ChevronRight, Wallet } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useData, initials } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
-import { Choice } from './controls'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { ErrorState } from './ui'
 
 const labels = {
@@ -20,7 +20,7 @@ const series = { starts: '#a597ff', registrations: '#ff812e' }
 const palette: Record<string, string> = {
   СБП: '#ff893c', Карта: '#a597ff', Криптовалюта: '#65d6b0', Другое: '#80caff',
 }
-const presets = { 1: 'Сегодня', 7: '7 дней', 14: '14 дней', 30: '30 дней', 90: '90 дней', custom: 'Свой период' }
+const presets: Record<string, string> = { 1: 'Сегодня', 7: '7 дней', 14: '14 дней', 30: '30 дней', 90: '90 дней' }
 
 type Dates = { from: string; to: string }
 type Amounts = { rub: number; usd: number }
@@ -87,18 +87,11 @@ function DateField({ start, text, today, change }: {
   )
 }
 
-function Period({
-  report, preset, change,
-}: {
-  report: Report
-  preset: string
-  change: (params: string) => void
-}) {
+function DateRange({ report, change }: { report: Report; change: (params: string) => void }) {
   const [first, setFirst] = useState(fullDate(report.from))
   const [last, setLast] = useState(fullDate(report.to))
   const from = asDate(first)
   const to = asDate(last)
-  const [edit, setEdit] = useState(false)
   const error = !from || !to ? 'Укажи даты в формате ДД.ММ.ГГГГ.'
     : from > to ? 'Начало периода должно быть не позже конца.'
     : to > report.today ? 'Выбери дату не позже сегодняшней.' : ''
@@ -110,34 +103,59 @@ function Period({
         if (!error) change(new URLSearchParams({ from, to }).toString())
       }}
     >
-      <div className="period-name"><CalendarDays size={18} />Период <span>МСК</span></div>
-      <Choice
-        label="Период"
-        value={edit ? 'custom' : preset}
-        options={presets}
-        change={(value) => {
-          if (value === 'custom') return setEdit(true)
-          setEdit(false)
-          if (value === preset) {
-            setFirst(fullDate(report.from))
-            setLast(fullDate(report.to))
-          }
-          change('days=' + value)
-        }}
-      />
-      <DateField start text={first} today={report.today} change={(v) => { setEdit(true); setFirst(v) }} />
-      <DateField text={last} today={report.today} change={(v) => { setEdit(true); setLast(v) }} />
+      <DateField start text={first} today={report.today} change={setFirst} />
+      <DateField text={last} today={report.today} change={setLast} />
       <button type="submit" className="secondary-button" disabled={!!error}>Показать</button>
       {error && <span role="alert">{error}</span>}
     </form>
   )
 }
 
-function Audience({ data, open }: { data: Activity; open: Open }) {
+type PeriodProps = {
+  title: string
+  report: Report
+  params: string
+  change: (value: string) => void
+  reset?: () => void
+}
+
+function Period({ title, report, params, change, reset }: PeriodProps) {
+  const [open, setOpen] = useState(false)
+  const [manual, setManual] = useState(false)
+  const days = new URLSearchParams(params).get('days')
+  const label = days ? presets[days] : fullDate(report.from) + ' – ' + fullDate(report.to)
+  function apply(value: string) {
+    setOpen(false)
+    change(value)
+  }
+  return (
+    <Popover open={open} onOpenChange={(value) => { setOpen(value); setManual(false) }}>
+      <PopoverTrigger className="period-trigger" data-local={!!reset} aria-label={title + ', ' + label}>
+        <CalendarDays size={16} />{label}<ChevronDown size={15} />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="period-options" aria-label={title}>
+        {!manual && reset && (
+          <button className="period-reset" onClick={() => { setOpen(false); reset() }}>Вернуть общий период</button>
+        )}
+        {!manual && Object.entries(presets).map(([value, name]) => (
+          <button key={value} aria-pressed={days === value} onClick={() => apply('days=' + value)}>
+            {name}{days === value && <Check size={16} />}
+          </button>
+        ))}
+        <button aria-expanded={manual} onClick={() => setManual(!manual)}>
+          {manual ? 'К списку периодов' : 'Выбрать даты'} <CalendarDays size={16} />
+        </button>
+        {manual && <DateRange report={report} change={apply} />}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function Audience({ data, open, period }: { data: Activity; open: Open; period: PeriodProps }) {
   const keys = Object.keys(series) as (keyof typeof series)[]
   return (
     <section className="card report-card">
-      <h2><ChartNoAxesCombined />Аудитория</h2>
+      <header><h2><ChartNoAxesCombined />Аудитория</h2><Period {...period} /></header>
       <div className="report-counts">
         {keys.map((kind) => (
           <button key={kind} onClick={() => open({ kind })}>
@@ -186,11 +204,11 @@ function Audience({ data, open }: { data: Activity; open: Open }) {
   )
 }
 
-function Revenue({ data, open }: { data: Payments; open: Open }) {
+function Revenue({ data, open, period }: { data: Payments; open: Open; period: PeriodProps }) {
   const methods = data.methods.map((item) => ({ ...item, fill: palette[item.name] }))
   return (
     <section className="card report-card">
-      <h2><Wallet />Оплаты</h2>
+      <header><h2><Wallet />Оплаты</h2><Period {...period} /></header>
       <div className="report-counts revenue">
         <button onClick={() => open({ kind: 'payments' })}>
           <span>Подтверждено</span>
@@ -288,29 +306,60 @@ function Details({ selection, dates }: { selection: Selection; dates: Dates }) {
   )
 }
 
-export function CrmReport() {
-  const [params, setParams] = useState('days=14')
-  const [selection, select] = useState<Selection>()
+function useReport(params: string) {
   const path = '/api/admin/analytics?' + params
-  const report = useQuery({
+  return useQuery({
     queryKey: [path], queryFn: () => api<Report>(path),
-    placeholderData: keepPreviousData, refetchInterval: 30000,
+    placeholderData: keepPreviousData, refetchInterval: 30000, staleTime: 30000,
   })
+}
+
+function Panel({ kind, common }: { kind: 'audience' | 'payments'; common: string }) {
+  const [local, setLocal] = useState('')
+  const [selection, select] = useState<Selection>()
+  const params = local || common
+  const report = useReport(params)
   const data = report.data
   if (!data) return report.error
     ? <ErrorState retry={report.refetch} message={report.error.message} />
     : <div className="skeleton h-64" />
-  const preset = new URLSearchParams(params).get('days') || 'custom'
+  const period = {
+    title: kind === 'audience' ? 'Период для аудитории' : 'Период для оплат',
+    params, report: data,
+    change: (value: string) => setLocal(value === common ? '' : value),
+    reset: local ? () => setLocal('') : undefined,
+  }
   return (
-    <div className="crm-report">
-      <Period key={data.from + data.to + preset} report={data} preset={preset} change={setParams} />
-      <div className="report-panels" aria-busy={report.isPlaceholderData}>
-        {data.audience && <Audience data={data.audience} open={select} />}
-        {data.payments && <Revenue data={data.payments} open={select} />}
-      </div>
+    <div className="report-panel" aria-busy={report.isPlaceholderData}>
+      {kind === 'audience' && data.audience && <Audience data={data.audience} open={select} period={period} />}
+      {kind === 'payments' && data.payments && <Revenue data={data.payments} open={select} period={period} />}
       <Dialog open={!!selection} onOpenChange={(open) => { if (!open) select(undefined) }}>
         {selection && <Details selection={selection} dates={data} />}
       </Dialog>
+    </div>
+  )
+}
+
+export function CrmReport() {
+  const [common, setCommon] = useState({ params: 'days=14', revision: 0 })
+  const { params } = common
+  const report = useReport(params)
+  const data = report.data
+  if (!data) return report.error
+    ? <ErrorState retry={report.refetch} message={report.error.message} />
+    : <div className="skeleton h-64" />
+  return (
+    <div className="crm-report">
+      <div className="report-common">
+        <strong>Общий период</strong>
+        <span>{fullDate(data.from)} – {fullDate(data.to)} · МСК</span>
+        <Period title="Общий период" report={data} params={params}
+          change={(value) => setCommon({ params: value, revision: common.revision + 1 })} />
+      </div>
+      <div className="report-panels" key={common.revision}>
+        {data.audience && <Panel kind="audience" common={params} />}
+        {data.payments && <Panel kind="payments" common={params} />}
+      </div>
     </div>
   )
 }
