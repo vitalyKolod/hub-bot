@@ -187,6 +187,15 @@ function PreviewBody({
   )
 }
 
+export function ReceiptViewer({ payment }: { payment: ReceiptPayment }) {
+  const [attempt, retry] = useState(0)
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const blob = await fetchFile('/api/admin/payments/' + payment.id + '/receipt', undefined, signal)
+    return receiptFile(blob, payment)
+  }, [payment])
+  return <PreviewBody key={payment.id + ':' + attempt} load={load} retry={() => retry(n => n + 1)} />
+}
+
 export function ReceiptActions({
   path,
   payment,

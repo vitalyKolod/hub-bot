@@ -19,6 +19,7 @@ import {
   CircleCheck,
   Download,
   FileUp,
+  X,
   LoaderCircle,
   Megaphone,
   PanelsTopLeft,
@@ -158,6 +159,32 @@ function VideoLesson({ token }: { token: string }) {
     </div>
   )
 }
+function BroadcastFiles() {
+  const input = useRef<HTMLInputElement>(null)
+  const [files, setFiles] = useState<string[]>([])
+  return (
+    <div className="broadcast-attachments">
+      <label className="flow-file">
+        <FileUp size={18} />
+        <span aria-live="polite">
+          {files.length > 1 ? `Выбрано файлов · ${files.length}` : files[0] || 'Документ или до 10 фото и видео MP4'}
+        </span>
+        <input ref={input} type="file" multiple name="file" aria-label="Прикрепить файлы"
+          onChange={event => setFiles(Array.from(event.currentTarget.files ?? [], file => file.name))}
+        />
+      </label>
+      {files.length > 0 && (
+        <button type="button" className="icon-button" aria-label="Убрать вложения" onClick={() => {
+          if (input.current) input.current.value = ''
+          setFiles([])
+        }}>
+          <X size={16} />
+        </button>
+      )}
+    </div>
+  )
+}
+
 function clean(text: string) {
   return text
     .replace(
@@ -461,6 +488,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     ) : (
                       (mode === 'text' || mode === 'broadcast') && (
                         <Textarea
+                          className={mode === 'broadcast' ? 'broadcast-text' : undefined}
                           aria-label="Ответ"
                           placeholder={
                             mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
@@ -471,26 +499,15 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                         />
                       )
                     )}
-                    {mode !== 'text' && (
+                    {mode === 'broadcast' ? <BroadcastFiles /> : mode !== 'text' && (
                       <label className="field flow-file">
                         <FileUp size={20} />
-                        <span>
-                          {mode === 'broadcast'
-                            ? 'Документ или до 10 фото и видео MP4 · всего 8 МБ · копия в Telegram'
-                            : 'Файл до 8 МБ · копия в Telegram'}
-                        </span>
+                        <span>Файл до 8 МБ · копия в Telegram</span>
                         <input
                           type="file"
-                          multiple={mode === 'broadcast'}
-                          accept={
-                            mode === 'receipt'
-                              ? 'image/*,application/pdf'
-                              : mode === 'broadcast'
-                                ? undefined
-                                : 'image/*,video/mp4'
-                          }
+                          accept={mode === 'receipt' ? 'image/*,application/pdf' : 'image/*,video/mp4'}
                           name="file"
-                          required={mode !== 'broadcast'}
+                          required
                         />
                       </label>
                     )}

@@ -98,7 +98,7 @@ function Details({ row: r }: { row: Row }) {
           <TeamMark name={r.name} />
           <div>
             <strong>
-              {r.name} · {r.count}
+              <Link className="person-name" href={'/admin/teams/' + r.id}>{r.name} · {r.count}</Link>
             </strong>
             <small>
               <UserAvatar size="small" id={r.ownerId} name={r.owner || 'Владелец'} />
@@ -117,7 +117,6 @@ function Details({ row: r }: { row: Row }) {
             <small>Нет подписок</small>
           )}
         </div>
-        <Link className="secondary-button" href={'/admin/teams/' + r.id}><UsersRound size={16} />Управлять</Link>
       </>
     )
   return (
@@ -146,10 +145,6 @@ function Details({ row: r }: { row: Row }) {
           <span>{r.username ? '@' + r.username : 'Telegram'}</span>
           <ExternalLink size={13} />
         </a>
-        <Link href={'/admin/users/' + r.telegramId} className="icon-btn" title="Профиль"
-          aria-label={'Профиль · ' + (r.fio || r.username || r.telegramId)}>
-          <UserRound size={18} />
-        </Link>
       </div>
     </>
   )

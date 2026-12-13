@@ -32,7 +32,7 @@ export function Heading({
   children?: React.ReactNode
 }) {
   return (
-    <>
+    <header className="page-heading">
       <BackLink />
       <div className="heading">
         <h1>{title}</h1>
@@ -45,7 +45,7 @@ export function Heading({
         </div>
         {children}
       </div>
-    </>
+    </header>
   )
 }
 function BackLink() {

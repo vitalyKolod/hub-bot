@@ -64,7 +64,7 @@ test('all time starts with the earliest visible event and keeps old payments in 
 
 test('accepted cart items share a receipt, distinct payers, currencies and method details stay separate', async (t) => {
   const base = { userId: 1, acceptedAt: at, paymentMethod: 'Рубли — СБП (Т-Банк)', currency: 'rub' }
-  const cart = { ...base, telegramAdminMessageId: 17 }
+  const cart = { ...base, telegramAdminMessageId: 17, receipt: { type: 'photo', telegramFileId: 'private-file' } }
   const orders = [
     { ...cart, _id: 1, cartItemId: 'item1', amount: 150.25 },
     { ...cart, _id: 2, cartItemId: 'item2', amount: 49.75 },
@@ -85,11 +85,22 @@ test('accepted cart items share a receipt, distinct payers, currencies and metho
   const list = await reportDetails(admin, new URLSearchParams(dates + '&kind=payments&method=СБП'))
   assert.equal(list.total, 1)
   assert.equal(list.items[0].name, undefined)
+  const first = list.items[0]
+  assert.ok('payment' in first && first.payment)
+  assert.equal(first.payment.id, '1')
+  assert.equal(first.payment.amount, 200)
+  assert.ok(!JSON.stringify(list).includes('private-file'))
+  const history = await reportDetails(admin, new URLSearchParams(dates + '&kind=payments&payer=1'))
+  assert.equal(history.total, 2)
+  assert.ok(history.items.every(row => row.userId === 1))
   assert.equal(profiles.mock.callCount(), 0)
   await assert.rejects(reportDetails(admin, new URLSearchParams(dates + '&kind=starts')), { status: 403 })
   const payers = await reportDetails({ ...admin, permissions: ['payments.view', 'users.view'] },
     new URLSearchParams(dates + '&kind=payers'))
   assert.equal(payers.total, 2)
+  assert.ok('count' in payers.items[0] && payers.items[0].count === 2)
+  assert.equal('payment' in payers.items[0], false)
+  assert.equal('payment' in payers.items[1], false)
   assert.equal(payers.items[0].name, 'Тест')
   assert.ok('method' in payers.items[0] && payers.items[0].method.includes('TRC20'))
 })
