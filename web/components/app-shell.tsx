@@ -204,11 +204,12 @@ function CrmNavigation({ close }: { close?: () => void }) {
   )
 }
 function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () => void }) {
-  const { me } = useHub(),
+  const { me, team } = useHub(),
     path = usePathname()
   if (!mobile && path.startsWith('/admin') && me.permissions.length)
     return <CrmNavigation close={close} />
   function renderItem([href, label, Icon]: NavItem) {
+    if (href === '/cart' && team?.viewerRole !== 'owner') return null
     if (href === '/admin' && !me.permissions.length) return null
     if (mobile && href === '/profile' && path.startsWith('/admin') && me.permissions.length)
       return (
@@ -306,7 +307,8 @@ function Account({ close }: { close?: () => void }) {
 }
 export function CartLink() {
   const { team, openCart } = useHub()
-  const count = team?.viewerRole === 'owner' ? team.cart.length : 0
+  if (team?.viewerRole !== 'owner') return null
+  const count = team.cart.length
   return (
     <button onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
       <ShoppingCart size={21} />
@@ -458,12 +460,15 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         </div>
         <Navigation mobile />
         {!pathname.startsWith('/support') && !pathname.startsWith('/admin') && <ChatButton />}
-        <CartSheet
-          team={team}
-          open={cartPath === pathname || pathname === '/cart'}
-          close={closeCart}
-          trigger={trigger}
-        />
+        {team?.viewerRole === 'owner' && (
+          <CartSheet
+            key={team.id}
+            team={team}
+            open={cartPath === pathname || pathname === '/cart'}
+            close={closeCart}
+            trigger={trigger}
+          />
+        )}
       </InboxProvider>
     </Workspace.Provider>
   )

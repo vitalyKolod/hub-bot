@@ -2118,6 +2118,26 @@ body:has(dialog[open]) {
   gap: 8px;
   justify-content: flex-end;
 }
+.directory article .actions.user-actions {
+  flex-wrap: nowrap;
+  width: 100%;
+}
+.user-actions .textlink {
+  min-width: 0;
+}
+.user-actions .textlink span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.user-actions svg,
+.user-actions .icon-btn {
+  flex: none;
+}
+.directory .identity > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .directory .mini-mark {
   flex-wrap: wrap;
   gap: 3px;

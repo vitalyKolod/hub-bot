@@ -1,10 +1,8 @@
 'use client'
-import { useState, type ReactNode } from 'react'
-import { Search, Check, ChevronDown, X, ShieldQuestion } from 'lucide-react'
+import { type ReactNode } from 'react'
+import { Search, X, ShieldQuestion } from 'lucide-react'
 import { Input } from './ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
-import { Popover, PopoverTrigger, PopoverContent } from './ui/popover'
-import { Command, CommandInput, CommandList, CommandEmpty, CommandItem } from './ui/command'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -63,37 +61,18 @@ export function Choice({ label, value, options, change, icon, required }: Choice
   )
 }
 export function Combo({ value, change, options, label, children }: Choices & { children: ReactNode }) {
-  const [open, set] = useState(false)
   return (
-    <Popover open={open} onOpenChange={set}>
-      <PopoverTrigger aria-label={label} role="combobox" className="team-select">
+    <Select value={value} onValueChange={change}>
+      <SelectTrigger aria-label={label} className="team-select">
         {children}
-        <span>{options[value]}</span>
-        <ChevronDown size={16} />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="p-0 overflow-hidden rounded-2xl w-[min(90vw,320px)]">
-        <Command>
-          <CommandInput placeholder="Найти команду" />
-          <CommandList>
-            <CommandEmpty>Команда не найдена</CommandEmpty>
-            {Object.entries(options).map(([id, t]) => (
-              <CommandItem
-                key={id}
-                value={id}
-                keywords={[t]}
-                onSelect={() => {
-                  change(id)
-                  set(false)
-                }}
-              >
-                {t}
-                {value === id && <Check className="ml-auto text-orange-400" />}
-              </CommandItem>
-            ))}
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="end" position="popper" sideOffset={5}>
+        {Object.entries(options).map(([id, name]) => (
+          <SelectItem key={id} value={id}>{name}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 export function Confirm({

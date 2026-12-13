@@ -1,11 +1,11 @@
 'use client'
+import { UserAvatar } from './user-avatar'
 import { useEffect, useRef, useState, Fragment, useLayoutEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Copy,
   MapPin,
   Church,
-  AtSign,
   UserPlus,
   UserMinus,
   Trash2,
@@ -208,27 +208,18 @@ function profileFields(step?: Step) {
 function ProfileDetails({ data }: { data: NonNullable<ReturnType<typeof profileFields>> }) {
   return (
     <section className="person-summary">
-      <div className="between flex-wrap">
+      <div className="person-heading">
+        <UserAvatar id={Number(data.id)} name={data.name} />
         <strong>{data.name}</strong>
         <CopyId value={data.id} />
       </div>
-      <span>
-        <AtSign />
-        {data.username.replace(/^@/, '')}
-      </span>
-      <span>
-        <MapPin />
-        {data.city}
-      </span>
-      <span>
-        <Church />
-        {data.church}
-      </span>
-      <span>
-        <CircleCheck />
-        {data.registered ? 'Регистрация завершена' : 'Регистрация не завершена'}
-      </span>
-      <div className="whitespace-pre-wrap">{data.teams === '—' ? 'Нет команд' : data.teams}</div>
+      <dl>
+        <dt>Telegram</dt><dd>{data.username === '—' ? '—' : '@' + data.username.replace(/^@/, '')}</dd>
+        <dt>Город</dt><dd>{data.city}</dd>
+        <dt>Церковь</dt><dd>{data.church}</dd>
+        <dt>Регистрация</dt><dd>{data.registered ? 'Завершена' : 'Не завершена'}</dd>
+        <dt>Команды</dt><dd>{data.teams === '—' ? 'Нет команд' : data.teams.replace(/^• /gm, '')}</dd>
+      </dl>
     </section>
   )
 }
@@ -582,6 +573,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                     </button>
                   </form>
                 )}
+                {profile && <strong className="text-sm">Действия</strong>}
                 <div
                   className="flow-options"
                   data-access={access || undefined}
@@ -621,7 +613,9 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                           onClick={() => choose(b)}
                         >
                           <ActionIcon text={b.text} profile={!!profile} />
-                          {profile && clean(b.text) === 'Удалить юзера'
+                          {profile && ['ФИО', 'Город', 'Церковь'].includes(clean(b.text))
+                            ? 'Изменить ' + (clean(b.text) === 'ФИО' ? 'ФИО' : clean(b.text).toLowerCase())
+                            : profile && clean(b.text) === 'Удалить юзера'
                             ? 'Удалить пользователя'
                             : clean(b.text)}
                         </button>
