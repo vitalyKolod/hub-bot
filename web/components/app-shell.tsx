@@ -1,5 +1,5 @@
 'use client'
-import { FlowButton, CopyId } from './flow'
+import { FlowButton, CopyId, fetchFile } from './flow'
 import { Dialog, DialogTitle, DialogTrigger, DialogContent } from './ui/dialog'
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
@@ -10,7 +10,12 @@ import { ChatButton } from './support'
 import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
+  ArrowLeft,
+  ClipboardCheck,
   History,
+  Inbox as InboxIcon,
+  Mail,
+  MonitorPlay,
   LayoutDashboard,
   CircleUserRound,
   Headphones,
@@ -69,15 +74,35 @@ const navGroups = [
 type NavItem = (typeof navGroups)[number]['items'][number]
 const nav = navGroups.flatMap<NavItem>((group) => group.items)
 const dockRoutes = new Set(['/', '/teams', '/subscriptions', '/catalog', '/profile'])
-const crmNav = [
-  ['/admin', 'Обзор CRM', LayoutDashboard, ''],
-  ['/admin/users', 'Пользователи', CircleUserRound, 'users.view'],
-  ['/admin/teams', 'Команды', UsersRound, 'teams.view'],
-  ['/admin/payments', 'Платежи', ReceiptText, 'payments.view'],
-  ['/admin/support', 'Обращения', Headphones, 'support.view'],
-  ['/admin/review', 'Проверки', ShieldCheck, 'requests.view'],
-  ['/admin/logs', 'Журнал действий', History, 'logs'],
-  ['/', 'В кабинет', House, ''],
+const crmGroups = [
+  {
+    title: '',
+    items: [
+      ['/admin', 'Обзор CRM', LayoutDashboard, ''],
+      ['/admin/users', 'Пользователи', CircleUserRound, 'users.view'],
+      ['/admin/teams', 'Команды', UsersRound, 'teams.view'],
+      ['subscriptions', 'Подписки и цены', Layers3, 'subscriptions.view'],
+      ['/admin/payments', 'Платежи', ReceiptText, 'payments.view'],
+    ],
+  },
+  {
+    title: 'Сервисы',
+    items: [
+      ['streams', 'Потоки ProPresenter', MonitorPlay, 'streams.view'],
+      ['requests', 'Заявки на поток', InboxIcon, 'requests.view'],
+      ['yandex', 'Яндекс 360', Mail, 'streams.view'],
+    ],
+  },
+  {
+    title: 'Управление',
+    items: [
+      ['/admin/review', 'Проверки', ClipboardCheck, 'requests.view'],
+      ['/admin/support', 'Обращения', Headphones, 'support.view'],
+      ['lessons', 'Уроки', BookOpen, 'tutorials.view'],
+      ['admins', 'Администраторы', ShieldCheck, 'admins.view'],
+      ['/admin/logs', 'Логи', History, 'logs'],
+    ],
+  },
 ] as const
 function Brand() {
   return (
@@ -105,48 +130,74 @@ function NavigationPending() {
   const { pending } = useLinkStatus()
   return pending ? <span className="nav-pending" aria-hidden /> : null
 }
+function CrmNavigation({ close }: { close?: () => void }) {
+  const { me } = useHub()
+  const path = usePathname()
+  return (
+    <>
+      <nav className="links hub-links crm-links" aria-label="Меню CRM">
+        {crmGroups.map(({ title, items }) => {
+          const visible = items.filter(([key, , , permission]) =>
+            permission === 'logs'
+              ? me.canReadLogs
+              : !permission ||
+                me.permissions.includes(permission) ||
+                (key === '/admin/review' && me.permissions.includes('streams.view')),
+          )
+          if (!visible.length) return null
+          return (
+            <div className="hub-section" key={title}>
+              {title && <div className="hub-section-title">{title}</div>}
+              {visible.map(([key, label, Icon]) => {
+                const content = (
+                  <>
+                    <Icon size={19} />
+                    {label}
+                  </>
+                )
+                if (!key.startsWith('/'))
+                  return (
+                    <FlowButton
+                      key={key}
+                      entry={key}
+                      label={label}
+                      trigger={<button type="button">{content}</button>}
+                    />
+                  )
+                const current = path === key || (key !== '/admin' && path.startsWith(key + '/'))
+                return (
+                  <Link key={key} href={key} aria-current={current ? 'page' : undefined} onClick={close}>
+                    {content}
+                    <NavigationPending />
+                    {key === '/admin/support' && <SupportCount admin />}
+                    {key === '/admin/payments' && <PaymentCount />}
+                  </Link>
+                )
+              })}
+            </div>
+          )
+        })}
+      </nav>
+      <div className="crm-return">
+        <Link href="/" onClick={close}>
+          <ArrowLeft size={18} />
+          В кабинет
+        </Link>
+      </div>
+    </>
+  )
+}
 function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () => void }) {
   const { me } = useHub(),
     path = usePathname()
   if (!mobile && path.startsWith('/admin') && me.permissions.length)
-    return (
-      <nav className="links">
-        {crmNav.map(([href, title, Icon, permission]) => {
-          if (
-            permission &&
-            !(permission === 'logs'
-              ? me.canReadLogs
-              : me.permissions.includes(permission) ||
-                (href === '/admin/review' && me.permissions.includes('streams.view')))
-          )
-            return null
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={
-                path === href || (href === '/admin/support' && path.startsWith('/admin/support/'))
-                  ? 'page'
-                  : undefined
-              }
-              onClick={close}
-            >
-              <Icon size={20} />
-              <NavigationPending />
-              {title}
-              {href === '/admin/support' && <SupportCount admin />}
-              {href === '/admin/payments' && <PaymentCount />}
-            </Link>
-          )
-        })}
-      </nav>
-    )
+    return <CrmNavigation close={close} />
   function renderItem([href, label, Icon]: NavItem) {
     if (href === '/admin' && !me.permissions.length) return null
     if (mobile && href === '/profile' && path.startsWith('/admin') && me.permissions.length)
       return (
         <AdminAccount key={href}>
-          <ShieldCheck size={20} />
+          <ProfileAvatar small />
           Профиль
         </AdminAccount>
       )
@@ -161,8 +212,8 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
           if (!mobile) close?.()
         }}
       >
-        {mobile && href === '/profile' && me.avatarUrl ? (
-          <Image alt="" unoptimized className="rounded-full" src={me.avatarUrl} width={21} height={21} />
+        {mobile && href === '/profile' ? (
+          <ProfileAvatar small />
         ) : (
           <Icon size={20} />
         )}
@@ -215,13 +266,36 @@ function AdminAccount({ children, className }: { children: React.ReactNode; clas
     </Dialog>
   )
 }
+function ProfileAvatar({ small = false }: { small?: boolean }) {
+  const { me } = useHub()
+  const [failed, setFailed] = useState<string>()
+  const size = small ? 21 : 41
+  const src = me.avatarUrl
+  if (src && src !== failed)
+    return (
+      <Image
+        src={src}
+        alt=""
+        unoptimized
+        width={size}
+        height={size}
+        className="shrink-0 rounded-full object-cover"
+        onError={() => setFailed(src)}
+      />
+    )
+  return (
+    <span className={small ? 'avatar avatar-small' : 'avatar'} aria-hidden>
+      {initials(me.fio || me.username || 'Профиль')}
+    </span>
+  )
+}
 function Account({ close }: { close?: () => void }) {
   const { me } = useHub(),
     path = usePathname()
   const name = me.fio || me.username || 'Профиль'
   const content = (
     <>
-      <span className="avatar">{initials(name)}</span>
+      <ProfileAvatar />
       <span className="account-name">
         <strong>{name}</strong>
         <small>{me.username ? '@' + me.username : 'Telegram'}</small>
@@ -298,6 +372,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function Cabinet({ user, children }: { user: User; children: React.ReactNode }) {
   const teams = useData<Team[]>('/api/teams', 10000)
   const client = useQueryClient()
+  const [photo, setPhoto] = useState<string>()
+  useEffect(() => {
+    if (user.avatarUrl) return
+    const controller = new AbortController()
+    let url: string | undefined
+    fetchFile('/api/me/avatar', undefined, controller.signal)
+      .then((file) => {
+        if (controller.signal.aborted || !file.size) return
+        url = URL.createObjectURL(file)
+        setPhoto(url)
+      })
+      .catch(() => {}) // Telegram may hide a profile photo. Keep the initials.
+    return () => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [user.avatarUrl])
   useEffect(() => {
     void client.prefetchQuery(productQuery)
   }, [client])
@@ -345,8 +436,9 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
       </main>
     )
   const team = teams.data.find((t) => t.id === id) || teams.data[0]
+  const me = user.avatarUrl || !photo ? user : { ...user, avatarUrl: photo }
   return (
-    <Workspace.Provider value={{ me: user, teams: teams.data, team, select, openCart }}>
+    <Workspace.Provider value={{ me, teams: teams.data, team, select, openCart }}>
       <InboxProvider>
         <aside className="rail">
           <Brand />
@@ -370,7 +462,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
                 aria-describedby={undefined}
                 side="right"
               >
-                <SheetTitle>Меню ХАБ</SheetTitle>
+                <SheetTitle>{pathname.startsWith('/admin') ? 'Меню CRM' : 'Меню ХАБ'}</SheetTitle>
                 <Navigation close={() => setMenu(false)} />
                 <Account close={() => setMenu(false)} />
               </SheetContent>

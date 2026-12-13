@@ -1,7 +1,7 @@
 import type { Api } from 'grammy'
 import type { ResolvedAdminAccess } from '../services/adminAccess.service.js'
 import { ProPresenterVerificationModel } from '../models/ProPresenterVerification.js'
-import { ProPresenterDeviceRequestModel } from '../models/ProPresenterDevice.js'
+import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../models/ProPresenterDevice.js'
 import { TeamModel } from '../models/Team.js'
 import { syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
 import { WebError } from './client.js'
@@ -17,24 +17,38 @@ export async function reviewQueue(access: ResolvedAdminAccess) {
       ? ProPresenterVerificationModel.find({ status: 'pending' })
       : [],
   ])
-  const teams = await TeamModel.find({ _id: { $in: [...devices, ...streams].map((r) => r.teamId) } }).select(
-    'name',
+  const requests = [...devices, ...streams]
+  const replacements = devices.flatMap((r) =>
+    r.action === 'add' && r.replacesDeviceId && /^[a-f0-9]{24}$/i.test(r.replacesDeviceId)
+      ? [r.replacesDeviceId]
+      : [],
   )
+  const [teams, originals] = await Promise.all([
+    TeamModel.find({ _id: { $in: requests.map((r) => r.teamId) } }).select('name'),
+    replacements.length
+      ? ProPresenterDeviceModel.find({ _id: { $in: replacements }, status: 'active' }).select('name teamId flowNumber')
+      : [],
+  ])
   const names = new Map(teams.map((t) => [t.id, t.name]))
-  return [...devices, ...streams].map((r) => ({
-    id: r.id,
-    team: names.get(r.teamId) || r.teamId,
-    createdAt: r.createdAt,
-    kind: 'flowNumber' in r ? 'stream' : 'device',
-    title:
-      'flowNumber' in r
-        ? 'Подтверждение участия в потоке №' + r.flowNumber
-        : { add: 'Добавить', release: 'Освободить', move: 'Перенести' }[r.action] +
-          ' · ' +
-          r.deviceName +
-          ' · поток №' +
-          (r.toFlow || r.fromFlow),
-  }))
+  const active = new Map(originals.map((d) => [d.id, d]))
+  return requests.map((r) => {
+    const item = { id: r.id, team: names.get(r.teamId) || r.teamId, createdAt: r.createdAt }
+    if ('flowNumber' in r)
+      return { ...item, kind: 'stream', title: 'Подтверждение участия в потоке №' + r.flowNumber }
+    const details = r.deviceName + ' · поток №' + (r.toFlow || r.fromFlow)
+    if (r.action === 'add' && r.replacesDeviceId) {
+      const old = active.get(r.replacesDeviceId.toLowerCase())
+      const valid = old && old.teamId === r.teamId && old.flowNumber === r.toFlow
+      return {
+        ...item,
+        kind: 'device',
+        title: 'Замена устройства · ' + (valid ? old.name + ' на ' : '') + details,
+        blockedReason: valid ? undefined : 'В этом потоке больше нет устройства для замены. Заявку нужно отклонить, чтобы владелец команды мог подать новую.',
+      }
+    }
+    const action = { add: 'Добавить', release: 'Освободить', move: 'Перенести' }[r.action]
+    return { ...item, kind: 'device', title: action + ' · ' + details }
+  })
 }
 
 export type Review = {

@@ -1,14 +1,16 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Eye, LoaderCircle, Minus, Plus } from 'lucide-react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Button } from './ui/button'
 import { fetchFile, FileButton } from './flow'
+import { receiptFile, type ReceiptPayment } from '@/lib/receipt-file'
+import { viewableReceipt } from '@/lib/receipt-image'
 
 type Preview =
-  { file: Blob; image: string; pdf?: never } | { file: Blob; pdf: PDFDocumentProxy; image?: never }
+  { file: File; image: string; pdf?: never } | { file: File; pdf: PDFDocumentProxy; image?: never }
 
 function PdfPage({
   pdf,
@@ -46,8 +48,15 @@ function PdfPage({
   return <canvas ref={ref} aria-label={'Страница ' + page} />
 }
 
-function PreviewBody({ path }: { path: string }) {
+function PreviewBody({
+  load,
+  retry,
+}: {
+  load: (signal?: AbortSignal) => Promise<File>
+  retry: () => void
+}) {
   const [preview, setPreview] = useState<Preview>()
+  const [original, setOriginal] = useState<File>()
   const [error, setError] = useState('')
   const [page, setPage] = useState(1)
   const [zoom, setZoom] = useState(100)
@@ -55,8 +64,11 @@ function PreviewBody({ path }: { path: string }) {
     const controller = new AbortController()
     const { signal } = controller
     let release: (() => void) | undefined
-    async function load() {
-      const file = await fetchFile(path, undefined, signal)
+    async function openReceipt() {
+      const source = await load(signal)
+      if (signal.aborted) return
+      setOriginal(source)
+      const file = await viewableReceipt(source)
       if (signal.aborted) return
       if (file.type === 'application/pdf') {
         const [lib, data] = await Promise.all([import('pdfjs-dist'), file.arrayBuffer()])
@@ -71,26 +83,29 @@ function PreviewBody({ path }: { path: string }) {
         }
         const pdf = await task.promise
         if (!signal.aborted) setPreview({ file, pdf })
-      } else if (['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      } else {
         const image = URL.createObjectURL(file)
         release = () => URL.revokeObjectURL(image)
         setPreview({ file, image })
-      } else setError('Этот формат можно только скачать')
+      }
     }
-    load().catch(() => {
-      if (!signal.aborted) setError('Не удалось открыть чек. Попробуй скачать файл.')
+    openReceipt().catch(() => {
+      if (!signal.aborted) setError('Не удалось открыть чек.')
     })
     return () => {
       controller.abort()
       release?.()
     }
-  }, [path])
+  }, [load])
   const pages = preview?.pdf?.numPages ?? 1
   return (
     <>
       <div className="receipt-view" key={page}>
         {error ? (
-          <p role="alert">{error}</p>
+          <p role="alert">
+            {error}{' '}
+            <Button variant="link" onClick={retry}>Повторить</Button>
+          </p>
         ) : !preview ? (
           <LoaderCircle aria-label="Загрузка чека" className="animate-spin" />
         ) : (
@@ -159,7 +174,14 @@ function PreviewBody({ path }: { path: string }) {
             </div>
           </>
         )}
-        <FileButton path={path} label="Скачать чек" file={preview?.file} />
+        {!error && original && preview && preview.file !== original && (
+          <FileButton label="Оригинал" load={async () => original} />
+        )}
+        {error && original ? (
+          <FileButton label="Скачать оригинал" load={async () => original} />
+        ) : preview ? (
+          <FileButton label="Скачать чек" load={async () => preview.file} />
+        ) : null}
       </div>
     </>
   )
@@ -167,13 +189,24 @@ function PreviewBody({ path }: { path: string }) {
 
 export function ReceiptActions({
   path,
-  product,
+  payment,
   children,
 }: {
   path: string
-  product: string
+  payment: ReceiptPayment
   children: React.ReactNode
 }) {
+  const [attempt, setAttempt] = useState(0)
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const blob = await fetchFile(path, undefined, signal)
+    return receiptFile(blob, payment)
+  }, [path, payment])
+
+  async function download() {
+    const source = await load()
+    return viewableReceipt(source).catch(() => source)
+  }
+
   return (
     <>
       <Dialog>
@@ -182,12 +215,12 @@ export function ReceiptActions({
           Посмотреть чек
         </DialogTrigger>
         <DialogContent className="receipt-preview" aria-describedby={undefined}>
-          <DialogTitle>Чек · {product}</DialogTitle>
-          <PreviewBody key={path} path={path} />
+          <DialogTitle>Чек · {payment.productName}</DialogTitle>
+          <PreviewBody key={path + attempt} load={load} retry={() => setAttempt((n) => n + 1)} />
           {children}
         </DialogContent>
       </Dialog>
-      <FileButton path={path} label="Скачать чек" />
+      <FileButton label="Скачать чек" load={download} />
     </>
   )
 }

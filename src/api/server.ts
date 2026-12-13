@@ -118,6 +118,15 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
       }
+      if (path === '/api/me/avatar' && request.method === 'GET') {
+        const { photos } = await telegram.getUserProfilePhotos(uid, { limit: 1 })
+        const photo = photos[0]?.[0]
+        if (!photo) {
+          response.writeHead(204, { 'cache-control': 'private, no-store' })
+          return response.end()
+        }
+        return await streamFile(telegram, photo.file_id, response)
+      }
       if (path === '/api/inbox' && request.method === 'GET')
         return sendJson(response, 200, { data: await inbox(uid, access) })
       if (path === '/api/inbox/read' && request.method === 'POST')
