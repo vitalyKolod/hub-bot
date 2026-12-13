@@ -1,3 +1,4 @@
+import { UserAvatar } from './user-avatar'
 import { Inbox } from './inbox'
 import { ArrowLeft } from 'lucide-react'
 import { usePathname } from 'next/navigation'
@@ -15,7 +16,7 @@ import {
   Headphones,
   BookOpen,
 } from 'lucide-react'
-import { useHub, initials, date, count } from '@/lib/data'
+import { useHub, date, count } from '@/lib/data'
 import type { Subscription } from '@/lib/types'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { StatusBadge } from './status-badge'
@@ -105,10 +106,9 @@ export function Hero() {
         {team ? (
           <div className="members">
             <div>
-              {team.members.slice(0, 4).map((m, i) => (
-                <span className={'avatar a' + i} key={m.telegramId}>
-                  {initials(m.name)}
-                </span>
+              {team.members.slice(0, 4).map((m) => (
+                <UserAvatar key={m.telegramId} id={m.telegramId} name={m.name}
+                  scope={'/api/teams/' + team.id + '/members/' + m.telegramId + '/avatar'} />
               ))}
             </div>
             {count(team.membersCount, ['участник', 'участника', 'участников'])}

@@ -1,3 +1,4 @@
+import { webNavigation } from '../state/ui.js'
 import { InlineKeyboard, type Context } from 'grammy'
 import { apCb } from '../constants/admin-panel.js'
 import { hasAdminPermission } from '../services/adminAccess.service.js'
@@ -100,6 +101,11 @@ async function showTopic(ctx: Context, id: string) {
   const topic = await getTopic(id)
   if (!topic) return showTopics(ctx)
   const lessons = await listLessons(id)
+  const web = webNavigation.getStore()
+  if (web) web.fields = { title: 'Тема', permission: 'tutorials.edit', rows: [
+    { label: 'Название темы', value: topic.title, callback: apCb('tuts', 'edit-topic', id) },
+    { label: 'Уроки', value: String(lessons.length) },
+  ] }
   const canEdit = await hasAdminPermission(ctx.from!.id, 'tutorials.edit')
   const kb = new InlineKeyboard()
   for (const lesson of lessons) {
@@ -119,6 +125,12 @@ async function showTopic(ctx: Context, id: string) {
 async function showLesson(ctx: Context, id: string) {
   const lesson = await getLesson(id)
   if (!lesson) return showTopics(ctx)
+  const web = webNavigation.getStore()
+  if (web) web.fields = { title: 'Урок', permission: 'tutorials.edit', rows: [
+    { label: 'Заголовок', value: lesson.title, callback: apCb('tuts', 'edit-title', id) },
+    { label: 'Описание', value: lesson.description || '—', callback: apCb('tuts', 'edit-description', id) },
+    { label: 'Статус', value: lesson.published ? 'Опубликован' : 'Черновик' },
+  ] }
   const canEdit = await hasAdminPermission(ctx.from!.id, 'tutorials.edit')
   const kb = new InlineKeyboard()
   if (canEdit) {

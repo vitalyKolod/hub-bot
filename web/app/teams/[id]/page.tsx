@@ -1,11 +1,12 @@
 'use client'
+import { UserAvatar } from '@/components/user-avatar'
 import { useParams } from 'next/navigation'
 import { Confirm } from '@/components/controls'
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { Crown, UsersRound } from 'lucide-react'
 import { Heading, Subscriptions } from '@/components/dashboard'
-import { useHub, initials, useAction } from '@/lib/data'
+import { useHub, useAction } from '@/lib/data'
 import { useToast } from '@/components/toast'
 import { PageSkeleton, EmptyState } from '@/components/ui'
 import { FlowButton } from '@/components/flow'
@@ -38,9 +39,10 @@ export default function TeamPage() {
             Состав · {team.membersCount}
           </h2>
           <div className="rows">
-            {team.members.map((m, i) => (
+            {team.members.map((m) => (
               <div key={m.telegramId} className="row flex-wrap">
-                <span className={'avatar a' + (i % 4)}>{initials(m.name)}</span>
+                <UserAvatar key={m.telegramId} id={m.telegramId} name={m.name}
+                  scope={'/api/teams/' + team.id + '/members/' + m.telegramId + '/avatar'} />
                 <div className="grow">
                   <strong>
                     {m.name}

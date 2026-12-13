@@ -147,9 +147,24 @@ function NavigationPending() {
   const { pending } = useLinkStatus()
   return pending ? <span className="nav-pending" aria-hidden /> : null
 }
+function useActivePath() {
+  const path = usePathname()
+  const [target, activate] = useState<string>()
+  const [origin, remember] = useState(path)
+  if (origin !== path) {
+    remember(path)
+    activate(undefined)
+  }
+  useEffect(() => {
+    if (!target) return
+    const timer = setTimeout(() => activate(undefined), 10000)
+    return () => clearTimeout(timer)
+  }, [target])
+  return [target || path, activate] as const
+}
 function CrmNavigation({ close }: { close?: () => void }) {
   const { me } = useHub()
-  const path = usePathname()
+  const [path, activate] = useActivePath()
   return (
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
@@ -174,7 +189,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
                 )
                 const current = path === key || (key !== '/admin' && path.startsWith(key + '/'))
                 return (
-                  <Link key={key} href={key} aria-current={current ? 'page' : undefined} onClick={close}>
+                  <Link key={key} href={key} onNavigate={() => activate(key)} aria-current={current ? 'page' : undefined} onClick={close}>
                     {content}
                     <NavigationPending />
                     {key === '/admin/support' && <SupportCount admin />}
@@ -198,6 +213,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
 function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () => void }) {
   const { me, team } = useHub(),
     path = usePathname()
+  const [active, activate] = useActivePath()
   if (!mobile && path.startsWith('/admin') && me.permissions.length)
     return <CrmNavigation close={close} />
   function renderItem([href, label, Icon]: NavItem) {
@@ -215,7 +231,8 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
         key={href}
         href={href}
         prefetch={href === '/admin' ? false : undefined}
-        aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}
+        onNavigate={() => activate(href)}
+        aria-current={active === href || active.startsWith(href + '/') ? 'page' : undefined}
         onClick={() => {
           haptic()
           if (!mobile) close?.()
@@ -266,7 +283,7 @@ function AdminAccount({ children, className, close }: { children: React.ReactNod
       <DialogTrigger asChild>{trigger}</DialogTrigger>
       <DialogContent aria-describedby={undefined}>
         <DialogTitle>Мой доступ в CRM</DialogTitle>
-        <strong>{me.fio || me.username}</strong>
+        <div className="flex items-center gap-2"><UserAvatar /><strong>{me.fio || me.username}</strong></div>
         <CopyId value={String(me.telegramId)} />
         <p className="muted">
           У тебя нет доступа к списку администраторов. Чтобы изменить права, обратись к суперадмину.

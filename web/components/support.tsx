@@ -22,7 +22,8 @@ import {
   Reply,
   Maximize2,
 } from 'lucide-react'
-import { useHub, useAction, useData, post, date, useProducts, initials } from '@/lib/data'
+import { UserAvatar } from './user-avatar'
+import { useHub, useAction, useData, post, date, useProducts } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import type { Conversation, SupportMessage } from '@/lib/types'
 import { Heading } from './dashboard'
@@ -58,9 +59,11 @@ function TicketLogo({ ticket, admin = false }: { ticket: Conversation; admin?: b
         ? 'propresenter'
         : undefined)
   const name = ticket.person?.fio || ticket.person?.username
-  return <ProductLogo id={id} fallback={admin && (
-    <span className="avatar ticket-initials" aria-hidden>{name ? initials(name) : '#'}</span>
-  )} />
+  if (!admin) return <ProductLogo id={id} fallback={<Headphones size={22} />} />
+  return <span className="ticket-person">
+    <UserAvatar id={ticket.userId} name={name || 'Клиент'} scope={base(true) + '/' + ticket.id + '/avatars/' + ticket.userId} />
+    <ProductLogo id={id} />
+  </span>
 }
 function ClosedNotice({ ticket, admin }: { ticket: Conversation; admin: boolean }) {
   const label =
@@ -681,7 +684,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
     <div className={admin ? 'support-layout' : ''}>
       <section className="card messenger">
         <div className="between chat-top">
-          <TicketLogo ticket={t} />
+          <TicketLogo ticket={t} admin={admin} />
           <div className="grow">
             <strong>{topic(t, topics.data)}</strong>
             <small className={open ? 'chat-online' : ''}>
@@ -734,7 +737,11 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
                         <Reply size={18} />
                       </span>
                     )}
-                    {!mine && !system && !joined && <strong className="chat-author">{author(m)}</strong>}
+                    {!system && !joined && <strong className="chat-author">
+                      <UserAvatar id={m.senderId || (mine ? me.telegramId : undefined)}
+                        name={author(m)} size="small" scope={path + '/avatars/' + m.senderId} />
+                      {author(m)}
+                    </strong>}
                     {parent && (
                       <button
                         type="button"

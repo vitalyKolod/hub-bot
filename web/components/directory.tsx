@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus } from 'lucide-react'
 import { api } from '@/lib/api'
-import { useHub } from '@/lib/data'
+import { useHub, teamInitials } from '@/lib/data'
 import { Heading } from './dashboard'
 import { SearchBox, Choice } from './controls'
 import { ErrorState, EmptyState } from './ui'
@@ -57,12 +57,6 @@ function LogIcon({ type }: { type: string }) {
   const Icon = type === 'user.registered' ? UserPlus : eventIcons[type.split('.')[0]] ?? History
   return <Icon size={20} className="shrink-0" aria-hidden />
 }
-function teamInitials(name: string) {
-  const letters = name.split(/[\s·,]+/).flatMap((word) => word.match(/\p{L}/u) ?? [])
-  if (!letters.length) return name.match(/\p{N}/u)?.[0] ?? '?'
-  return (letters[0] + (letters.length > 1 ? letters[letters.length - 1] : '')).toUpperCase()
-}
-
 function Details({ row: r }: { row: Row }) {
   const { me } = useHub()
   if ('title' in r)
@@ -73,12 +67,14 @@ function Details({ row: r }: { row: Row }) {
           <div>
             <strong>{r.title}</strong>
             <small>
+              {r.actorTelegramId && <UserAvatar size="small" id={r.actorTelegramId} name={r.actor || 'Пользователь'} />}
               {r.actor || { user: 'Пользователь', admin: 'Администратор', system: 'Система' }[r.actorType]}{' '}
               {r.actorTelegramId}
             </small>
           </div>
         </div>
         <div className="log-subject">
+          {r.targetUserId && <UserAvatar size="small" id={r.targetUserId} name={r.target || 'Пользователь'} />}
           {r.target || r.targetUserId || 'Событие ХАБ'}
           {r.targetPaymentId && <small>Платёж {r.targetPaymentId}</small>}
           {r.targetTeamId && <small>Команда {r.targetTeamId}</small>}
@@ -103,6 +99,7 @@ function Details({ row: r }: { row: Row }) {
               {r.name} · {r.count}
             </strong>
             <small>
+              <UserAvatar size="small" id={r.ownerId} name={r.owner || 'Владелец'} />
               {r.owner || 'Владелец'} · {r.ownerId}
             </small>
           </div>

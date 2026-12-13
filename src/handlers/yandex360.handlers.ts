@@ -1,3 +1,4 @@
+import { webNavigation } from '../state/ui.js'
 import { goTo } from '../state/ui.js'
 import { renderScreen } from '../core/render.js'
 import { showAdminPanelMenu } from './adminPanel.handlers.js'
@@ -117,6 +118,16 @@ async function streamMembers(ctx: any, id: string) {
 async function streamSettings(ctx: any, id: string) {
   const stream = await Yandex360StreamModel.findById(id)
   if (!stream) throw new Error('Поток не найден')
+  const web = webNavigation.getStore()
+  if (web) web.fields = { title: 'Настройки потока', product: 'yandex_360', permission: 'streams.edit', rows: [
+    { label: 'Название', value: stream.name, callback: 'y360:editstream:' + id + ':name' },
+    { label: 'Действует до', value: date(stream.endsAt), callback: 'y360:editstream:' + id + ':endsAt' },
+    { label: 'Статус', value: stream.status === 'active' ? 'Активен' : 'Неактивен' },
+    { label: 'Количество мест', value: String(stream.capacity || '—'), callback: 'y360:editstream:' + id + ':capacity' },
+    { label: 'Ссылка на чат', value: stream.chatLink || '—', callback: 'y360:editstream:' + id + ':chatLink' },
+    { label: 'Почта администратора', value: stream.adminEmail || '—', callback: 'y360:editstream:' + id + ':adminEmail' },
+    { label: 'Сумма', value: String(stream.amount ?? '—'), callback: 'y360:editstream:' + id + ':amount' },
+  ] }
   const kb = new InlineKeyboard()
   for (const [field, label] of [
     ['name', 'Название'], ['endsAt', 'Дата окончания'],
@@ -148,6 +159,18 @@ async function adminMember(ctx: any, id: string) {
   const member = await Yandex360MemberModel.findById(id)
   if (!member) throw new Error('Участник не найден')
   const kb = new InlineKeyboard()
+  const web = webNavigation.getStore()
+  if (web) web.fields = { title: 'Участник Яндекс 360', product: 'yandex_360', personId: member.telegramId || undefined,
+    permission: 'streams.edit', rows: [
+      { label: 'Имя', value: member.name, callback: 'y360:editmember:' + id + ':name' },
+      { label: 'Telegram ID', value: String(member.telegramId || '—'), callback: 'y360:link:' + id },
+      { label: 'Username', value: member.username || '—', callback: 'y360:editmember:' + id + ':username' },
+      { label: 'Места', value: String(member.seats), callback: 'y360:editmember:' + id + ':seats' },
+      { label: 'Сумма', value: String(member.amount ?? '—'), callback: 'y360:editmember:' + id + ':amount' },
+      { label: 'Примечание', value: member.note || '—', callback: 'y360:editmember:' + id + ':note' },
+      ...member.emails.map(email => ({ label: 'Email', value: email.address + ' · ' + status[email.status] })),
+    ],
+  }
   const requests = await Yandex360RequestModel.find({ memberId: member._id, status: 'pending' })
   for (const request of requests) kb.text('✅ Подтвердить заявку', `y360:decide:${request._id}:yes`).text('❌ Отклонить', `y360:decide:${request._id}:no`).row()
   for (const [field, label] of [

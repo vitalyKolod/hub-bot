@@ -29,6 +29,8 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
   let seq = 500
   api.config.use(async (_, method, payload) => {
     calls.push({ method, ...payload })
+    if (method === 'getUserProfilePhotos') return { ok: true, result: { photos: [] } } as any
+    if (method === 'getChat') return { ok: true, result: { type: 'private' } } as any
     return { ok: true, result: { message_id: ++seq } } as any
   })
   await AdminAccessModel.create([
@@ -70,6 +72,16 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
   assert.equal(copies[0].message_id, 71)
   const target = await Messages.findById(question.id)
   assert.equal(copies[1].reply_parameters.message_id, target?.telegramSourceMessageId)
+  const photo = async (path: string) => (await fetch('http://127.0.0.1:' + addr.port + '/api/' + path,
+    { headers: { authorization: 'dev 20202' } })).status
+  const chat = 'support/conversations/' + ticket.id + '/avatars/'
+  assert.equal(await photo(chat + '10101'), 204)
+  assert.equal(await photo(chat + '10202'), 404)
+  const { TeamModel } = await import('../src/models/Team.js')
+  const team = await TeamModel.create({ name: 'Test', ownerId: 10101, members: [{ telegramId: 20202, role: 'member', status: 'active' }] })
+  const group = 'teams/' + team.id + '/members/'
+  assert.equal(await photo(group + '10101/avatar'), 204)
+  assert.equal(await photo(group + '10202/avatar'), 404)
   const saved = await Messages.findById(answer.id)
   assert.equal(saved?.replyTo?.toString(), question.id)
   assert.equal((await Tickets.findById(ticket.id))?.waitingSince, undefined)

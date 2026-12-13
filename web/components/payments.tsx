@@ -25,6 +25,7 @@ import { Textarea } from './ui/textarea'
 import { useRouter } from 'next/navigation'
 import { Confirm } from './controls'
 import Link from 'next/link'
+import { UserAvatar } from './user-avatar'
 type Payment = ReceiptPayment & {
   operation: string
   person?: Person
@@ -119,7 +120,8 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
           <ProductLogo id={p.productId} />
           <div className="grow">
             <strong>{p.productName}</strong>
-            <small>{p.teamName || p.person?.fio || 'ID ' + p.userId}</small>
+            <small>{!p.teamName && <UserAvatar size="small" id={p.userId} name={p.person?.fio || 'Клиент'} />}
+              {p.teamName || p.person?.fio || 'ID ' + p.userId}</small>
           </div>
           <strong>
             {p.amount} {p.currency === 'rub' ? '₽' : '$'}
