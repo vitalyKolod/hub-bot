@@ -49,6 +49,19 @@ test('starts and confirmed registrations are independent, including the first da
   await assert.rejects(reportDetails(people, new URLSearchParams(dates + '&kind=payers')), { status: 403 })
 })
 
+test('all time starts with the earliest visible event and keeps old payments in the breakdown', async (t) => {
+  const all = new URLSearchParams('days=all')
+  t.mock.method(PaymentModel, 'find', ({ acceptedAt }) => {
+    assert.ok(acceptedAt.$gte <= at && acceptedAt.$lt > at)
+    return results([{ userId: 7, acceptedAt: at, currency: 'rub', amount: 25 }])
+  })
+  const report = await analytics(admin, all)
+  assert.equal(report.from, '2025-01-04')
+  assert.equal(report.audience, null)
+  assert.equal(report.payments?.rub, 2500)
+  assert.equal((await reportDetails(admin, new URLSearchParams('days=all&kind=payments'))).total, 1)
+})
+
 test('accepted cart items share a receipt, distinct payers, currencies and method details stay separate', async (t) => {
   const base = { userId: 1, acceptedAt: at, paymentMethod: 'Рубли — СБП (Т-Банк)', currency: 'rub' }
   const cart = { ...base, telegramAdminMessageId: 17 }

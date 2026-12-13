@@ -18,6 +18,11 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ru">
+      <head>
+        {['montserrat-cyrillic-wght', 'montserrat-latin-wght', 'days-one-cyrillic-400', 'days-one-latin-400'].map((font) => (
+          <link key={font} rel="preload" href={`/fonts/${font}-normal.woff2`} as="font" type="font/woff2" crossOrigin="anonymous" />
+        ))}
+      </head>
       <body suppressHydrationWarning>
         <Providers>
           <AppShell>{children}</AppShell>

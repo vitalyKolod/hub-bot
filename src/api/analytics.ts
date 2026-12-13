@@ -10,9 +10,10 @@ const moscowDay = (ms: number) => new Date(ms + 3 * 3_600_000).toISOString().sli
 export function reportPeriod(params: URLSearchParams, now = Date.now()) {
   const today = moscowDay(now)
   const custom = params.has('from') || params.has('to')
+  const all = !custom && params.get('days') === 'all'
   const days = Number(params.get('days') ?? 14)
-  if (!custom && ![1, 7, 14, 30, 90].includes(days)) throw new WebError('Выбери период')
-  const from = custom ? params.get('from') || '' : moscowDay(now - (days - 1) * day)
+  if (!custom && !all && ![1, 7, 14, 30, 90].includes(days)) throw new WebError('Выбери период')
+  const from = custom ? params.get('from') || '' : all ? moscowDay(0) : moscowDay(now - (days - 1) * day)
   const to = custom ? params.get('to') || '' : today
   function midnight(value: string) {
     const ms = Date.parse(value + 'T00:00:00+03:00')
@@ -23,7 +24,7 @@ export function reportPeriod(params: URLSearchParams, now = Date.now()) {
   const start = midnight(from)
   const end = midnight(to) + day
   if (start >= end || to > today) throw new WebError('Проверь даты периода')
-  return { from, to, today, range: { $gte: new Date(start), $lt: new Date(end) } }
+  return { from, to, today, all, range: { $gte: new Date(start), $lt: new Date(end) } }
 }
 
 type Period = ReturnType<typeof reportPeriod>
@@ -104,11 +105,22 @@ function money(receipts: PaymentRow[]) {
 }
 
 export async function analytics(access: ResolvedAdminAccess, params: URLSearchParams) {
-  const period = reportPeriod(params)
+  let period = reportPeriod(params)
   const [events, receipts] = await Promise.all([
     access.permissions.includes('users.view') ? audience(period.range) : null,
     access.permissions.includes('payments.view') ? acceptedReceipts(period.range) : null,
   ])
+  if (period.all) {
+    // Anchor the graph and drilldowns to the earliest event visible to this admin.
+    let first = period.today
+    for (const rows of [events?.starts, events?.registrations, receipts]) {
+      for (const row of rows ?? []) {
+        const date = moscowDay(row.at.getTime())
+        if (date < first) first = date
+      }
+    }
+    period = reportPeriod(new URLSearchParams({ from: first, to: period.to }))
+  }
   return {
     from: period.from, to: period.to, today: period.today,
     audience: events ? activity(period, events) : null,

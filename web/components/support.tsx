@@ -21,7 +21,7 @@ import {
   Reply,
   Maximize2,
 } from 'lucide-react'
-import { useHub, useAction, useData, post, date, useProducts } from '@/lib/data'
+import { useHub, useAction, useData, post, date, useProducts, initials } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import type { Conversation, SupportMessage } from '@/lib/types'
 import { Heading } from './dashboard'
@@ -48,7 +48,7 @@ function topic(t: Conversation, data?: Topics) {
       'Обращение',
   )
 }
-function TicketLogo({ ticket }: { ticket: Conversation }) {
+function TicketLogo({ ticket, admin = false }: { ticket: Conversation; admin?: boolean }) {
   const id =
     ticket.productId ||
     (ticket.category === 'yandex360'
@@ -56,7 +56,10 @@ function TicketLogo({ ticket }: { ticket: Conversation }) {
       : ticket.category === 'propresenter'
         ? 'propresenter'
         : undefined)
-  return <ProductLogo id={id} />
+  const name = ticket.person?.fio || ticket.person?.username
+  return <ProductLogo id={id} fallback={admin && (
+    <span className="avatar ticket-initials" aria-hidden>{name ? initials(name) : '#'}</span>
+  )} />
 }
 function ClosedNotice({ ticket, admin }: { ticket: Conversation; admin: boolean }) {
   const label =
@@ -342,7 +345,7 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
           <div className="rows">
             {list.map((t) => (
               <Link className="row" key={t.id} href={route(admin) + '/' + t.id}>
-                <TicketLogo ticket={t} />
+                <TicketLogo ticket={t} admin={admin} />
                 <div className="grow">
                   <strong>{admin ? t.person?.fio || 'ID ' + t.userId : topic(t, topics.data)}</strong>
                   <small>
