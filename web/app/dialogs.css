@@ -1049,7 +1049,7 @@ button.view-check:hover {
 .record-heading > .card-edit { font-size: 16px; font-weight: 720; flex: 1 1 175px; }
 .record-tools { margin-left: auto; gap: 5px; }
 .card-edit { gap: 5px; width: 100%; }
-.card-edit > span { flex: 1; }
+.card-edit > span { flex: 0 1 auto; }
 .card-edit :is(input,textarea) {
   border-radius: 9px;
   border: 1px solid var(--accent);
@@ -1097,10 +1097,9 @@ button.view-check:hover {
   padding-top: 12px;
   min-height: 43px;
   font-weight: 700;
-  border-top: 1px solid var(--line);
 }
 .record-section > svg, .card-person svg, .record-row > svg { color: var(--accent); display: inline; }
-.record-section .card-tool { margin-left: auto; }
+.record-section .card-tool { margin-left: -5px; }
 .record-row { min-height: 47px; padding: 4px 0; }
 .record-row .product-icon, .record-card .avatar:not(.record-heading .avatar) {
   width: 31px; height: 31px; font-size: 11px;

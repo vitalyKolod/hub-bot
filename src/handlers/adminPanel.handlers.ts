@@ -783,7 +783,7 @@ async function showUserCard(
   if (web) web.card = {
     kind: 'user', person: { id: telegramId, name: user.fio || '', username: user.username },
     city: user.city, church: user.church, registered: user.reg === 'done',
-    teams: teams.map(t => ({ name: t.name, owner: t.ownerId === telegramId })),
+    teams: teams.map(t => ({ id: String(t._id), name: t.name, owner: t.ownerId === telegramId })),
   }
   const teamsText = teams.length
     ? teams.map((t) => `• ${escapeMd(t.name)}${t.ownerId === telegramId ? ' 👑' : ''}`).join('\n')
@@ -1124,7 +1124,7 @@ async function showTeamCard(
   if (web) {
     const person = (id: number) => ({ id, name: byId.get(id)?.fio || 'Без имени', username: byId.get(id)?.username })
     web.card = {
-      kind: 'team', name: team.name, owner: person(team.ownerId),
+      kind: 'team', id: teamId, name: team.name, owner: person(team.ownerId),
       members: team.members.map(m => person(m.telegramId)),
       devices: devices.map(d => d.name + ' · поток №' + d.flowNumber),
       products: TEAM_PRODUCT_IDS.map(id => {

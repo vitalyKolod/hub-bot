@@ -20,7 +20,6 @@ import {
   Check,
   CheckCheck,
   Reply,
-  Maximize2,
 } from 'lucide-react'
 import { UserAvatar } from './user-avatar'
 import { useHub, useAction, useData, post, date, useProducts } from '@/lib/data'
@@ -30,12 +29,10 @@ import { Heading } from './dashboard'
 import { ErrorState, PageSkeleton } from './ui'
 import { CopyId, FileButton, encodeFile } from './flow'
 import { Choice, Confirm, SearchBox } from './controls'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Textarea } from './ui/textarea'
 import { ProductLogo } from './subscription-card'
 import { useToast } from './toast'
 import { Voice } from './voice'
-import { SupportCount } from './inbox'
 import { Contact } from './contact'
 type Topics = { categories: Record<string, string>; issues: Record<string, Record<string, string>> }
 const base = (admin: boolean) => (admin ? '/api/admin/support' : '/api/support/conversations')
@@ -354,13 +351,14 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
   if (tickets.isLoading) return <PageSkeleton />
   if (!tickets.data) return <ErrorState message={tickets.error?.message} retry={tickets.refetch} />
   const open = tickets.data.find((t) => t.status === 'open')
+  const needle = q.trim().toLowerCase()
   const list = tickets.data.filter(
     (t) =>
       (status === 'all' || status === t.status) &&
       [t.userId, t.person?.fio, t.person?.username, topic(t, topics.data)]
         .join(' ')
         .toLowerCase()
-        .includes(q.trim().toLowerCase()),
+        .includes(needle),
   )
   return (
     <div className={admin ? 'stack' : 'dashboard'}>
@@ -557,7 +555,7 @@ function useReplySwipe() {
   }
 }
 
-function ConversationView({ id, admin = false, onNew }: { id: string; admin?: boolean; onNew?: () => void }) {
+function ConversationView({ id, admin = false }: { id: string; admin?: boolean }) {
   const client = useQueryClient()
   const [draft] = useState(() =>
     admin ? undefined : client.getQueryData<FirstMessage>(['support-draft', id]),
@@ -617,7 +615,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
         try {
           await post(path + '/read', { ids })
           void client.invalidateQueries({ queryKey: [path] })
-          void client.invalidateQueries({ queryKey: ['/api/inbox'] })
+          void client.invalidateQueries({ queryKey: [admin ? '/api/admin/inbox' : '/api/inbox'] })
         } catch {
           /* Retry when the conversation refreshes. */
         }
@@ -645,7 +643,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', mark)
     }
-  }, [query.data?.messages, query.dataUpdatedAt, path, client])
+  }, [query.data?.messages, query.dataUpdatedAt, path, client, admin])
   useLayoutEffect(() => {
     const el = list.current
     if (!el) return
@@ -811,11 +809,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
             {!open && <ClosedNotice ticket={t} admin={admin} />}
           </div>
         </div>
-        {!open && onNew && (
-          <button className="new-chat" onClick={onNew}>
-            Новое обращение
-          </button>
-        )}
+        {!open && !admin && <Link className="new-chat" href="/support">Новое обращение</Link>}
         {open && canReply && (
           <form
             className="composer"
@@ -938,67 +932,5 @@ export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
       <Heading tools={false} title={admin ? 'Обращение' : 'Поддержка'} />
       <ConversationView id={id} admin={admin} key={id} />
     </main>
-  )
-}
-function QuickChat({ close }: { close: () => void }) {
-  const conversations = useData<Conversation[]>(base(false)),
-    topics = useQuery(topicQuery)
-
-  if (conversations.error || topics.error)
-    return (
-      <ErrorState
-        retry={() => {
-          void conversations.refetch()
-          void topics.refetch()
-        }}
-      />
-    )
-  if (!topics.data || !conversations.data) return <div className="skeleton h-36" />
-  return (
-    <QuickThread
-      close={close}
-      topics={topics.data}
-      active={conversations.data.find((t) => t.status === 'open')?.id}
-    />
-  )
-}
-// Keep the current thread visible when closing it removes it from the open list.
-function QuickThread({ close, topics, active }: { close: () => void; topics: Topics; active?: string }) {
-  const [id, go] = useState(active)
-  const current = id || active
-  return (
-    <>
-      <Link className="textlink" href={'/support' + (current ? '/' + current : '')} onClick={close}>
-        <Maximize2 size={15} />
-        Открыть на странице
-      </Link>
-      {current ? (
-        <ConversationView key={current} id={current} onNew={() => go(undefined)} />
-      ) : (
-        <NewTicket topics={topics} go={go} />
-      )}
-    </>
-  )
-}
-export function ChatButton() {
-  const [open, set] = useState(false)
-  const client = useQueryClient()
-  function preload() {
-    void client.prefetchQuery(topicQuery)
-    void client.prefetchQuery({
-      queryKey: [base(false)], queryFn: () => api<Conversation[]>(base(false)), staleTime: 3000,
-    })
-  }
-  return (
-    <Dialog open={open} onOpenChange={set}>
-      <DialogTrigger onPointerEnter={preload} onFocus={preload} className="chat-launch" aria-label="Чат поддержки">
-        <Headphones size={23} />
-        <SupportCount />
-      </DialogTrigger>
-      <DialogContent className="quick-chat" aria-describedby={undefined}>
-        <DialogTitle>Поддержка ХАБ</DialogTitle>
-        <QuickChat close={() => set(false)} />
-      </DialogContent>
-    </Dialog>
   )
 }

@@ -58,11 +58,9 @@ function BackLink() {
         ? ['/admin/support', 'К обращениям']
         : path.startsWith('/admin/')
           ? ['/admin', 'В CRM']
-          : path === '/admin'
-            ? ['/', 'В кабинет']
-            : path.startsWith('/support/')
-              ? ['/support', 'К обращениям']
-              : null
+          : path.startsWith('/support/')
+            ? ['/support', 'К обращениям']
+            : null
   return back ? (
     <Link className="backlink" href={back[0]}>
       <ArrowLeft size={17} />

@@ -273,6 +273,7 @@ export function Payments({ admin = false }: { admin?: boolean }) {
   const [term, setTerm] = useState('')
   if (query.isLoading) return <PageSkeleton />
   if (!query.data) return <ErrorState retry={query.refetch} message={query.error?.message} />
+  const needle = term.trim().toLowerCase()
   const list = query.data
     .filter(
       (p) =>
@@ -280,7 +281,7 @@ export function Payments({ admin = false }: { admin?: boolean }) {
         [p.productName, p.id, p.userId, p.teamId, p.person?.fio, p.person?.username, p.teamName]
           .join(' ')
           .toLowerCase()
-          .includes(term.trim().toLowerCase()),
+          .includes(needle),
     )
     .sort((a, b) => (admin ? Number(b.status === 'pending') - Number(a.status === 'pending') : 0))
   return (

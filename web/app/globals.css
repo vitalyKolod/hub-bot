@@ -2451,7 +2451,7 @@ button.approve:hover {
   .identity .avatar {
     display: none;
   }
-  .identity .team-initials,
+  .identity .team-mark,
   .identity .user-photo {
     display: inline-grid;
     width: 34px;
@@ -2470,33 +2470,61 @@ button.approve:hover {
     font-size: 11px;
   }
 }
-@media (max-width: 420px) {
-  .directory article {
-    display: flex;
-    flex-wrap: wrap;
+@media (max-width: 510px) {
+  .directory-filters .searchbox, .directory-filters .hub-choice { flex: 1 1 100%; }
+}
+.directory { container-type: inline-size; }
+.directory .person-name:hover { color: var(--sky); }
+.directory article { overflow-wrap: anywhere; }
+.directory .between .actions { white-space: nowrap; flex-wrap: nowrap; }
+@container (max-width: 620px) {
+  .directory article { gap: 7px 12px; }
+  .directory[data-kind="users"] article {
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: start;
   }
-  .directory article > :nth-child(2) {
+  .directory[data-kind="users"] article .actions { display: contents; }
+  .directory[data-kind="users"] article .icon-btn { grid-area: 1 / 2; justify-self: end; }
+  .directory[data-kind="users"] article > :nth-child(2) {
+    grid-area: 2 / 1 / 3 / -1;
     text-align: left;
-    flex-basis: 100%;
-  }
-  .directory .actions,
-  .directory .secondary-button {
-    margin-left: auto;
-    justify-self: end;
-  }
-  .directory article > :nth-child(3) {
-    order: 4;
-  }
-  .directory .actions {
+    padding-left: 44px;
+    justify-content: flex-start;
+    display: flex;
+    align-items: baseline;
+    gap: 2px 6px;
     flex-wrap: wrap;
-    justify-content: flex-end;
   }
-  .directory article .actions {
-    flex-basis: 100%;
+  .directory[data-kind="users"] article .person-location:empty { display: none; }
+  .directory[data-kind="users"] article .person-location div + small::before { content: '· '; }
+  .directory[data-kind="users"] article time { grid-area: 3 / 1; align-self: center; font-size: 11px; white-space: nowrap; }
+  .directory[data-kind="users"] article:has(.person-location:empty) :is(time, .textlink) { grid-row: 2; }
+  .directory[data-kind="users"] article .textlink {
+    grid-area: 3 / 2;
+    justify-self: end;
+    width: fit-content;
+    max-width: min(44cqi, 100cqi - 122px);
   }
-  .directory .mini-mark {
-    justify-content: start !important;
+  .directory .identity .user-photo:not(.avatar-small) { width: 34px; height: 34px; }
+  .directory .identity { gap: 10px; }
+}
+@container (max-width: 460px) {
+  .directory:not([data-kind="users"]) article { grid-template-columns: minmax(0,1fr) auto; }
+  .directory:not([data-kind="users"]) .identity { grid-column: 1/-1; }
+  .directory:not([data-kind="users"]) article > :nth-child(2) {
+    grid-area: 2 / 1 / 3 / -1;
+    text-align: left;
+    justify-content: flex-start;
   }
+  .directory:not([data-kind="users"]) article > :nth-child(3) { grid-area: 3 / 2; }
+  .directory:not([data-kind="users"]) article time { grid-area: 3 / 1; }
+  .directory article .secondary-button { padding-inline: 9px; }
+}
+@container (max-width: 290px) {
+  .directory .between { font-size: 11px; }
+  .directory[data-kind="users"] article .textlink { max-width: 42cqi; }
+  .directory .between .actions { gap: 4px; }
+  .directory .between .icon-btn { width: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-slot='sheet-content'],
@@ -3191,4 +3219,86 @@ button.approve:hover {
 .links a:active {
   background: var(--accent);
   color: #140d07;
+}
+
+/* Keep the shell in place while only the workspace changes. */
+@media (min-width: 981px) { html { scrollbar-gutter: stable; } }
+.rail .hub-section, .rail:has(.crm-links) ~ .workspace > .page { animation: none; }
+.links:not(.crm-links) a:is([aria-current], :has(.nav-pending)) {
+  background: #e5e5e5;
+  color: #141414;
+}
+.links a[href="/support"], .dock a[href="/support"] { color: #8dd2ff; }
+.links a[href="/support"]:not([aria-current]) { background: #82caff0e; }
+.links a[href="/support"]:hover { background: #82caff1c; }
+.links:not(.crm-links) a[href="/support"]:is([aria-current], :has(.nav-pending)) {
+  color: #0c202e;
+  background: #96d4fc;
+}
+.cabinet-return { display: flex; align-items: center; gap: 7px; min-height: 42px; font-weight: 650; }
+.dock a { min-width: 0; position: relative; }
+.dock .payment-count { white-space: nowrap; width: max-content; padding: 0 4px; position: absolute; top: 0; left: calc(50% + 6px); min-width: 16px; height: 16px; font-size: 10px; }
+.dock:not(.crm-dock) a[aria-current] { color: #fff; background: #ffffff10; border-radius: 12px; }
+.dock:not(.crm-dock) a[href="/support"][aria-current] { background: #8dd2ff20; color: #9edbff; }
+.dock .profile-active { color: var(--accent); }
+@media (max-width: 440px) {
+  .dock.crm-dock { gap: 0; }
+  .dock.crm-dock a:first-child { white-space: nowrap; }
+  .dock.crm-dock a, .dock.crm-dock button { font-size: clamp(8px,2.4vw,10px); }
+  .dock.crm-dock a:first-child { flex: 1.28; }
+}
+.avatar.team-mark, .person-mark { position: relative; flex: none; overflow: visible; display: inline-grid; }
+.avatar.team-mark {
+  color: #ffc189; background: #38291f; border-radius: 31%;
+  box-shadow: inset 0 0 0 1px #ffffff0b; letter-spacing: -.035em;
+}
+.avatar.team-mark[data-tone="1"] { background: #222f42; color: #a4d6ff; }
+.avatar.team-mark[data-tone="2"] { background: #1c3731; color: #94e5c4; }
+.avatar.team-mark[data-tone="3"] { background: #332b46; color: #ccbcff; }
+.avatar.team-mark[data-tone="4"] { background: #402931; color: #ffb6ca; }
+.record-card .owner-mark, .avatar .owner-mark {
+  position: absolute; top: -6px; right: -5px; background: #171717; color: #ffb24d;
+  border-radius: 50%; padding: 2px; width: 18px; height: 18px; transform: rotate(12deg);
+}
+.record-page { max-width: 960px; }
+.record-page > .between { margin-bottom: 16px; }
+.record-page .backlink { margin: 0; min-height: 40px; }
+.record-page .record-heading { margin-bottom: 14px; }
+.record-page .record-heading > .card-edit { font-size: clamp(17px, 3cqi, 22px); }
+.record-page .record-section { margin: 18px 0 6px; padding: 0; min-height: 36px; font-size: 14px; }
+.record-name { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+.record-name svg { flex: none; }
+.card-person .card-link { display: inline-flex; gap: 4px; }
+.record-row .product-settings { min-height: 36px; gap: 9px; }
+.product-settings svg, .team-target > svg { color: #aaa9ae; }
+.product-settings:hover, .product-settings:hover svg, .team-target:hover strong { color: var(--sky); }
+.team-target { min-height: 52px; width: fit-content; max-width: 100%; }
+.team-target > svg { flex: none; }
+.secret { display: inline-flex; align-items: center; max-width: 100%; vertical-align: middle; gap: 2px; }
+.spoiler { min-height: 36px; overflow-wrap: anywhere; min-width: 0; text-align: left; }
+.spoiler[aria-expanded=true] { user-select: text; -webkit-user-select: text; font-family: monospace; }
+.spoiler[aria-expanded=false]::before {
+  content: ''; display: block; width: 104px; max-width: 100%; height: 21px; border-radius: 6px;
+  background: radial-gradient(circle, #c0c2c69c .7px, transparent 1px) 0 0/5px 5px,
+    radial-gradient(circle, #bbbcc07c .6px, transparent 1px) 1px 1px/4px 3px, #ffffff10;
+}
+.spoiler:hover::before { filter: brightness(1.45); }
+.route-loading { display: grid; gap: 18px; }
+.directory[aria-busy=true] article { opacity: .68; }
+.report-panel, .directory article { transition: opacity .16s; }
+.report-counts strong .count-up, .method-list .count-up, .stat strong .count-up, .currency-totals {
+  display: inline; font: inherit; color: inherit; font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-loading { animation: crm-in .24s .13s backwards; }
+  .metrics-data .stat, .report-card, .record-card, .directory article, .management .flow-options {
+    animation: crm-in .32s cubic-bezier(.2,.7,.25,1) backwards;
+  }
+  :is(.metrics-data .stat,.directory article):nth-child(2) { animation-delay: 35ms; }
+  :is(.metrics-data .stat,.directory article):nth-child(3) { animation-delay: 70ms; }
+  :is(.metrics-data .stat,.directory article):nth-child(4), .report-card { animation-delay: 100ms; }
+  :is(.metrics-data .stat,.directory article):nth-child(n+5), .report-panel + .report-panel .report-card { animation-delay: 135ms; }
+  @keyframes crm-in {
+    from { opacity: 0; transform: translateY(5px); }
+  }
 }

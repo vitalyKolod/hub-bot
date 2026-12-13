@@ -8,7 +8,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Inbox, InboxProvider, PaymentCount, SupportCount } from './inbox'
 import { UserAvatar } from './user-avatar'
 import { CartSheet } from './cart-sheet'
-import { ChatButton } from './support'
 import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -45,7 +44,7 @@ const navGroups = [
     items: [
       ['/', 'Главная', House],
       ['/teams', 'Команды', UsersRound],
-      ['/subscriptions', 'Подписки', Layers3],
+      ['/support', 'Поддержка', Headphones],
     ],
   },
   {
@@ -60,7 +59,6 @@ const navGroups = [
     title: 'Помощь и общение',
     items: [
       ['/guide', 'Инструкции', BookOpen],
-      ['/support', 'Поддержка', Headphones],
     ],
     community: true,
   },
@@ -74,7 +72,7 @@ const navGroups = [
 ] as const
 type NavItem = (typeof navGroups)[number]['items'][number]
 const nav = navGroups.flatMap<NavItem>((group) => group.items)
-const dockRoutes = new Set(['/', '/teams', '/subscriptions', '/catalog', '/profile'])
+const dockRoutes = new Set(['/', '/teams', '/support', '/catalog', '/profile'])
 function ProPresenterMark({ size }: { size: number }) {
   return (
     <svg aria-hidden width={size} height={size} viewBox="0 0 256 256">
@@ -121,6 +119,15 @@ const crmGroups = [
     ],
   },
 ] as const
+type CrmItem = (typeof crmGroups)[number]['items'][number]
+const crmLinks = crmGroups.flatMap<CrmItem>(group => group.items)
+const crmDock = ['/admin/users', '/admin/payments', '/admin/support', '/admin/review']
+  .map(path => crmLinks.find(([href]) => href === path)!)
+
+function canOpen(me: User, href: string, permission: string) {
+  return permission === 'logs' ? me.canReadLogs : !permission || me.permissions.includes(permission) ||
+    (href === '/admin/review' && me.permissions.includes('streams.view'))
+}
 function Brand() {
   return (
     <Link className="brand" href="/" aria-label="ХАБ">
@@ -169,13 +176,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
         {crmGroups.map(({ title, items }) => {
-          const visible = items.filter(([key, , , permission]) =>
-            permission === 'logs'
-              ? me.canReadLogs
-              : !permission ||
-                me.permissions.includes(permission) ||
-                (key === '/admin/review' && me.permissions.includes('streams.view')),
-          )
+          const visible = items.filter(([href, , , permission]) => canOpen(me, href, permission))
           if (!visible.length) return null
           return (
             <div className="hub-section" key={title}>
@@ -201,12 +202,12 @@ function CrmNavigation({ close }: { close?: () => void }) {
           )
         })}
       </nav>
-      <div className="crm-return">
+      {!close && <div className="crm-return">
         <Link href="/" onClick={close}>
           <ArrowLeft size={18} />
           В кабинет
         </Link>
-      </div>
+      </div>}
     </>
   )
 }
@@ -219,13 +220,6 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
   function renderItem([href, label, Icon]: NavItem) {
     if (href === '/cart' && team?.viewerRole !== 'owner') return null
     if (href === '/admin' && !me.permissions.length) return null
-    if (mobile && href === '/profile' && path.startsWith('/admin') && me.permissions.length)
-      return (
-        <AdminAccount key={href}>
-          <UserAvatar size="small" />
-          Профиль
-        </AdminAccount>
-      )
     return (
       <Link
         key={href}
@@ -249,6 +243,20 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
       </Link>
     )
   }
+  if (mobile && path.startsWith('/admin') && me.permissions.length)
+    return <nav className="dock crm-dock" aria-label="Быстрый доступ CRM">
+      {crmDock.map(([href, label, Icon, permission]) => canOpen(me, href, permission) &&
+        <Link key={href} href={href} onNavigate={() => activate(href)}
+          aria-current={active === href || active.startsWith(href + '/') ? 'page' : undefined}>
+          <Icon size={20} />{label}
+          {href === '/admin/support' && <SupportCount admin />}
+          {href === '/admin/payments' && <PaymentCount />}
+        </Link>
+      )}
+      <AdminAccount className={active === '/admin/admins' ? 'profile-active' : undefined}>
+        <UserAvatar size="small" />Профиль
+      </AdminAccount>
+    </nav>
   if (mobile)
     return <nav className="dock">{nav.filter(([href]) => dockRoutes.has(href)).map(renderItem)}</nav>
   return (
@@ -316,7 +324,8 @@ function Account({ close }: { close?: () => void }) {
 }
 export function CartLink() {
   const { team, openCart } = useHub()
-  if (team?.viewerRole !== 'owner') return null
+  const path = usePathname()
+  if (path.startsWith('/admin') || team?.viewerRole !== 'owner') return null
   const count = team.cart.length
   return (
     <button onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
@@ -374,11 +383,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   )
 }
 function Cabinet({ user, children }: { user: User; children: React.ReactNode }) {
-  const teams = useData<Team[]>('/api/teams', 10000)
+  const crm = usePathname().startsWith('/admin')
+  const teams = useData<Team[]>('/api/teams', 10000, !crm)
   const client = useQueryClient()
   useEffect(() => {
-    void client.prefetchQuery(productQuery)
-  }, [client])
+    if (!crm) void client.prefetchQuery(productQuery)
+  }, [client, crm])
   const [id, select] = useState(''),
     [menu, setMenu] = useState(false)
   const [cartPath, setCartPath] = useState<string | null>(null)
@@ -416,16 +426,8 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
   }
   const selected = teams.data?.find((t) => t.id === id) || teams.data?.find((t) => t.viewerRole === 'owner') || teams.data?.[0]
   const { team, busy: busyProducts } = useCartPreview(selected)
-  if (teams.isLoading) return <PageSkeleton />
-  if (!teams.data)
-    return (
-      <main className="page">
-        <Brand />
-        <ErrorState message={teams.error?.message} retry={teams.refetch} />
-      </main>
-    )
   return (
-    <Workspace.Provider value={{ me: user, teams: teams.data, team, select, openCart, busyProducts }}>
+    <Workspace.Provider value={{ me: user, teams: teams.data || [], team, select, openCart, busyProducts }}>
       <InboxProvider>
         <aside className="rail">
           <Brand />
@@ -433,7 +435,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           <Account />
         </aside>
         <header className="mobile-header">
-          <Brand />
+          {crm ? <Link className="cabinet-return" href="/"><ArrowLeft size={17} />В кабинет</Link> : <Brand />}
           <div className="toolbar">
             <Inbox />
             <CartLink />
@@ -457,7 +459,11 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           </div>
         </header>
         <div className="workspace">
-          {pathname.startsWith('/admin') && !user.permissions.length ? (
+          {!crm && !teams.data ? (
+            teams.isLoading ? <PageSkeleton /> : <main className="page">
+              <ErrorState message={teams.error?.message} retry={teams.refetch} />
+            </main>
+          ) : crm && !user.permissions.length ? (
             <main className="page">
               <h1 className="title">Нет доступа к CRM</h1>
               <Link className="textlink" href="/">
@@ -469,8 +475,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           )}
         </div>
         <Navigation mobile />
-        {!pathname.startsWith('/support') && !pathname.startsWith('/admin') && <ChatButton />}
-        {team?.viewerRole === 'owner' && (
+        {!crm && team?.viewerRole === 'owner' && (
           <CartSheet
             key={team.id}
             team={team}

@@ -1,5 +1,5 @@
 'use client'
-import { type ReactNode } from 'react'
+import { useState, useEffect, useEffectEvent, type ReactNode } from 'react'
 import { Search, X, ShieldQuestion } from 'lucide-react'
 import { Input } from './ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
@@ -23,12 +23,19 @@ export function SearchBox({
   change: (s: string) => void
   label: string
 }) {
+  const [text, setText] = useState(value)
+  const commit = useEffectEvent(change)
+  useEffect(() => {
+    if (text === value) return
+    const timer = setTimeout(() => commit(text), text ? 210 : 0)
+    return () => clearTimeout(timer)
+  }, [text, value])
   return (
     <div className="searchbox">
       <Search size={18} />
-      <Input placeholder={label} aria-label={label} value={value} onChange={(e) => change(e.target.value)} />
-      {value && (
-        <button aria-label="Очистить поиск" onClick={() => change('')}>
+      <Input placeholder={label} aria-label={label} value={text} onChange={(e) => setText(e.target.value)} />
+      {text && (
+        <button aria-label="Очистить поиск" onClick={() => setText('')}>
           <X size={16} />
         </button>
       )}

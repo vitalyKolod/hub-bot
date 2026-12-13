@@ -1,3 +1,4 @@
+import { TEAM_PRODUCT_IDS } from '../constants/admin-panel.js'
 import { randomUUID } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
 import { Api, InputFile } from 'grammy'
@@ -63,6 +64,11 @@ async function entryCallback(uid: number, { entry, teamId, product }: Entry) {
     const access = await getAdminAccess(uid)
     if (!access?.permissions.includes(person ? 'users.view' : 'teams.view'))
       throw new WebError('Недостаточно прав', 403)
+    if (!person && product) {
+      if (!(TEAM_PRODUCT_IDS as readonly string[]).includes(product)) throw new WebError('Неизвестный продукт')
+      if (!access.permissions.includes('teams.edit')) throw new WebError('Недостаточно прав', 403)
+      return 'ap:t:' + teamId + ':' + product
+    }
     return (person ? 'ap:u:' : 'ap:t:') + teamId
   }
   if (simple.includes(entry)) return packCb({ a: 'open', s: entry })

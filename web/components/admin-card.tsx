@@ -1,16 +1,19 @@
 'use client'
 import { Fragment, useState, type ReactNode } from 'react'
-import { CalendarDays, FileText, KeyRound, Mail, MessageCircle, Tag, Wallet, AtSign, ArrowLeft, BadgeCheck, Check, Church, Crown, ExternalLink, MapPin, Monitor, Pencil, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { CalendarDays, FileText, KeyRound, Mail, MessageCircle, Tag, Wallet, AtSign, Settings, ChevronRight, BadgeCheck, Check, Church, ExternalLink, MapPin, Monitor, SquarePen, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import type { Option } from './checkout'
 import { UserAvatar } from './user-avatar'
 import { ProductIcon } from './subscription-card'
-import { useHub, teamInitials } from '@/lib/data'
+import { Secret } from './secret'
+import Link from 'next/link'
+import { OwnerMark, TeamMark } from './team-mark'
+import { useHub } from '@/lib/data'
 
 type Person = { id: number; name: string; username?: string }
 export type AdminCard =
   | { kind: 'user'; person: Person; city?: string; church?: string; registered: boolean
-      teams: { name: string; owner: boolean }[] }
-  | { kind: 'team'; name: string; owner: Person; members: Person[]; devices: string[]
+      teams: { id: string; name: string; owner: boolean }[] }
+  | { kind: 'team'; id: string; name: string; owner: Person; members: Person[]; devices: string[]
       products: { id: string; name: string; status: string; days?: number; expiry?: string
         flow?: number; login?: string; password?: string; chat?: boolean }[] }
 
@@ -40,24 +43,26 @@ function Editable({ label, value, save, busy, secret, draftValue }: {
     </form>
   )
   return <div className="card-edit">
-    <span>{secret && value && value !== '—' ? <details><summary>Показать пароль</summary>{value}</details> : value || 'Не указано'}</span>
+    <span>{secret && value && value !== '—' ? <Secret value={value} /> : value || 'Не указано'}</span>
     {save && <button className="card-tool" title={'Изменить ' + title} disabled={busy}
-      onClick={() => { change(initial); set(true) }}><Pencil /></button>}
+      onClick={() => { change(initial); set(true) }}><SquarePen /></button>}
   </div>
 }
 
-function PersonLine({ person, crown }: { person: Person; crown?: boolean }) {
+function PersonLine({ person, crown, link, action }: { person: Person; crown?: boolean; link?: string; action?: ReactNode }) {
   return <div className="card-person">
-    <UserAvatar id={person.id} name={person.name} />
-    <div><strong>{person.name} {crown && <Crown size={14} />}</strong>
-      <small>{person.username && '@' + person.username + ' · '}ID {person.id}</small>
+    <span className="person-mark"><UserAvatar id={person.id} name={person.name} />{crown && <OwnerMark />}</span>
+    <div><div className="record-name"><strong>{person.name}</strong>{action}</div>
+      <small>{link ? <a href={link} className="card-link" target="_blank" rel="noreferrer">
+        {person.username ? '@' + person.username : 'Telegram'} <ExternalLink size={12} />
+      </a> : person.username && '@' + person.username}{(link || person.username) && ' · '}ID {person.id}</small>
     </div>
   </div>
 }
 
-export function RecordCard({ card, buttons, run, busy, copy }: {
+export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
   card: AdminCard; buttons: Option[]; run: (button: Option, value?: string) => void
-  busy: boolean; copy?: ReactNode
+  busy: boolean; copy?: ReactNode; context?: string
 }) {
   const { me } = useHub()
   const [expanded, toggle] = useState(false)
@@ -70,7 +75,7 @@ export function RecordCard({ card, buttons, run, busy, copy }: {
     return <Editable label={label} value={value} busy={busy}
       save={edit && button ? next => run(button, next) : undefined} />
   }
-  function tool(kind: string, label: string, Icon = Pencil, allowed = edit) {
+  function tool(kind: string, label: string, Icon = Settings, allowed = edit) {
     const button = get(kind)
     return allowed && button && <button className={'card-tool tool-' + kind} disabled={busy}
       title={label} aria-label={label} onClick={() => run(button)}><Icon /></button>
@@ -84,12 +89,10 @@ export function RecordCard({ card, buttons, run, busy, copy }: {
     {person.username ? '@' + person.username : 'Открыть профиль'} <ExternalLink size={14} />
   </a>
   const group = user ? 'Команды' : 'Состав'
-  const teams = buttons.filter(b => b.kind === 'team')
-  const back = get('back')
   return <section className="record-card" aria-busy={busy}>
     <div className="record-heading">
       {user ? <UserAvatar id={person.id} name={person.name} /> :
-        <span className="avatar team-initials">{teamInitials(card.name)}</span>}
+        <TeamMark name={card.name} />}
       {user ? field('fio', 'ФИО', person.name) : field('name', 'название команды', card.name)}
       <div className="record-tools">{copy}{user ? tool('del', 'Удалить пользователя', Trash2) :
         tool('delete', 'Удалить команду', Trash2)}</div>
@@ -104,29 +107,30 @@ export function RecordCard({ card, buttons, run, busy, copy }: {
           <dd>{command('yandex', 'Добавить', <Plus />)}</dd></>}
       </dl>
     </> : <>
-      <div className="record-section"><Crown /> Владелец {tool('owner', 'Передать владение')}</div>
-      <div className="record-row"><PersonLine person={person} />{telegram}</div>
+      <PersonLine person={person} crown link={link} action={tool('owner', 'Передать владение')} />
       <div className="record-section">Подписки</div>
       {card.products.map(p => <div key={p.id} className="record-row">
         <ProductIcon id={p.id} />
         <div className="grow">
-          <strong>{p.name}</strong>
+          {edit && get(p.id) ? <Link className="record-name product-settings"
+            href={'/admin/teams/' + card.id + '/' + p.id + context} aria-label={'Настроить подписку ' + p.name}>
+            <strong>{p.name}</strong><Settings size={16} />
+          </Link> : <strong>{p.name}</strong>}
           {p.expiry && <small>{p.days} дн. · до {p.expiry}</small>}
           {p.flow && <small>Поток №{p.flow}</small>}
           {p.login && <small>Логин · {p.login}</small>}
-          {p.password && <details><summary>Показать пароль</summary>{p.password}</details>}
+          {p.password && <Secret value={p.password} />}
           {p.chat && <small>Чат подключён</small>}
         </div>
         <span className="record-status" data-active={p.status === 'Активна'}>{p.status}</span>
-        {tool(p.id, 'Изменить подписку ' + p.name)}
       </div>)}
       <div className="record-section"><Monitor /> Устройства · {card.devices.length}
-        {tool('devices', 'Управлять устройствами', Pencil, me.permissions.includes('streams.view') || edit)}</div>
+        {tool('devices', 'Управлять устройствами', Settings, me.permissions.includes('streams.view') || edit)}</div>
       {card.devices.map((d,i) => <div key={i} className="record-row">{d}</div>)}
     </>}
     <div className="record-section"><Users /> {group} · {user ? card.teams.length : card.members.length}
       {edit && <button className="card-tool" title={'Изменить · ' + group} aria-expanded={expanded}
-        disabled={busy} onClick={() => toggle(!expanded)}>{expanded ? <X /> : <Pencil />}</button>}
+        disabled={busy} onClick={() => toggle(!expanded)}>{expanded ? <X /> : <Settings />}</button>}
     </div>
     {expanded && <div className="record-menu">
       {user ? <>
@@ -138,16 +142,17 @@ export function RecordCard({ card, buttons, run, busy, copy }: {
         {command('mem:rmmenu', 'Удалить участника', <UserMinus />)}
       </>}
     </div>}
-    {user ? card.teams.length ? card.teams.map((team,i) =>
-      <div className="record-row" key={i}>
-        <span className="avatar team-initials">{teamInitials(team.name)}</span>
-        <strong className="grow">{team.name}</strong>
-        {team.owner && <Crown size={16} aria-label="Владелец" />}
-        {teams[i] && me.permissions.includes('teams.view') &&
-          <button title={'Управлять · ' + team.name} className="card-tool" disabled={busy} onClick={() => run(teams[i])}><Pencil /></button>}
-      </div>) : <small>Нет команд</small> :
+    {user ? card.teams.length ? card.teams.map(team => {
+      const row = <><TeamMark name={team.name} owner={team.owner} /><strong>{team.name}</strong></>
+      const params = new URLSearchParams(context)
+      params.set('profile', String(person.id))
+      return me.permissions.includes('teams.view')
+        ? <Link className="record-row team-target" key={team.id} href={'/admin/teams/' + team.id + '?' + params}>
+            {row}<ChevronRight size={16} />
+          </Link>
+        : <div className="record-row" key={team.id}>{row}</div>
+    }) : <small>Нет команд</small> :
       card.members.map(m => <PersonLine key={m.id} person={m} crown={m.id === person.id} />)}
-    {back && command('back', back.text.replace(/^[‹←]\s*/, ''), <ArrowLeft />)}
   </section>
 }
 
@@ -184,7 +189,7 @@ export function FieldList({ data, busy, save }: {
           <dd>{row.menu ? <div className="card-edit"><span>{row.value}</span>
             {row.index >= 0 && me.permissions.includes(data.permission) &&
               <button className="card-tool" title={'Изменить ' + row.label.toLowerCase()} disabled={busy}
-                onClick={() => save(row.index)}><Pencil /></button>}
+                onClick={() => save(row.index)}><Settings /></button>}
           </div> : <Editable label={row.label} value={row.value} secret={row.secret} draftValue={row.draft}
             busy={busy} save={row.index >= 0 && me.permissions.includes(data.permission)
               ? value => save(row.index, value) : undefined} />}</dd>

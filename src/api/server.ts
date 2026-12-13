@@ -102,7 +102,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             )
       const uid = session.user.id
       const restricted = process.env.HUB_WEB_ADMINS_ONLY === 'true'
-      const needsAccess = restricted || path.startsWith('/api/admin/') || path === '/api/me' || path === '/api/inbox'
+      const needsAccess = restricted || path.startsWith('/api/admin/') || path === '/api/me'
       const [user, access] = await Promise.all([
         UserModel.findOne({ telegramId: uid }),
         needsAccess ? getAdminAccess(uid) : null,
@@ -162,10 +162,16 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         }
         return await streamFile(telegram, photo, response, 'avatar')
       }
-      if (path === '/api/inbox' && request.method === 'GET')
-        return sendJson(response, 200, { data: await inbox(uid, access) })
-      if (path === '/api/inbox/read' && request.method === 'POST')
-        return sendJson(response, 200, { data: await markSeen(uid, (await readJson(request))?.at) })
+      const adminFeed = path.startsWith('/api/admin/')
+      const feedPath = adminFeed ? '/api/admin/inbox' : '/api/inbox'
+      if (path === feedPath && request.method === 'GET') {
+        if (adminFeed && !adminRequired()) return
+        return sendJson(response, 200, { data: await inbox(uid, access, adminFeed) })
+      }
+      if (path === feedPath + '/read' && request.method === 'POST') {
+        if (adminFeed && !adminRequired()) return
+        return sendJson(response, 200, { data: await markSeen(uid, (await readJson(request))?.at, adminFeed) })
+      }
       if (path === '/api/admin/announcements' && request.method === 'POST') {
         if (!adminRequired('broadcasts.send')) return
         return sendJson(response, 201, { data: await publish(uid, await readJson(request)) })

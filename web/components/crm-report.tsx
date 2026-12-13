@@ -1,4 +1,6 @@
 'use client'
+import { CountUp } from './count-up'
+import { useReducedMotion } from 'motion/react'
 import { UserAvatar } from './user-avatar'
 
 import { useId, useState } from 'react'
@@ -153,6 +155,7 @@ function Period({ title, report, params, change, reset }: PeriodProps) {
 }
 
 function Audience({ data, open, period }: { data: Activity; open: Open; period: PeriodProps }) {
+  const reduced = useReducedMotion()
   const keys = Object.keys(series) as (keyof typeof series)[]
   return (
     <section className="card report-card">
@@ -161,7 +164,7 @@ function Audience({ data, open, period }: { data: Activity; open: Open; period: 
         {keys.map((kind) => (
           <button key={kind} onClick={() => open({ kind })}>
             <span><i style={{ background: series[kind] }} />{labels[kind]}</span>
-            <strong>{format.format(data[kind])}<ChevronRight size={16} /></strong>
+            <strong><CountUp to={data[kind]} /><ChevronRight size={16} /></strong>
           </button>
         ))}
       </div>
@@ -193,7 +196,7 @@ function Audience({ data, open, period }: { data: Activity; open: Open; period: 
                 contentStyle={{ background: '#202020', border: '1px solid #444', borderRadius: 14 }}
               />
               {keys.map((kind) => (
-                <Area key={kind} type="monotone" isAnimationActive={false}
+                <Area key={kind} type="monotone" isAnimationActive={!reduced} animationBegin={0} animationDuration={650} animationEasing="ease-out"
                   dataKey={kind} name={labels[kind]} stroke={series[kind]} strokeWidth={2}
                   dot={data.trend.length === 1 ? { r: 4 } : false} fill={'url(#' + kind + ')'} />
               ))}
@@ -207,6 +210,7 @@ function Audience({ data, open, period }: { data: Activity; open: Open; period: 
 
 function Revenue({ data, open, period }: { data: Payments; open: Open; period: PeriodProps }) {
   const id = useId()
+  const reduced = useReducedMotion()
   const [highlight, setHighlight] = useState('')
   const active = data.methods.find((item) => item.name === highlight)
   const methods = data.methods.map((item, index) => ({
@@ -219,11 +223,12 @@ function Revenue({ data, open, period }: { data: Payments; open: Open; period: P
       <div className="report-counts revenue">
         <button onClick={() => open({ kind: 'payments' })}>
           <span>Подтверждено</span>
-          <strong>{sums(data)}<ChevronRight size={16} /></strong>
+          <strong><b className="currency-totals">{(!!data.rub || !data.usd) && <><CountUp to={data.rub} scale={100} /> ₽</>}
+            {!!data.usd && <>{data.rub ? ' · ' : ''}<CountUp to={data.usd} scale={100} /> $</>}</b><ChevronRight size={16} /></strong>
         </button>
         <button onClick={() => open({ kind: 'payers' })}>
           <span>Плательщики</span>
-          <strong>{data.payers}<ChevronRight size={16} /></strong>
+          <strong><CountUp to={data.payers} /><ChevronRight size={16} /></strong>
         </button>
       </div>
       <div className="method-breakdown">
@@ -241,7 +246,7 @@ function Revenue({ data, open, period }: { data: Payments; open: Open; period: P
                 </defs>
                 <Pie data={methods} dataKey="count" nameKey="name" innerRadius="64%" outerRadius="94%"
                   cornerRadius={8} paddingAngle={methods.length > 1 ? 3 : 0} stroke="none"
-                  startAngle={90} endAngle={-270} animationBegin={0} animationDuration={800} animationEasing="ease-out"
+                  startAngle={90} endAngle={-270} animationBegin={0} animationDuration={680} isAnimationActive={!reduced} animationEasing="ease-out"
                   onMouseEnter={(_, index) => setHighlight(methods[index].name)}
                   onMouseLeave={() => setHighlight('')}
                   onClick={(_, index) => open({ kind: 'payments', method: methods[index].name })} />
@@ -250,7 +255,7 @@ function Revenue({ data, open, period }: { data: Payments; open: Open; period: P
           )}
           <button aria-label={'Все оплаты за период · ' + data.count} onClick={() => open({ kind: 'payments' })}>
             <strong key={active?.name || 'total'} style={{ color: active && palette[active.name] }}>
-              {active ? Math.round(active.count / data.count * 100) + '%' : data.count}
+              {active ? Math.round(active.count / data.count * 100) + '%' : <CountUp to={data.count} />}
             </strong>
             {active ? active.count + ' из ' + data.count : 'Всего оплат'}
           </button>
@@ -262,8 +267,8 @@ function Revenue({ data, open, period }: { data: Payments; open: Open; period: P
               onFocus={() => setHighlight(m.name)} onBlur={() => setHighlight('')}
               onClick={() => open({ kind: 'payments', method: m.name })}>
               <i style={{ background: palette[m.name] }} />{m.name}
-              <strong>{m.count}</strong>
-              <span>{Math.round(m.count / data.count * 100)}%</span>
+              <strong><CountUp to={m.count} /></strong>
+              <span><CountUp to={Math.round(m.count / data.count * 100)} />%</span>
               <div className="method-track" aria-hidden>
                 <div style={{ width: m.count / data.count * 100 + '%', background: palette[m.name] }} />
               </div>
@@ -332,16 +337,18 @@ function Details({ selection, dates }: { selection: Selection; dates: Dates }) {
   )
 }
 
-function useReport(params: string) {
+export function useReport(params: string, enabled = true) {
   const path = '/api/admin/analytics?' + params
   return useQuery({
-    queryKey: [path], queryFn: () => api<Report>(path),
+    enabled, queryKey: [path], queryFn: ({ signal }) => api<Report>(path, { signal }), refetchOnWindowFocus: false,
     placeholderData: keepPreviousData, refetchInterval: 30000, staleTime: 30000,
   })
 }
 
-function Panel({ kind, common }: { kind: 'audience' | 'payments'; common: string }) {
-  const [local, setLocal] = useState('')
+function Panel({ kind, common, revision }: { kind: 'audience' | 'payments'; common: string; revision: number }) {
+  const [override, setOverride] = useState({ value: '', revision })
+  const local = override.revision === revision ? override.value : ''
+  const setLocal = (value: string) => setOverride({ value, revision })
   const [selection, select] = useState<Selection>()
   const params = local || common
   const report = useReport(params)
@@ -382,9 +389,9 @@ export function CrmReport() {
         <Period title="Общий период" report={data} params={params}
           change={(value) => setCommon({ params: value, revision: common.revision + 1 })} />
       </div>
-      <div className="report-panels" key={common.revision}>
-        {data.audience && <Panel kind="audience" common={params} />}
-        {data.payments && <Panel kind="payments" common={params} />}
+      <div className="report-panels">
+        {data.audience && <Panel kind="audience" common={params} revision={common.revision} />}
+        {data.payments && <Panel kind="payments" common={params} revision={common.revision} />}
       </div>
     </div>
   )

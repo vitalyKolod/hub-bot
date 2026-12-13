@@ -19,7 +19,7 @@ const Announcement = mongoose.model(
 )
 const Read = mongoose.model(
   'HubInbox',
-  new mongoose.Schema({ uid: { type: Number, unique: true }, seenAt: Date }),
+  new mongoose.Schema({ uid: { type: Number, unique: true }, seenAt: Date, adminSeenAt: Date }),
 )
 export async function publish(uid: number, body: { title?: unknown; text?: unknown }) {
   const title = typeof body?.title === 'string' ? body.title.trim() : '',
@@ -29,16 +29,16 @@ export async function publish(uid: number, body: { title?: unknown; text?: unkno
   await Announcement.create({ title, text, author: uid })
   return { ok: true }
 }
-export async function markSeen(uid: number, at: unknown) {
+export async function markSeen(uid: number, at: unknown, crm = false) {
   const time = typeof at === 'string' ? Date.parse(at) : NaN
   if (!Number.isFinite(time) || time > Date.now()) throw new WebError('Проверь время уведомлений')
-  await Read.updateOne({ uid }, { $max: { seenAt: new Date(time) } }, { upsert: true })
+  await Read.updateOne({ uid }, { $max: { [crm ? 'adminSeenAt' : 'seenAt']: new Date(time) } }, { upsert: true })
   return { ok: true }
 }
-export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
+export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm = false) {
   const at = new Date()
-  const permissions = access?.permissions || []
-  const mine = (await SupportTicketModel.find({ userId: uid }).select('_id').lean()).map((r) => r._id)
+  const permissions = crm ? access?.permissions || [] : []
+  const mine = crm ? [] : (await SupportTicketModel.find({ userId: uid }).select('_id').lean()).map((r) => r._id)
   const [
     read,
     news,
@@ -52,8 +52,8 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
     openTickets,
   ] = await Promise.all([
     Read.findOne({ uid }).lean(),
-    Announcement.find().sort({ _id: -1 }).limit(8).lean(),
-    PaymentModel.find({ userId: uid })
+    crm ? [] : Announcement.find().sort({ _id: -1 }).limit(8).lean(),
+    crm ? [] : PaymentModel.find({ userId: uid })
       .select('status productId updatedAt')
       .sort({ updatedAt: -1 })
       .limit(8)
@@ -65,7 +65,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
           .limit(8)
           .lean()
       : [],
-    SupportMessageModel.find({ ticketId: { $in: mine }, senderType: 'admin' })
+    crm ? [] : SupportMessageModel.find({ ticketId: { $in: mine }, senderType: 'admin' })
       .sort({ _id: -1 })
       .limit(6)
       .select('createdAt ticketId readAt')
@@ -81,9 +81,10 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
       ? UserModel.find({ reg: 'done' }).select('createdAt fio').sort({ _id: -1 }).limit(4).lean()
       : [],
     permissions.includes('payments.view') ? PaymentModel.countDocuments({ status: 'pending' }) : 0,
-    SupportMessageModel.countDocuments({ ticketId: { $in: mine }, senderType: 'admin', readAt: null }),
+    crm ? 0 : SupportMessageModel.countDocuments({ ticketId: { $in: mine }, senderType: 'admin', readAt: null }),
     permissions.includes('support.view') ? SupportTicketModel.countDocuments({ status: 'open' }) : 0,
   ])
+  const seen = crm ? read?.adminSeenAt : read?.seenAt
   const items = [
     ...news.map((n) => ({ title: n.title, text: n.text, time: n.createdAt })),
     ...personal.map((p) => ({
@@ -133,6 +134,6 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
   ]
     .filter((i) => i.time && i.time <= at)
     .sort((a, b) => b.time.getTime() - a.time.getTime())
-    .map((i) => ({ ...i, unread: !('readAt' in i && i.readAt) && (!read?.seenAt || i.time > read.seenAt) }))
+    .map((i) => ({ ...i, unread: !('readAt' in i && i.readAt) && (!seen || i.time > seen) }))
   return { at, items, pendingPayments, unreadSupport, openTickets }
 }

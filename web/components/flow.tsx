@@ -1,4 +1,6 @@
 'use client'
+import { Secret } from './secret'
+import Link from 'next/link'
 import { UserAvatar } from './user-avatar'
 import { RecordCard, FieldList, type DetailFields, type AdminCard } from './admin-card'
 import { useEffect, useRef, useState, Fragment, useLayoutEffect } from 'react'
@@ -156,14 +158,6 @@ function VideoLesson({ token }: { token: string }) {
     </div>
   )
 }
-function Secret({ value }: { value: string }) {
-  const [show, setShow] = useState(false)
-  return (
-    <button className="textlink" onClick={() => setShow(!show)}>
-      {show ? value : 'Показать'}
-    </button>
-  )
-}
 function clean(text: string) {
   return text
     .replace(
@@ -255,12 +249,13 @@ type Props = {
   trigger?: React.ReactElement
   label: string
   entry: string
+  context?: string
   teamId?: string
   product?: string
   secondary?: boolean
   disabled?: boolean
 }
-export function FlowButton({ label, entry, teamId, product, secondary, disabled, trigger, inline = false }: Props) {
+export function FlowButton({ label, entry, context, teamId, product, secondary, disabled, trigger, inline = false }: Props) {
   const ref = useRef<HTMLDivElement>(null),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
@@ -310,8 +305,8 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
   useEffect(() => {
     if (!inline || started.current) return
     started.current = true
-    mutate({ data: { entry } })
-  }, [inline, entry, mutate])
+    mutate({ data: { entry, teamId, product } })
+  }, [inline, entry, teamId, product, mutate])
   function start() {
     setStep(undefined)
     action.mutate({ data: { entry, teamId, product } })
@@ -326,14 +321,17 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
   const back = step?.buttons.find(
     (b) =>
       !b.url &&
-      ((access && b.text.startsWith('←')) ||
-        (inline && /^[‹←]\s*(?:Подписки|К подписке|К потокам|К заявкам|К урокам)$/i.test(b.text)) ||
+      ((inline && (b.kind === 'back' || /^[‹←]/.test(b.text))) ||
+        (access && b.text.startsWith('←')) ||
         /^(?:назад|вернуться|предыдущая)$/i.test(
           clean(b.text)
             .replace(/^[‹←]\s*/, '')
             .trim(),
         )),
   )
+  const recordRoot = (entry === 'userCard' || entry === 'teamCard') &&
+    (step?.card || (product && back && /к команде/i.test(back.text)))
+  const showBack = back && !rootAccess && !recordRoot && !/^[‹←]?\s*(?:меню|к управлению)$/i.test(back.text)
   const choose = (button: Option) => action.mutate({ data: { token: step?.token, action: button.index } })
   const Icon =
     entry === 'broadcast'
@@ -369,8 +367,8 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
           />
         ) : (
           <div className="stack">
-            {(!inline || (back && !rootAccess)) && <div className="flow-header">
-              {back && !rootAccess && (
+            {(!inline || showBack) && <div className="flow-header">
+              {back && showBack && (
                 <Button
                   variant="ghost"
                   className="flow-back"
@@ -378,7 +376,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                   onClick={() => choose(back)}
                 >
                   <ArrowLeft />
-                  Назад
+                  {inline ? clean(back.text).replace(/^[‹←]\s*/, '') : 'Назад'}
                 </Button>
               )}
               {!inline && <DialogTitle>
@@ -393,7 +391,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                 {action.isPending && <LoaderCircle className="animate-spin" size={18} />}
               </DialogTitle>}
             </div>}
-            {inline && action.isPending && !step && <p role="status" className="muted">Загрузка…</p>}
+            {inline && !step && !action.isError && <div className="route-loading" role="status" aria-label="Загрузка"><div className="skeleton h-10 w-48" /><div className="skeleton h-44" /></div>}
             {inline && action.isError && <button className="secondary-button" onClick={start}>Открыть раздел заново</button>}
             {step?.pagination && (
               <div className="guide-progress">
@@ -421,7 +419,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                   <FieldList data={step.fields} busy={action.isPending}
                     save={(index, value) => action.mutate({ data: { token: step.token, action: index, value } })} />
                 ) : step.card ? (
-                  <RecordCard card={step.card} buttons={step.buttons} busy={action.isPending}
+                  <RecordCard context={context} card={step.card} buttons={step.buttons} busy={action.isPending}
                     copy={step.card.kind === 'user' ? <CopyId value={String(step.card.person.id)} /> : undefined}
                     run={(button, value) => action.mutate({ data: { token: step.token, action: button.index, value } })} />
                 ) : inline && clean(step.text).trim() === label ? null : mode === 'receipt' ? (
@@ -517,6 +515,8 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                           pending={action.isPending}
                           run={() => choose(b)}
                         />
+                      ) : b.url?.startsWith('/') ? (
+                        <Link className="secondary-button" key={b.index} href={b.url}>{clean(b.text)}</Link>
                       ) : b.url ? (
                         <a
                           className="secondary-button"

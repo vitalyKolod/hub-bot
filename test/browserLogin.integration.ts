@@ -138,7 +138,15 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.equal(me.data.telegramId, id)
   assert.equal(me.data.fio, 'Тестовый участник')
   assert.equal((await call('/admin/overview', session)).status, 403)
+  assert.equal((await call('/admin/inbox', session)).status, 403)
   await AdminAccessModel.create({ telegramId: id, role: 'admin', permissions: ['users.view'] })
+  const personal = (await call('/inbox', session)).data
+  assert.ok(personal.items.every((i: any) => !i.admin))
+  await call('/inbox/read', session, { at: personal.at })
+  const adminFeed = (await call('/admin/inbox', session)).data
+  assert.ok(adminFeed.items.length && adminFeed.items.every((i: any) => i.admin && i.unread))
+  await call('/admin/inbox/read', session, { at: adminFeed.at })
+  assert.ok((await call('/admin/inbox', session)).data.items.every((i: any) => !i.unread))
   assert.equal((await call('/admin/overview', session)).data.users, 1)
   const flow = (body: object) => call('/workflow', session, body)
   const profile = (await flow({ entry: 'userCard', teamId: String(id) })).data
@@ -157,6 +165,15 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const rename = card.buttons.find((b: any) => b.kind === 'edit:name')
   const renamed = await flow({ token: card.token, action: rename.index, value: 'Команда теста' })
   assert.equal(renamed.data.card.name, 'Команда теста')
+  assert.equal(card.card.id, team.id)
+  assert.equal((await flow({ entry: 'userCard', teamId: String(id) })).data.card.teams[0].id, team.id)
+  const settings = { entry: 'teamCard', teamId: team.id, product: 'propresenter' }
+  assert.equal((await flow(settings)).data.fields.product, 'propresenter')
+  assert.equal((await flow({ ...settings, product: 'delete' })).status, 422)
+  assert.equal((await call('/admin/directory?kind=teams&q=теста&group=empty', session)).data.total, 1)
+  assert.equal((await call('/admin/directory?kind=teams&group=active', session)).data.total, 0)
+  await AdminAccessModel.updateOne({ telegramId: id }, { permissions: ['teams.view'] })
+  assert.equal((await flow(settings)).status, 403)
   await TeamModel.deleteOne({ _id: team._id })
   await AdminAccessModel.updateOne({ telegramId: id }, { permissions: ['subscriptions.edit'] })
   const products = (await flow({ entry: 'subscriptions' })).data
