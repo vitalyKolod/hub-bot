@@ -959,13 +959,6 @@ body:has(dialog[open]) {
   color: var(--accent);
 }
 
-.demo {
-  font: 650 10px Montserrat;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #b8b8b8;
-  margin: 2px 0 0 8px;
-}
 @media (min-width: 981px) and (max-width: 1070px) {
   .hero h2 {
     font-size: 27px;
@@ -1477,9 +1470,6 @@ body:has(dialog[open]) {
   .toolbar {
     gap: 6px;
   }
-  .mobile-header .demo {
-    font-size: 9px;
-  }
   .mobile-header .brand img {
     width: 28px;
     height: 28px;
@@ -1489,9 +1479,6 @@ body:has(dialog[open]) {
   }
 }
 @media (max-width: 385px) {
-  .mobile-header .demo {
-    display: none;
-  }
   .upcoming .mini-mark .product-icon {
     display: none;
   }

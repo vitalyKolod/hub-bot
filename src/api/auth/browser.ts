@@ -104,6 +104,10 @@ export function browserRoutes(api: Api) {
       if (typeof code !== 'string' || !/^\d{6}$/.test(code))
         throw new WebError('Введи шесть цифр из сообщения бота')
       const result = await redeemCode(login, code, api.token)
+      if (result.status === 'restricted') {
+        res.setHeader('Set-Cookie', clear)
+        throw new WebError('Веб-версия пока доступна только администраторам.', 403)
+      }
       if (result.status === 'waiting')
         throw new WebError('Открой бота и заверши регистрацию, чтобы получить код.')
       if (result.status === 'wrong') throw new WebError('Код не подошёл. Проверь цифры в сообщении бота.')

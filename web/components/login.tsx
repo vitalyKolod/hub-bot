@@ -208,7 +208,6 @@ export function Login({ botUrl }: { botUrl?: string }) {
         <div className="brand">
           <Image src="/icons/hub.svg" width={38} height={38} alt="" unoptimized />
           <span>ХАБ</span>
-          {process.env.NODE_ENV === 'development' && <small className="demo">Тест</small>}
         </div>
         <div className="signin-copy">
           <h1>

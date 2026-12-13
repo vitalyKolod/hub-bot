@@ -3,6 +3,7 @@ import { overview, directory, paymentRows, peopleMap } from './crm.js'
 import { markSeen, inbox, publish } from './notifications.js'
 import { getProduct } from '../config/products.js'
 import http from 'node:http'
+import https from 'node:https'
 import { webFlow, streamFile, workflowMedia, uploadedFile } from './workflows.js'
 import { Api } from 'grammy'
 import { auditLogService } from '../services/auditLog.service.js'
@@ -57,12 +58,13 @@ export type ApiServerOptions = {
   host?: string
   maxAuthAgeSeconds?: number
   allowDevAuth?: boolean
+  tls?: { key: Buffer; cert: Buffer }
 }
 
 export function createApiServer(options: ApiServerOptions, telegram = new Api(options.botToken)) {
   auditLogService.setTelegramApi(telegram)
   const auth = browserRoutes(telegram)
-  return http.createServer(async (request, response) => {
+  const handler: http.RequestListener = async (request, response) => {
     const startedAt = Date.now()
     const authScheme = request.headers.authorization?.split(/\s+/, 1)[0]?.toLowerCase() || 'none'
     response.once('finish', () => {
@@ -92,7 +94,13 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
               options.botToken,
               { maxAgeSeconds: options.maxAuthAgeSeconds },
             )
-      const user = await UserModel.findOne({ telegramId: session.user.id })
+      const uid = session.user.id
+      const restricted = process.env.HUB_WEB_ADMINS_ONLY === 'true'
+      const needsAccess = restricted || path.startsWith('/api/admin/') || path === '/api/me' || path === '/api/inbox'
+      const [user, access] = await Promise.all([
+        UserModel.findOne({ telegramId: uid }),
+        needsAccess ? getAdminAccess(uid) : null,
+      ])
       if (!user || user.reg !== 'done') {
         return sendJson(response, browser ? 401 : 403, {
           error: {
@@ -103,13 +111,10 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         })
       }
 
-      const uid = session.user.id
-      const access =
-        path.startsWith('/api/admin/') || path === '/api/me' || path === '/api/inbox'
-          ? await getAdminAccess(uid)
-          : null
+      if (restricted && !access?.permissions.length)
+        throw new WebError('Веб-версия пока доступна только администраторам.', 403)
       const adminRequired = (permission?: AdminPermission) => {
-        if (access && (!permission || access.permissions.includes(permission))) return true
+        if (access?.permissions.length && (!permission || access.permissions.includes(permission))) return true
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
       }
@@ -513,7 +518,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
       })
     }
-  })
+  }
+  return options.tls ? https.createServer(options.tls, handler) : http.createServer(handler)
 }
 
 export function startApiServer(options: ApiServerOptions) {

@@ -14,6 +14,7 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const token = '123456:isolated-test'
   const origin = 'https://hub.test'
   Object.assign(process.env, {
+    HUB_WEB_ADMINS_ONLY: 'false',
     MINI_APP_URL: origin,
     HUB_WEB_ORIGIN: origin,
     BOT_TOKEN: token,
@@ -162,6 +163,23 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   await start(id, fourth.payload)
   await mongoose.model('HubLoginChallenge').updateMany({}, { expiresAt: new Date(1) })
   assert.equal((await call('/auth/verify', fourth.cookie, { code: lastCode() })).status, 410)
+  process.env.HUB_WEB_ADMINS_ONLY = 'true'
+  const denied = await login()
+  await start(id, denied.payload)
+  const blocked = await call('/auth/verify', denied.cookie, { code: lastCode() })
+  assert.equal(blocked.status, 403)
+  assert.ok(!blocked.cookies.some((cookie) => cookie.includes('hub_session=')))
+  await AdminAccessModel.updateOne({ telegramId: id }, { active: true })
+  const staff = await login()
+  await start(id, staff.payload)
+  const authenticated = await call('/auth/verify', staff.cookie, { code: lastCode() })
+  assert.equal(authenticated.status, 200)
+  assert.equal((await call('/me', authenticated.cookie)).status, 200)
+  assert.equal((await call('/admin/payments', authenticated.cookie)).status, 403)
+  await AdminAccessModel.updateOne({ telegramId: id }, { active: false })
+  for (const route of ['/me', '/teams', '/admin/overview', '/admin/session'])
+    assert.equal((await call(route, authenticated.cookie)).status, 403)
+  process.env.HUB_WEB_ADMINS_ONLY = 'false'
   await start(id, 'hub')
   assert.equal(messages.at(-1).reply_markup.inline_keyboard[0][0].web_app.url, origin)
 

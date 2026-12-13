@@ -84,7 +84,6 @@ function Brand() {
     <Link className="brand" href="/" aria-label="ХАБ">
       <Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized />
       <span>ХАБ</span>
-      {process.env.NODE_ENV === 'development' && <small className="demo">Тест</small>}
     </Link>
   )
 }
@@ -155,6 +154,7 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
       <Link
         key={href}
         href={href}
+        prefetch={href === '/admin' ? false : undefined}
         aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}
         onClick={() => {
           haptic()
@@ -254,6 +254,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       try {
         return await api<User>('/api/me')
       } catch (error) {
+        if (error instanceof HubError && error.status === 403 && !error.botUrl)
+          return { restricted: true as const }
         if (error instanceof HubError && (error.status === 401 || error.botUrl))
           return { login: true as const, botUrl: error.botUrl }
         throw error
@@ -273,6 +275,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     initializeTelegramWebApp()
   }, [])
   if (me.isLoading) return <PageSkeleton />
+  if (me.data && 'restricted' in me.data)
+    return (
+      <main className="page">
+        <h1 className="title">ХАБ</h1>
+        <p>Веб-версия пока доступна только администраторам.</p>
+      </main>
+    )
   if (me.data && 'login' in me.data) return <Login botUrl={me.data.botUrl} />
   if (!me.data)
     return (

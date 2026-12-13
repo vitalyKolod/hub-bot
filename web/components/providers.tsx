@@ -25,8 +25,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       hasInitData: Boolean(telegram?.initData),
     })
     initializeTelegramWebApp()
-    window.dispatchEvent(new Event('telegram-webapp-ready'))
-    void client.refetchQueries({ type: 'active' })
+    if (telegram?.initData) void client.invalidateQueries({ queryKey: ['/api/me'] })
   }
   return (
     <>

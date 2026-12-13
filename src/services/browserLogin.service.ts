@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto'
 import mongoose from 'mongoose'
+import { getAdminAccess } from './adminAccess.service.js'
 import { UserModel } from '../models/User.js'
 
 export const loginSeconds = 600
@@ -82,6 +83,8 @@ export async function redeemCode(secret: string, code: string, token: string) {
   }
   if (!(await UserModel.exists({ telegramId: login.telegramId, reg: 'done' })))
     return { status: 'expired' } as const
+  if (process.env.HUB_WEB_ADMINS_ONLY === 'true' && !(await getAdminAccess(login.telegramId))?.permissions.length)
+    return { status: 'restricted' } as const
   const credential = random()
   await Session.create({
     digest: digest(credential),
