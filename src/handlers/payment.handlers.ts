@@ -3,7 +3,7 @@ import { FormattedString } from '@grammyjs/parse-mode'
 import { PAYMENT_ICONS } from '../ui/emoji/icons.js'
 import { Types } from 'mongoose'
 import { packCb } from '../core/callback.js'
-import { goTo } from '../state/ui.js'
+import { goTo, webNavigation } from '../state/ui.js'
 import { renderScreen } from '../core/render.js'
 import { escapeUnderscore } from '../utils/escape.js'
 import { getOrCreateUser } from '../services/user.service.js'
@@ -359,7 +359,14 @@ export async function handlePayMethod(ctx: MyContext, userId: number, method: st
 }
 
 export async function handleRubType(ctx: MyContext, userId: number, m: string) {
-  ctx.session.payment = { ...ctx.session.payment, method: 'rub', rubType: m as any }
+  if (!ctx.session.payment || (m !== 'card' && m !== 'sbp')) {
+    await ctx.answerCallbackQuery({ text: 'Открой оплату заново', show_alert: true })
+    return
+  }
+  ctx.session.payment = {
+    ...ctx.session.payment, method: 'rub', rubType: m,
+    network: undefined, rubCardType: undefined, rubBank: undefined,
+  }
 
   if (m === 'card') {
     goTo(userId, 'rub_card_methods')
@@ -371,10 +378,14 @@ export async function handleRubType(ctx: MyContext, userId: number, m: string) {
 }
 
 export async function handleRubCardType(ctx: MyContext, userId: number, m: string) {
-  ctx.session.payment = { ...ctx.session.payment, rubCardType: m as any }
+  if (!ctx.session.payment || (m !== 'mastercard' && m !== 'mir')) {
+    await ctx.answerCallbackQuery({ text: 'Открой оплату заново', show_alert: true })
+    return
+  }
+  ctx.session.payment = { ...ctx.session.payment, rubCardType: m, rubBank: undefined }
 
   if (m === 'mastercard') {
-    goTo(userId, 'rub_payment')
+    goTo(userId, 'rub_payment', ctx.session.payment)
     await renderScreen(ctx, userId, 'rub_payment', ctx.session.payment)
   } else {
     goTo(userId, 'rub_sbp_methods')
@@ -383,8 +394,12 @@ export async function handleRubCardType(ctx: MyContext, userId: number, m: strin
 }
 
 export async function handleRubBank(ctx: MyContext, userId: number, m: string) {
-  ctx.session.payment = { ...ctx.session.payment, rubBank: m as any }
-  goTo(userId, 'rub_payment')
+  if (!ctx.session.payment || (m !== 'tbank' && m !== 'ozon' && m !== 'alfa')) {
+    await ctx.answerCallbackQuery({ text: 'Открой оплату заново', show_alert: true })
+    return
+  }
+  ctx.session.payment = { ...ctx.session.payment, rubBank: m }
+  goTo(userId, 'rub_payment', ctx.session.payment)
   await renderScreen(ctx, userId, 'rub_payment', ctx.session.payment)
 }
 
@@ -395,8 +410,15 @@ export async function handleCryptoNetwork(ctx: MyContext, userId: number, m: str
 }
 
 export async function handleCryptoSelected(ctx: MyContext, userId: number, m: string) {
-  ctx.session.payment = { ...ctx.session.payment, network: m }
-  goTo(userId, 'crypto_payment')
+  if (!ctx.session.payment || !['ton', 'bybit', 'trc20', 'erc20'].includes(m)) {
+    await ctx.answerCallbackQuery({ text: 'Открой оплату заново', show_alert: true })
+    return
+  }
+  ctx.session.payment = {
+    ...ctx.session.payment, method: 'crypto', network: m,
+    rubType: undefined, rubCardType: undefined, rubBank: undefined,
+  }
+  goTo(userId, 'crypto_payment', ctx.session.payment)
   await renderScreen(ctx, userId, 'crypto_payment', {
     network: m,
     product: ctx.session.payment?.product,
@@ -667,6 +689,8 @@ export async function handleReceiptUpload(ctx: MyContext) {
 
     // Реакция — только визуальное подтверждение и не должна ломать оплату,
     // если Telegram не разрешил реакции в конкретном чате.
+    const web = webNavigation.getStore()
+    if (web) web.receiptSubmitted = true
     await ctx.react('👌').catch(() => {})
 
     await ctx.reply(

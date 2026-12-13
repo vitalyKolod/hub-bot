@@ -7,7 +7,7 @@ import { getProduct } from '../config/products.js'
 import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
 import { refreshProductPrices } from '../services/productPrice.service.js'
 import { WebError, requireTeam } from './client.js'
-import { packCb } from '../core/callback.js'
+import { packCb, parseCb } from '../core/callback.js'
 import type { UiState } from '../state/ui.js'
 import type { SessionData } from '../types/context.js'
 
@@ -26,6 +26,8 @@ const simple = ['tutorials', 'faq_hub', 'legal', 'about_payment', 'yandex360']
 type Entry = { entry: string; teamId?: string; product?: string }
 type Step = {
   text: string
+  notice?: string
+  pagination?: { page: number; total: number }
   buttons: { text: string; callback_data?: string; url?: string }[]
   media?: { type: string; id: string }
   spoilers?: { offset: number; length: number }[]
@@ -256,13 +258,27 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     flow.expires = Date.now() + ttl
     flows.set(uid, flow)
     const { text, buttons, media, spoilers } = flow.step
+    const order = flow.ui.order
+    const receipt = inputMode(flow) === 'receipt'
     return {
       text,
+      pagination: flow.step.pagination,
+      order:
+        order && (buttons.length || receipt || flow.ui.receiptSubmitted)
+          ? {
+              ...order,
+              screen: flow.ui.receiptSubmitted ? 'submitted' : receipt ? 'receipt' : flow.ui.current,
+              notice: flow.step.notice || (receipt && input.message ? text : undefined),
+              bank: flow.session.payment?.rubBank,
+              byCard: flow.session.payment?.rubType === 'card',
+            }
+          : undefined,
       token: flow.token,
       mode: inputMode(flow),
       media: media?.type,
       spoilers,
-      buttons: buttons.map(({ text, url }, index) => ({
+      buttons: buttons.map(({ text, url, callback_data }, index) => ({
+        kind: order && callback_data ? paymentOption(callback_data) : undefined,
         text,
         index,
         url: url && (/^\/[a-z/]*$/.test(url) || /^(https?:\/\/|tg:\/\/)/i.test(url)) ? url : undefined,
@@ -271,6 +287,14 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
   } finally {
     busy.delete(uid)
   }
+}
+
+function paymentOption(raw: string) {
+  const cb = parseCb(raw)
+  if (!cb) return
+  if (cb.a === 'paid' || cb.a === 'pay_product' || cb.a === 'back') return cb.a
+  if (cb.a === 'open') return cb.s
+  if (['rub_type', 'rub_card_type', 'rub_bank', 'crypto_selected'].includes(cb.a)) return cb.m
 }
 
 export function workflowMedia(uid: number, token: string) {

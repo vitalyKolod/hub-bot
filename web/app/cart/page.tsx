@@ -17,7 +17,7 @@ export default function Cart() {
   return (
     <main className="page">
       <Heading title="Корзина" />
-      {!team || !items.length ? (
+      {(!team || !items.length) && (
         <EmptyState
           title="Корзина пока пуста"
           action={
@@ -26,38 +26,42 @@ export default function Cart() {
             </Link>
           }
         />
-      ) : !products.data ? (
+      )}
+      {/* Keep the dialog portal mounted while the submitted cart refreshes to empty. */}
+      {team && !products.data && items.length > 0 ? (
         <ErrorState retry={products.refetch} />
       ) : (
-        <div className="dashboard">
-          <div className="card panel">
-            {items.map(({ p, id, product }) => (
-              <div className="row" key={id}>
-                <ProductIcon id={product} />
-                <strong className="grow">{p?.name || product}</strong>
-                {p && price(p)}
-                <button
-                  aria-label={'Убрать ' + product}
-                  className="icon-btn"
-                  disabled={remove.isPending}
-                  onClick={() =>
-                    remove.mutate({ path: '/api/teams/' + team.id + '/cart', body: { remove: id } })
-                  }
-                >
-                  <Trash2 size={17} />
-                </button>
-              </div>
-            ))}
+        team && (
+          <div className="dashboard" style={items.length ? undefined : { display: 'none' }}>
+            <div className="card panel">
+              {items.map(({ p, id, product }) => (
+                <div className="row" key={id}>
+                  <ProductIcon id={product} />
+                  <strong className="grow">{p?.name || product}</strong>
+                  {p && price(p)}
+                  <button
+                    aria-label={'Убрать ' + product}
+                    className="icon-btn"
+                    disabled={remove.isPending}
+                    onClick={() =>
+                      remove.mutate({ path: '/api/teams/' + team.id + '/cart', body: { remove: id } })
+                    }
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div className="card panel stack">
+              <h2>Итого</h2>
+              <strong className="title">{items.reduce((sum, i) => sum + (i.p?.priceRub || 0), 0)} ₽</strong>
+              <FlowButton entry="checkout" teamId={team.id} label="Оформить заказ" />
+              <Link className="secondary-button" href="/catalog">
+                В каталог
+              </Link>
+            </div>
           </div>
-          <div className="card panel stack">
-            <h2>Итого</h2>
-            <strong className="title">{items.reduce((sum, i) => sum + (i.p?.priceRub || 0), 0)} ₽</strong>
-            <FlowButton entry="checkout" teamId={team.id} label="Оформить заказ" />
-            <Link className="secondary-button" href="/catalog">
-              В каталог
-            </Link>
-          </div>
-        </div>
+        )
       )}
     </main>
   )

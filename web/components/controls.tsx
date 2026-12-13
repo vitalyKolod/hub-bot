@@ -1,6 +1,6 @@
 'use client'
 import { useState, type ReactNode } from 'react'
-import { Search, Check, ChevronDown, X } from 'lucide-react'
+import { Search, Check, ChevronDown, X, ShieldQuestion } from 'lucide-react'
 import { Input } from './ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 import { Popover, PopoverTrigger, PopoverContent } from './ui/popover'
@@ -99,9 +99,14 @@ export function Confirm({ children, title, run }: { children: ReactNode; title: 
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
-      <AlertDialogContent>
+      <AlertDialogContent className="hub-confirm">
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogTitle>
+            <span className="notice-icon">
+              <ShieldQuestion />
+            </span>
+            {title}
+          </AlertDialogTitle>
           <AlertDialogDescription>Изменения будут видны в HUB и Telegram.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

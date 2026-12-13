@@ -1,7 +1,21 @@
 'use client'
-import { useRef, useState, Fragment } from 'react'
+import { useRef, useState, Fragment, useLayoutEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { LoaderCircle } from 'lucide-react'
+import {
+  ArrowLeft,
+  BookOpen,
+  CircleCheck,
+  Download,
+  FileUp,
+  LoaderCircle,
+  Megaphone,
+  PanelsTopLeft,
+  Users,
+  Wallet,
+} from 'lucide-react'
+import { Checkout, type Order, type Option } from './checkout'
+import { Progress } from './ui/progress'
+import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from './ui/dialog'
 import { Textarea } from './ui/textarea'
 import { ProductIcon, identify } from './subscription-card'
@@ -14,7 +28,9 @@ type Step = {
   mode: 'text' | 'broadcast' | 'receipt' | 'media' | null
   media?: string
   spoilers?: { offset: number; length: number }[]
-  buttons: { text: string; index: number; url?: string }[]
+  buttons: Option[]
+  order?: Order
+  pagination?: { page: number; total: number }
 }
 export async function encodeFile(file: File) {
   if (file.size > 8 * 1024 * 1024) throw new Error('Максимальный размер файла 8 МБ')
@@ -56,7 +72,7 @@ export function FileButton({ path, label, token }: { path: string; label: string
   }
   return (
     <button className="secondary-button" disabled={busy} onClick={download}>
-      {busy ? 'Загрузка…' : label}
+      <Download size={16} /> {busy ? 'Загрузка…' : label}
     </button>
   )
 }
@@ -83,7 +99,7 @@ function clean(text: string) {
 function StepText({ step }: { step: Step }) {
   let pos = 0
   return (
-    <div className="whitespace-pre-wrap leading-7">
+    <div className="flow-copy whitespace-pre-wrap">
       {step.spoilers?.map(({ offset, length }) => {
         const before = step.text.slice(pos, offset)
         pos = offset + length
@@ -103,6 +119,24 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
   const ref = useRef<HTMLDivElement>(null),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
+  const previousHeight = useRef(0)
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    const from = previousHeight.current
+    previousHeight.current = 0
+    if (!dialog || !from || !step?.order || window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return
+    const to = dialog.offsetHeight
+    if (from === to) return
+    const animation = dialog.animate(
+      [
+        { height: from + 'px', overflow: 'hidden' },
+        { height: to + 'px', overflow: 'hidden' },
+      ],
+      { duration: 200, easing: 'ease-out' },
+    )
+    return () => animation.cancel()
+  }, [step])
   const action = useMutation({
     mutationFn: async ({ data, files = [] }: { data: Record<string, unknown>; files?: File[] }) => {
       if (files.reduce((sum, file) => sum + file.size, 0) > 8 * 1024 * 1024)
@@ -118,6 +152,7 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
       })
     },
     onSuccess: (result) => {
+      if (step?.order && result.order) previousHeight.current = ref.current?.offsetHeight || 0
       setStep(result)
       ref.current?.scrollTo(0, 0)
       void client.invalidateQueries()
@@ -129,6 +164,27 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
     action.mutate({ data: { entry, teamId, product } })
   }
   const mode = step?.mode
+  const back = step?.buttons.find(
+    (b) =>
+      !b.url &&
+      /^(?:назад|вернуться|предыдущая)$/i.test(
+        clean(b.text)
+          .replace(/^[‹←]\s*/, '')
+          .trim(),
+      ),
+  )
+  const choose = (button: Option) => action.mutate({ data: { token: step?.token, action: button.index } })
+  const Icon =
+    entry === 'broadcast'
+      ? Megaphone
+      : ['teams', 'teamCard', 'users', 'userCard', 'admins'].includes(entry)
+        ? Users
+        : entry === 'about_payment'
+          ? Wallet
+          : ['faq_hub', 'legal', 'tutorials'].includes(entry)
+            ? BookOpen
+            : PanelsTopLeft
+  const id = product || identify(label)
   return (
     <Dialog>
       <DialogTrigger
@@ -144,119 +200,175 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
           e.preventDefault()
           ref.current?.focus()
         }}
-        className="workflow"
+        className={
+          step?.order
+            ? 'workflow checkout'
+            : !step && action.isPending && ['pay', 'checkout', 'add_volunteer'].includes(entry)
+              ? 'workflow loading-order'
+              : 'workflow'
+        }
         aria-describedby={undefined}
       >
-        <div className="stack">
-          <DialogTitle className="pr-8 flex items-center gap-2">
-            {(product || identify(label)) && <ProductIcon id={product || identify(label)!} />}
-            {label}
-            {action.isPending && <LoaderCircle className="animate-spin" size={18} />}
-          </DialogTitle>
-          {action.error && (
-            <p role="alert" className="text-orange-300">
-              {action.error.message}
-            </p>
-          )}
-          {step && (
-            <div key={step.token} className="stack">
-              {mode === 'receipt' ? (
-                <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
-              ) : (
-                <StepText step={step} />
-              )}
-              {step.media && (
-                <FileButton
-                  path="/api/workflow/media"
-                  token={step.token}
-                  label={step.media === 'video' ? 'Скачать видео' : 'Скачать изображение'}
-                />
-              )}
-              {mode && (
-                <form
-                  className="stack"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const form = new FormData(e.currentTarget)
-                    const files = form
-                      .getAll('file')
-                      .filter((file): file is File => file instanceof File && file.size > 0)
-                    action.mutate({
-                      data: { token: step.token, text: form.get('text') },
-                      files,
-                    })
-                  }}
+        {step?.order ? (
+          <Checkout
+            order={step.order}
+            buttons={step.buttons}
+            teamId={teamId}
+            busy={action.isPending}
+            error={action.error?.message}
+            choose={choose}
+            upload={(file) => action.mutate({ data: { token: step.token }, files: [file] })}
+          />
+        ) : (
+          <div className="stack">
+            <div className="flow-header">
+              {back && (
+                <Button
+                  variant="ghost"
+                  className="flow-back"
+                  disabled={action.isPending}
+                  onClick={() => choose(back)}
                 >
-                  {(mode === 'text' || mode === 'broadcast') && (
-                    <Textarea
-                      aria-label="Ответ"
-                      placeholder={
-                        mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
-                      }
-                      name="text"
-                      required={mode === 'text'}
-                      maxLength={4000}
-                    />
-                  )}
-                  {mode !== 'text' && (
-                    <label className="field">
-                      <span>
-                        {mode === 'broadcast'
-                          ? 'Документ или до 10 фото и видео MP4 · всего 8 МБ · копия в Telegram'
-                          : 'Файл до 8 МБ · копия в Telegram'}
-                      </span>
-                      <input
-                        type="file"
-                        multiple={mode === 'broadcast'}
-                        accept={
-                          mode === 'receipt'
-                            ? 'image/*,application/pdf'
-                            : mode === 'broadcast'
-                              ? undefined
-                              : 'image/*,video/mp4'
-                        }
-                        name="file"
-                        required={mode !== 'broadcast'}
-                      />
-                    </label>
-                  )}
-                  <button className="accent-button" disabled={action.isPending}>
-                    {mode === 'receipt' ? 'Отправить чек' : 'Продолжить'}
-                  </button>
-                </form>
+                  <ArrowLeft />
+                  Назад
+                </Button>
               )}
-              <div className="flow-options">
-                {step.buttons.map((b) =>
-                  b.url ? (
-                    <a
-                      className="secondary-button"
-                      key={b.index}
-                      href={b.url}
-                      target={b.url.startsWith('/') ? '_self' : '_blank'}
-                      rel="noreferrer"
-                    >
-                      {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
-                      {clean(b.text)}
-                    </a>
-                  ) : (
-                    <button
-                      className="secondary-button"
-                      disabled={action.isPending}
-                      key={b.index}
-                      onClick={() => action.mutate({ data: { token: step.token, action: b.index } })}
-                    >
-                      {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
-                      {clean(b.text)}
+              <DialogTitle>
+                {id ? (
+                  <ProductIcon id={id} />
+                ) : (
+                  <span className="notice-icon">
+                    <Icon />
+                  </span>
+                )}
+                {label}
+                {action.isPending && <LoaderCircle className="animate-spin" size={18} />}
+              </DialogTitle>
+            </div>
+            {step?.pagination && (
+              <div className="guide-progress">
+                <small>
+                  Шаг {step.pagination.page} из {step.pagination.total}
+                </small>
+                <Progress
+                  aria-label="Страницы инструкции"
+                  value={(100 * step.pagination.page) / step.pagination.total}
+                />
+              </div>
+            )}
+            {action.error && (
+              <p role="alert" className="text-orange-300">
+                {action.error.message}
+              </p>
+            )}
+            {step && (
+              <div key={step.token} className="stack">
+                {mode === 'receipt' ? (
+                  <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
+                ) : (
+                  <StepText step={step} />
+                )}
+                {step.media && (
+                  <FileButton
+                    path="/api/workflow/media"
+                    token={step.token}
+                    label={step.media === 'video' ? 'Скачать видео' : 'Скачать изображение'}
+                  />
+                )}
+                {mode && (
+                  <form
+                    className="stack"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      const form = new FormData(e.currentTarget)
+                      const files = form
+                        .getAll('file')
+                        .filter((file): file is File => file instanceof File && file.size > 0)
+                      action.mutate({
+                        data: { token: step.token, text: form.get('text') },
+                        files,
+                      })
+                    }}
+                  >
+                    {(mode === 'text' || mode === 'broadcast') && (
+                      <Textarea
+                        aria-label="Ответ"
+                        placeholder={
+                          mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
+                        }
+                        name="text"
+                        required={mode === 'text'}
+                        maxLength={4000}
+                      />
+                    )}
+                    {mode !== 'text' && (
+                      <label className="field flow-file">
+                        <FileUp size={20} />
+                        <span>
+                          {mode === 'broadcast'
+                            ? 'Документ или до 10 фото и видео MP4 · всего 8 МБ · копия в Telegram'
+                            : 'Файл до 8 МБ · копия в Telegram'}
+                        </span>
+                        <input
+                          type="file"
+                          multiple={mode === 'broadcast'}
+                          accept={
+                            mode === 'receipt'
+                              ? 'image/*,application/pdf'
+                              : mode === 'broadcast'
+                                ? undefined
+                                : 'image/*,video/mp4'
+                          }
+                          name="file"
+                          required={mode !== 'broadcast'}
+                        />
+                      </label>
+                    )}
+                    <button className="accent-button" disabled={action.isPending}>
+                      {mode === 'receipt' ? 'Отправить чек' : 'Продолжить'}
                     </button>
-                  ),
+                  </form>
+                )}
+                <div className="flow-options">
+                  {step.buttons
+                    .filter((b) => b !== back)
+                    .map((b) =>
+                      b.url ? (
+                        <a
+                          className="secondary-button"
+                          key={b.index}
+                          href={b.url}
+                          target={b.url.startsWith('/') ? '_self' : '_blank'}
+                          rel="noreferrer"
+                        >
+                          {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
+                          {clean(b.text)}
+                        </a>
+                      ) : (
+                        <button
+                          className="secondary-button"
+                          disabled={action.isPending}
+                          key={b.index}
+                          onClick={() => choose(b)}
+                        >
+                          {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
+                          {clean(b.text)}
+                        </button>
+                      ),
+                    )}
+                </div>
+                {!step.buttons.length && !mode && (
+                  <DialogClose asChild>
+                    <Button className="accent-button">
+                      <CircleCheck />
+                      Готово
+                    </Button>
+                  </DialogClose>
                 )}
               </div>
-              {!step.buttons.length && !mode && (
-                <DialogClose className="secondary-button">Готово</DialogClose>
-              )}
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   )

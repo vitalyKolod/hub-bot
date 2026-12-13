@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { Bell, CheckCheck, Megaphone, ArrowUpRight } from 'lucide-react'
+import { Headphones, UserRoundPlus, Bell, CheckCheck, Megaphone, ArrowUpRight } from 'lucide-react'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useAction, useData } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
@@ -34,15 +34,23 @@ export function Inbox() {
         {n > 0 && <b>{n}</b>}
       </DialogTrigger>
       <DialogContent className="inbox" aria-describedby={undefined}>
-        <DialogTitle>Уведомления</DialogTitle>
+        <DialogTitle>
+          <span className="notice-icon">
+            <Bell />
+          </span>
+          Уведомления{n > 0 && <span className="notice-count">{n}</span>}
+        </DialogTitle>
         {feed.error ? (
           <ErrorState retry={feed.refetch} />
         ) : !rows.length ? (
-          <p>{feed.isLoading ? 'Загрузка…' : 'Пока нет уведомлений'}</p>
+          <p className="notice-empty">
+            <CheckCheck />
+            {feed.isLoading ? 'Загрузка…' : 'Пока нет уведомлений'}
+          </p>
         ) : (
           <>
             <button
-              className="textlink"
+              className="textlink notice-read"
               disabled={!n || seen.isPending}
               onClick={() => seen.mutate({ path: '/api/inbox/read', body: { at: feed.data?.at } })}
             >
@@ -57,7 +65,15 @@ export function Inbox() {
                       <ProductIcon id={n.product} />
                     ) : (
                       <span className="notice-icon">
-                        {n.href ? <Bell size={18} /> : <Megaphone size={18} />}
+                        {n.href?.includes('support') ? (
+                          <Headphones size={18} />
+                        ) : n.href?.includes('users') ? (
+                          <UserRoundPlus size={18} />
+                        ) : n.href ? (
+                          <Bell size={18} />
+                        ) : (
+                          <Megaphone size={18} />
+                        )}
                       </span>
                     )}
                     <div className="grow">
@@ -78,11 +94,17 @@ export function Inbox() {
                   </>
                 )
                 return n.href ? (
-                  <Link className="row" key={i} href={n.href} onClick={() => set(false)}>
+                  <Link
+                    data-unread={n.unread}
+                    className="row"
+                    key={i}
+                    href={n.href}
+                    onClick={() => set(false)}
+                  >
                     {body}
                   </Link>
                 ) : (
-                  <div key={i} className="row announcement">
+                  <div data-unread={n.unread} key={i} className="row announcement">
                     {body}
                   </div>
                 )

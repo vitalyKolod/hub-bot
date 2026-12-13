@@ -4,7 +4,8 @@ import { FormattedString } from '@grammyjs/parse-mode'
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
 
-export function sbpMethodsScreen(userId: number, ctx: any): ScreenView {
+export function sbpMethodsScreen(userId: number, params?: unknown, ctx?: any): ScreenView {
+  const mir = ctx?.session?.payment?.rubType === 'card'
   const kb = new InlineKeyboard()
 
   kb.text(
@@ -43,7 +44,7 @@ export function sbpMethodsScreen(userId: number, ctx: any): ScreenView {
     '◀️ НАЗАД',
     packCb({
       a: 'open',
-      s: 'rub_methods',
+      s: mir ? 'rub_card_methods' : 'rub_methods',
     })
   )
 
@@ -60,7 +61,7 @@ export function sbpMethodsScreen(userId: number, ctx: any): ScreenView {
   message = message
     .emoji('▫️', '5368446439800197476')
     .plain(' ')
-    .bold('ОПЛАТА ЧЕРЕЗ СБП')
+    .bold(mir ? 'ПЕРЕВОД НА КАРТУ МИР' : 'ОПЛАТА ЧЕРЕЗ СБП')
     .plain('\n\n')
 
   message = message.plain('Выберите банк для оплаты:').plain('\n\n')
@@ -70,7 +71,7 @@ export function sbpMethodsScreen(userId: number, ctx: any): ScreenView {
   quote = quote
     .emoji('📱', '5980930633298350051')
     .plain(' ')
-    .plain('Перевод по номеру телефона')
+    .plain(mir ? 'Перевод по номеру карты' : 'Перевод по номеру телефона')
     .plain('\n')
 
   quote = quote

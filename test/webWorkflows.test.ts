@@ -65,6 +65,11 @@ test('a workflow accepts only its own latest buttons and checks permissions', as
   assert.ok(button)
   const more = await webFlow(api, actor, { ...input, action: button.index })
   assert.notEqual(step.token, more.token)
+  assert.deepEqual(more.pagination, { page: 1, total: 5 })
+  const back = more.buttons.find((b) => b.text === 'Назад')
+  assert.ok(back)
+  const previous = await webFlow(api, actor, { token: more.token, action: back.index })
+  assert.equal(previous.text, step.text)
   await assert.rejects(webFlow(api, actor, input), { status: 409 })
 })
 

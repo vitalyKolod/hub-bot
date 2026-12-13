@@ -148,7 +148,8 @@ export async function rubPaymentScreen(userId: number, params?: any): Promise<Sc
   // Получатель
   let receiver = new FormattedString('')
 
-  receiver = receiver.plain('Получатель: ').bold(payment.rubType === 'card' ? 'KIRILL FLAMBERG' : config.PAYMENT_RECEIVER_NAME)
+  const recipient = payment.rubType === 'card' ? 'KIRILL FLAMBERG' : config.PAYMENT_RECEIVER_NAME
+  receiver = receiver.plain('Получатель: ').bold(recipient)
 
   message = message.blockquote(receiver, true).plain('\n\n')
   message = message.bold('КОММЕНТАРИИ К ПЕРЕВОДУ ПИСАТЬ НЕ НУЖНО!').plain('\n\n')
@@ -161,6 +162,10 @@ export async function rubPaymentScreen(userId: number, params?: any): Promise<Sc
     .plain('.')
 
   return {
+    order: {
+      product: payment.product, name: productName, rub: amount,
+      transfer: { method: methodText, details, receiver: recipient },
+    },
     photo: './public/methods-rub.jpg',
 
     caption: message.caption,

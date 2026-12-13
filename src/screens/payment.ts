@@ -103,7 +103,7 @@ export async function paymentScreen(userId: number, params: any, ctx: any): Prom
       .bold(`${amountRub.toLocaleString('ru-RU')}₽`)
       .plain(' или ')
       .bold(`${amountUsd.toLocaleString('en-US')}$`)
-      .plain(' в год')
+      .plain(product === 'add_member' ? '' : ' в год')
   } else if (amountUsd !== null) {
     order = order.bold(`от ${amountUsd.toLocaleString('en-US')}$ за устройство в год`)
   } else {
@@ -127,6 +127,7 @@ export async function paymentScreen(userId: number, params: any, ctx: any): Prom
   message = message.plain('Выберите удобный способ оплаты ниже.')
 
   return {
+    order: { product, name: productName, rub: amountRub, usd: amountUsd, extension: !!isExtension },
     photo: './public/payment.png',
     caption: message.caption,
     caption_entities: message.caption_entities,

@@ -3,9 +3,10 @@ import type { UserFromGetMe, Update } from 'grammy/types'
 import { registerHandlers, type MyContext } from '../bot.js'
 import type { FlowInput, Workflow } from '../api/workflows.js'
 import type { TelegramWebAppUser } from '../api/auth/telegramWebAppAuth.js'
-import { webNavigation } from '../state/ui.js'
+import { goTo, webNavigation } from '../state/ui.js'
 import { telegramDeliveryFallback } from '../utils/telegramDeliveryFallback.js'
-import { parseCb } from '../core/callback.js'
+import { TOTAL_PAGES } from '../screens/payment-detail.js'
+import { packCb, parseCb } from '../core/callback.js'
 import type { Review } from '../api/review.js'
 import { ADMIN_GROUP_ID } from '../config/env.js'
 import { handleDeviceCallback } from '../handlers/proPresenterDevice.handlers.js'
@@ -113,14 +114,50 @@ export async function runStep(api: Api, user: TelegramWebAppUser, flow: Workflow
   })
   const ctx = Object.assign(new Context(update, local, me), { session: flow.session }) as MyContext
   const dispatch = handlers(api)
-  await webNavigation.run(flow.ui, () => dispatch(ctx, async () => {}))
+  await webNavigation.run(flow.ui, async () => {
+    const nav = input.callback && parseCb(input.callback)
+    if (nav && flow.ui.order) {
+      // A receipt replaces the message in Telegram. In the web dialog it has its own Back step.
+      if (nav.a === 'paid') goTo(uid, 'paid')
+      if (
+        nav.a === 'open' &&
+        nav.s &&
+        ['payment', 'rub_methods', 'rub_card_methods', 'crypto_method'].includes(nav.s)
+      ) {
+        const index = flow.ui.stack.map((item) => item.screen).lastIndexOf(nav.s)
+        if (index >= 0) {
+          flow.ui.stack.length = index
+          flow.ui.current = nav.s
+        }
+      }
+    }
+    await dispatch(ctx, async () => {})
+  })
   if (!step.text && !step.buttons.length && notices.length) {
     step.text = flow.step.text
     step.buttons = flow.step.buttons
     step.spoilers = flow.step.spoilers
   }
+  if (flow.ui.current === 'payment_details') {
+    const page = Number(flow.ui.currentParams?.page || 1)
+    step.pagination = { page, total: TOTAL_PAGES }
+    if (
+      page === 1 &&
+      flow.ui.stack.at(-1)?.screen === 'about_payment' &&
+      !step.buttons.some((b) => b.callback_data === packCb({ a: 'back' }))
+    ) {
+      step.buttons.unshift({ text: 'Назад', callback_data: packCb({ a: 'back' }) })
+    }
+    for (const button of step.buttons) {
+      const target = button.callback_data && parseCb(button.callback_data)
+      if (target && target.s === 'payment_details' && typeof target.p === 'object')
+        button.text = target.p.page > page ? 'Следующая страница' : 'Назад'
+    }
+    step.text = step.text.replace(/^ПОДРОБНОСТИ ОБ ОПЛАТЕ\s+\d+\/\d+\s+/, '').trim()
+  }
   const prefix = notices.filter((n) => !step.text.includes(n)).join('\n')
   if (prefix) {
+    step.notice = prefix
     step.text = prefix + '\n\n' + step.text
     step.spoilers = step.spoilers?.map((e) => ({ ...e, offset: e.offset + prefix.length + 2 }))
   }

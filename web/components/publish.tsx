@@ -1,6 +1,6 @@
 'use client'
 import { useState } from 'react'
-import { Megaphone } from 'lucide-react'
+import { Megaphone, ArrowLeft } from 'lucide-react'
 import { useAction } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogDescription } from './ui/dialog'
 import { Input } from './ui/input'
@@ -33,8 +33,19 @@ export function Publish() {
         <Megaphone size={18} />
         Обновление
       </DialogTrigger>
-      <DialogContent>
-        <DialogTitle>Обновление HUB</DialogTitle>
+      <DialogContent className="publish">
+        {preview && (
+          <button className="flow-back" disabled={send.isPending} onClick={() => show(false)}>
+            <ArrowLeft size={16} />
+            Назад
+          </button>
+        )}
+        <DialogTitle>
+          <span className="notice-icon">
+            <Megaphone />
+          </span>
+          {preview ? 'Предпросмотр' : 'Обновление HUB'}
+        </DialogTitle>
         <DialogDescription>
           Уведомление увидят все пользователи веб-кабинета. Сообщения в Telegram не отправляются.
         </DialogDescription>
@@ -45,9 +56,6 @@ export function Publish() {
               <p className="whitespace-pre-wrap">{text}</p>
             </div>
             <div className="actions">
-              <button className="secondary-button" disabled={send.isPending} onClick={() => show(false)}>
-                Изменить
-              </button>
               <button
                 className="accent-button"
                 disabled={send.isPending}

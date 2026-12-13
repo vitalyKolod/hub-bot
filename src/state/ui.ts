@@ -60,7 +60,18 @@ export type StackEntry = {
   params?: any
 }
 
+export type OrderSummary = {
+  product: string
+  name: string
+  rub?: number | null
+  usd?: number | null
+  extension?: boolean
+  transfer?: { method: string; details: string; receiver?: string }
+}
+
 export type UiState = {
+  order?: OrderSummary
+  receiptSubmitted?: boolean
   userId: number
   uiMessageId?: number
   current: ScreenId

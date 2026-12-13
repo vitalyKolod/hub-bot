@@ -1,0 +1,430 @@
+'use client'
+import { useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  CircleDollarSign,
+  Copy,
+  CreditCard,
+  FileCheck2,
+  FileUp,
+  HandCoins,
+  Info,
+  Link2,
+  LoaderCircle,
+  LockKeyhole,
+  ReceiptText,
+  RussianRuble,
+  Send,
+  ShoppingBag,
+  UserRoundCheck,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
+import { Button } from './ui/button'
+import { DialogClose, DialogTitle } from './ui/dialog'
+import { Progress } from './ui/progress'
+import { ProductIcon } from './subscription-card'
+import { useHub } from '@/lib/data'
+
+export type Order = {
+  screen: string
+  product: string
+  name: string
+  rub?: number | null
+  usd?: number | null
+  byCard: boolean
+  bank?: string
+  notice?: string
+  extension?: boolean
+  transfer?: { method: string; details: string; receiver?: string }
+}
+export type Option = { text: string; index: number; kind?: string; url?: string }
+const stages = [
+  { title: 'Заказ', Icon: ShoppingBag },
+  { title: 'Способ', Icon: Wallet },
+  { title: 'Перевод', Icon: HandCoins },
+  { title: 'Чек', Icon: ReceiptText },
+]
+function Stages({ active }: { active: number }) {
+  return (
+    <div className="checkout-track">
+      <Progress
+        aria-label="Оформление заказа"
+        value={(100 * Math.min(active, 3)) / 3}
+        aria-valuetext={stages[active]?.title || 'Чек отправлен'}
+      />
+      <ol>
+        {stages.map(({ title, Icon }, i) => (
+          <li
+            key={title}
+            aria-current={active === i ? 'step' : undefined}
+            className={i < active ? 'passed' : ''}
+          >
+            <span>{i < active ? <Check /> : <Icon />}</span>
+            {title}
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+const guide = [
+  { Icon: CreditCard, title: 'Оплати одно место', text: 'Выбери рубли или USDT и приложи чек.' },
+  {
+    Icon: Link2,
+    title: 'Получи приглашение',
+    text: 'После проверки оплаты бот пришлёт одноразовую ссылку в Telegram.',
+  },
+  {
+    Icon: UserRoundCheck,
+    title: 'Отправь ссылку участнику',
+    text: 'Он откроет её в боте и вступит в команду. Если профиля ещё нет, бот поможет зарегистрироваться.',
+  },
+]
+function MemberGuide() {
+  return (
+    <ol className="member-guide">
+      {guide.map(({ Icon, title, text }) => (
+        <li key={title}>
+          <span className="payment-symbol">
+            <Icon />
+          </span>
+          <div>
+            <strong>{title}</strong>
+            <p>{text}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+const abbreviations: Record<string, string> = {
+  mir: 'МИР',
+  bybit: 'BYBIT',
+  trc20: 'TRX',
+  erc20: 'ETH',
+  ton: 'TON',
+}
+const marks: Record<string, string> = { alfa: 'alfabank', tbank: 'tbank', ozon: 'ozon', sbp: 'sbp' }
+const options: Record<string, [string, string, LucideIcon?]> = {
+  rub_methods: ['Рубли', 'Карта или СБП', RussianRuble],
+  crypto_method: ['USDT', 'Кошелёк или Bybit', CircleDollarSign],
+  card: ['На карту', 'По номеру карты', CreditCard],
+  sbp: ['СБП', 'По номеру телефона'],
+  tbank: ['Т-Банк', ''],
+  ozon: ['Ozon Банк', ''],
+  alfa: ['Альфа-Банк', ''],
+  mir: ['Мир', 'Выбор банка'],
+  mastercard: ['Mastercard', 'Перевод на карту'],
+  trc20: ['TRC20', 'Сеть TRON'],
+  erc20: ['ERC20', 'Сеть Ethereum'],
+  ton: ['TON', 'Сеть TON'],
+  bybit: ['Bybit', 'Внутренний перевод'],
+}
+function PaymentSymbol({ kind }: { kind: string }) {
+  const Icon = options[kind]?.[2]
+  const logo = marks[kind]
+  if (logo)
+    return (
+      <Image
+        className="payment-symbol"
+        width={42}
+        height={42}
+        src={'/icons/payment/' + logo + '.svg'}
+        alt=""
+        unoptimized
+      />
+    )
+  return (
+    <span aria-hidden className={'payment-symbol pay-' + kind}>
+      {Icon ? (
+        <Icon />
+      ) : kind === 'mastercard' ? (
+        <svg viewBox="0 0 34 24">
+          <circle cx="12" cy="12" r="10" fill="#ff3939" />
+          <circle cx="22" cy="12" r="10" fill="#ffad00" opacity=".88" />
+        </svg>
+      ) : (
+        abbreviations[kind] || <Wallet />
+      )}
+    </span>
+  )
+}
+function amount(value: number | undefined | null, unit: string) {
+  return value == null ? '' : value.toLocaleString('ru-RU', { maximumFractionDigits: 6 }) + ' ' + unit
+}
+function Transfer({ order }: { order: Order }) {
+  const [state, set] = useState<'copied' | 'manual'>()
+  const data = order.transfer!
+  const crypto = order.screen === 'crypto_payment'
+  const label = crypto
+    ? data.method === 'BYBIT'
+      ? 'Получатель Bybit'
+      : 'Адрес кошелька'
+    : order.byCard
+      ? 'Номер карты'
+      : 'Номер телефона'
+  return (
+    <div className="transfer">
+      <div className="payment-data">
+        <span>{crypto ? 'Сеть' : 'Способ'}</span>
+        <strong>
+          {!crypto && order.bank && <PaymentSymbol kind={order.bank} />}
+          {data.method}
+        </strong>
+      </div>
+      {data.receiver && (
+        <div className="payment-data">
+          <span>Получатель</span>
+          <strong>{data.receiver}</strong>
+        </div>
+      )}
+      <div className="copy-transfer">
+        <div>
+          <small>{label}</small>
+          <code>{data.details || 'Реквизиты недоступны'}</code>
+        </div>
+        {data.details && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Скопировать реквизиты"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(data.details)
+                set('copied')
+              } catch {
+                set('manual')
+              }
+            }}
+          >
+            {state === 'copied' ? <Check /> : <Copy />}
+          </Button>
+        )}
+      </div>
+      {state && (
+        <small role="status">
+          {state === 'copied' ? 'Реквизиты скопированы' : 'Выдели реквизиты и скопируй вручную'}
+        </small>
+      )}
+      <p className="checkout-hint">
+        <Info />
+        {crypto ? 'Перед переводом сверь сеть и реквизиты.' : 'Оставь поле комментария к переводу пустым.'}
+      </p>
+    </div>
+  )
+}
+function Upload({ busy, upload }: { busy: boolean; upload: (file: File) => void }) {
+  const [file, select] = useState<File>()
+  const error =
+    file &&
+    (!file.size
+      ? 'Файл пуст'
+      : file.size > 8 * 1024 * 1024
+        ? 'Размер файла больше 8 МБ'
+        : !/^image\//.test(file.type) && file.type !== 'application/pdf'
+          ? 'Выбери изображение или PDF'
+          : '')
+  return (
+    <form
+      className="receipt-form"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (file && !error && !busy) upload(file)
+      }}
+    >
+      <label className="checkout-drop">
+        <input
+          type="file"
+          aria-label="Выбрать чек"
+          accept="image/*,application/pdf"
+          required
+          disabled={busy}
+          onChange={(e) => select(e.target.files?.[0])}
+        />
+        {file && !error ? <FileCheck2 /> : <FileUp />}
+        <strong>{file?.name || 'Выбери файл с чеком'}</strong>
+        <small>{file ? 'Выбрать другой файл' : 'Фото или PDF до 8 МБ'}</small>
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <p className="checkout-hint">
+        <Info />
+        Копия чека появится в личном чате с ботом.
+      </p>
+      <Button className="checkout-cta" disabled={busy || !file || !!error}>
+        <Send />
+        Отправить на проверку
+      </Button>
+    </form>
+  )
+}
+type Props = {
+  order: Order
+  buttons: Option[]
+  teamId?: string
+  busy: boolean
+  choose: (option: Option) => void
+  upload: (file: File) => void
+  error?: string
+}
+export function Checkout({ order, buttons, teamId, busy, choose, upload, error }: Props) {
+  const { teams } = useHub()
+  const team = teams.find((t) => t.id === teamId)
+  // The pending cart clears as soon as the receipt goes into review.
+  const [cartIcons] = useState(() => team?.cart.map((item) => item.product) ?? [])
+  const { screen, transfer } = order
+  const intro = screen === 'add_volunteer',
+    member = order.product === 'add_member',
+    done = screen === 'submitted'
+  const currency = screen === 'payment',
+    receipt = screen === 'receipt'
+  const active = done ? 4 : receipt ? 3 : transfer ? 2 : intro || (currency && !member) ? 0 : 1
+  const back = buttons.find((b) => b.kind === 'back' || /назад/i.test(b.text))
+  const ways = buttons.find((b) => b !== back && b.kind === 'payment')
+  const catalog = buttons.find((b) => b.url === '/catalog')
+  const choices = buttons.filter((b) => b !== back && b !== ways && b !== catalog)
+  const rub = amount(order.rub, '₽'),
+    usd = amount(order.usd, 'USDT')
+  const crypto =
+    screen === 'crypto_method' || screen === 'crypto_payment' || ((receipt || done) && !transfer?.receiver)
+  const price = crypto ? usd : rub || usd
+  const heading: Record<string, string> = {
+    payment: 'Выбери валюту оплаты',
+    rub_methods: 'Выбери способ перевода',
+    rub_card_methods: 'Выбери платёжную систему',
+    rub_sbp_methods: order.byCard ? 'Банк получателя · Мир' : 'Банк получателя · СБП',
+    crypto_method: 'Выбери сеть или сервис',
+    rub_payment: 'Реквизиты для перевода',
+    crypto_payment: 'Реквизиты для перевода',
+    receipt: 'Прикрепи чек',
+  }
+  return (
+    <>
+      <header className="checkout-head">
+        {back && (
+          <Button variant="ghost" className="flow-back" disabled={busy} onClick={() => choose(back)}>
+            <ArrowLeft />
+            <span>Назад</span>
+          </Button>
+        )}
+        <DialogTitle>
+          {member ? 'Добавить участника' : order.extension ? 'Продлить подписку' : 'Оформить заказ'}
+        </DialogTitle>
+      </header>
+      <Stages active={active} />
+      <div className="checkout-body" key={screen} aria-busy={busy}>
+        <div className="order-summary">
+          {order.product === 'cart' && cartIcons.length ? (
+            <span className="order-icons">
+              {cartIcons.slice(0, 3).map((id, i) => (
+                <ProductIcon key={i} id={id} />
+              ))}
+            </span>
+          ) : (
+            <ProductIcon id={order.product} />
+          )}
+          <div className="grow">
+            <strong>{member ? '1 место в команде' : order.name}</strong>
+            {team && (
+              <small>
+                {team.name}
+                {!member && !order.extension && ' · 1 год'}
+              </small>
+            )}
+          </div>
+          {!currency && (
+            <div className="order-price">
+              {price || 'По договорённости'}
+              {intro && usd && <small>или {usd}</small>}
+            </div>
+          )}
+        </div>
+        {(error || order.notice) && <p role="alert">{error || order.notice}</p>}
+        {done ? (
+          <div className="checkout-result">
+            <CircleCheck />
+            <strong>Чек на проверке</strong>
+            <p>
+              {member
+                ? 'После подтверждения бот пришлёт ссылку для участника в Telegram.'
+                : 'Статус заказа появится в разделе «Платежи».'}
+            </p>
+            <Button asChild className="checkout-cta">
+              <Link href="/payments">К платежам</Link>
+            </Button>
+          </div>
+        ) : (
+          <>
+            {intro ? <MemberGuide /> : <h3 aria-live="polite">{heading[screen]}</h3>}
+            {order.extension && currency && (
+              <p className="checkout-hint">
+                <Info />К сроку подписки добавится год. Оставшиеся дни сохранятся.
+              </p>
+            )}
+            {receipt ? <Upload upload={upload} busy={busy} /> : transfer ? <Transfer order={order} /> : null}
+            <div className="payment-choices">
+              {choices.map((b) => {
+                const kind = b.kind || ''
+                if (kind === 'paid' || kind === 'pay_product')
+                  return (
+                    <Button
+                      key={b.index}
+                      className="checkout-cta"
+                      disabled={busy || (!!transfer && !transfer.details)}
+                      onClick={() => choose(b)}
+                    >
+                      {intro ? 'Перейти к оплате' : 'Перейти к загрузке чека'}
+                      <ArrowRight />
+                    </Button>
+                  )
+                const [title, hint] = options[kind] || [b.text, '']
+                return (
+                  <Button
+                    key={b.index}
+                    variant="ghost"
+                    className="payment-choice"
+                    disabled={busy}
+                    onClick={() => choose(b)}
+                  >
+                    <PaymentSymbol kind={kind} />
+                    <span className="grow">
+                      <strong>{title}</strong>
+                      {hint && <small>{hint}</small>}
+                    </span>
+                    {currency && <b>{kind === 'rub_methods' ? rub : usd || 'По договорённости'}</b>}
+                    <ChevronRight className="next-option" />
+                  </Button>
+                )
+              })}
+            </div>
+            {intro && (
+              <small className="checkout-foot">
+                <LockKeyhole />
+                Ссылкой можно воспользоваться один раз
+              </small>
+            )}
+            {ways && (
+              <Button variant="link" className="checkout-link" disabled={busy} onClick={() => choose(ways)}>
+                Изменить способ оплаты
+              </Button>
+            )}
+            {catalog && (
+              <DialogClose asChild>
+                <Link className="checkout-link" href="/catalog">
+                  Вернуться в каталог
+                </Link>
+              </DialogClose>
+            )}
+          </>
+        )}
+      </div>
+      {busy && <LoaderCircle className="checkout-busy animate-spin" size={16} aria-label="Загрузка" />}
+    </>
+  )
+}

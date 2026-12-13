@@ -133,6 +133,10 @@ export async function cryptoPaymentScreen(
   message = message.plain('После перевода нажмите ').bold('«Я ОПЛАТИЛ(А)»').plain('.')
 
   return {
+    order: {
+      product: params?.product || '', name: productName, usd: amount,
+      transfer: { method: networkName, details: wallet },
+    },
     photo: './public/methods-crypto.jpg',
 
     caption: message.caption,
