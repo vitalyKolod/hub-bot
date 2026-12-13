@@ -21,12 +21,23 @@ import { authHeader } from '@/lib/telegram'
 import type { Conversation, SupportMessage } from '@/lib/types'
 import { Heading } from './dashboard'
 import { ErrorState, PageSkeleton } from './ui'
-import { FileButton, encodeFile } from './flow'
+import { CopyId, FileButton, encodeFile } from './flow'
 import { Choice, Confirm, SearchBox } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Textarea } from './ui/textarea'
 import { ProductIcon } from './subscription-card'
 import { Voice } from './voice'
+import { SupportCount } from './inbox'
+import {
+  Wallet,
+  Layers3,
+  UsersRound,
+  Settings,
+  CircleHelp,
+  CircleCheck,
+  CircleX,
+  UserRound,
+} from 'lucide-react'
 import { Contact } from './contact'
 type Topics = { categories: Record<string, string>; issues: Record<string, Record<string, string>> }
 const base = (admin: boolean) => (admin ? '/api/admin/support' : '/api/support/conversations')
@@ -45,7 +56,19 @@ function icon(id: string) {
   return <ProductIcon id={id} />
 }
 function categoryIcon(id: string) {
-  return ['propresenter', 'yandex360'].includes(id) ? icon(id === 'yandex360' ? 'yandex_360' : id) : null
+  if (id === 'propresenter' || id === 'yandex360') return icon(id === 'yandex360' ? 'yandex_360' : id)
+  const Icon =
+    (
+      { payment: Wallet, subscription: Layers3, team: UsersRound, hub: Settings } as Record<
+        string,
+        typeof Wallet
+      >
+    )[id] || CircleHelp
+  return (
+    <span className="support-topic" data-kind={id}>
+      <Icon size={17} />
+    </span>
+  )
 }
 function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void }) {
   const [category, choose] = useState(''),
@@ -96,6 +119,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
           label="В чём вопрос?"
           value={subcategory}
           options={labels(topics.issues[category])}
+          icon={() => categoryIcon(category)}
           change={setIssue}
         />
       )}
@@ -105,12 +129,18 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
           value={product}
           options={{ none: 'Без привязки к продукту', ...options }}
           change={setProduct}
-          icon={(id) => (id === 'none' ? null : icon(id))}
+          icon={(id) => (id === 'none' ? categoryIcon('other') : icon(id))}
         />
       )}
-      <button disabled={!subcategory || create.isPending} className="accent-button">
+      <button disabled={!subcategory || create.isPending} className="accent-button start-chat">
         <MessageCircle size={18} />
-        Открыть диалог
+        {create.isPending
+          ? 'Открываем…'
+          : !category
+            ? 'Выбери тему'
+            : !subcategory
+              ? 'Уточни вопрос'
+              : 'Открыть диалог'}
       </button>
     </form>
   )
@@ -244,6 +274,7 @@ function excerpt(m: SupportMessage) {
   )
 }
 function ConversationView({ id, admin = false }: { id: string; admin?: boolean }) {
+  const [hasText, setHasText] = useState(false)
   const path = base(admin) + '/' + id
   const { me } = useHub(),
     query = useData<Conversation>(path, 5000),
@@ -266,6 +297,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
       }),
     onSuccess: () => {
       form.current?.reset()
+      setHasText(false)
       setFile(undefined)
       reply(undefined)
       stick.current = true
@@ -354,15 +386,18 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
     <div className={admin ? 'support-layout' : ''}>
       <section className="card messenger">
         <div className="between chat-top">
-          {t.productId ? icon(t.productId) : <Headphones size={20} />}
+          {t.productId ? icon(t.productId) : categoryIcon(t.category || '')}
           <div className="grow">
             <strong>{topic(t, topics.data)}</strong>
-            <small>{open ? 'Диалог открыт' : 'Обращение закрыто'}</small>
+            <small className={open ? 'chat-online' : ''}>
+              {open ? <CircleCheck size={13} /> : <CircleX size={13} />}
+              {open ? 'Диалог открыт' : 'Обращение закрыто'}
+            </small>
           </div>
           {canReply &&
             (open ? (
               <Confirm title="Завершить обращение?" run={action}>
-                <button className="textlink" disabled={change.isPending}>
+                <button className="secondary-button decline end-chat" disabled={change.isPending}>
                   Завершить
                 </button>
               </Confirm>
@@ -376,12 +411,15 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
           {!messages.length ? (
             <div className="welcome">
               <Headphones />
-              <strong>Поддержка HUB</strong>
-              <p>Опиши вопрос. Можешь приложить фото, видео или записать голосовое.</p>
+              <strong>{admin ? 'Диалог с клиентом' : 'Поддержка HUB'}</strong>
+              <p>
+                {admin
+                  ? 'Напиши первое сообщение или дождись вопроса клиента.'
+                  : 'Опиши вопрос. Можешь приложить фото, видео или записать голосовое.'}
+              </p>
             </div>
           ) : (
             <div className="message-list">
-              {' '}
               {messages.map((m) => {
                 const parent = m.replyTo ? byId.get(m.replyTo) : undefined,
                   mine = m.senderType === own
@@ -393,6 +431,11 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                     className={'bubble ' + (mine ? 'mine' : '')}
                     data-incoming={!mine && !m.readAt && m.senderType !== 'system' ? m.id : undefined}
                   >
+                    {!mine && m.senderType !== 'system' && (
+                      <span className="sender-mark">
+                        {admin ? <UserRound size={15} /> : <Headphones size={15} />}
+                      </span>
+                    )}
                     {parent && (
                       <button
                         type="button"
@@ -466,7 +509,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
             ref={form}
             onSubmit={(e) => {
               e.preventDefault()
-              if (locked || send.isPending) return
+              if (locked || send.isPending || (!hasText && !file)) return
               send.mutate(String(new FormData(e.currentTarget).get('text') || ''))
             }}
           >
@@ -530,6 +573,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                   aria-label="Сообщение"
                   maxLength={file ? 1000 : 4000}
                   placeholder="Сообщение"
+                  onChange={(e) => setHasText(!!e.target.value.trim())}
                   required={!file}
                   rows={1}
                   disabled={send.isPending}
@@ -548,7 +592,11 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
               </div>
               {!file && !send.isPending && <Voice attach={setFile} fail={warn} lock={lock} />}
               {!locked && (
-                <button className="submit" aria-label="Отправить" disabled={send.isPending}>
+                <button
+                  className="submit"
+                  aria-label="Отправить"
+                  disabled={send.isPending || (!hasText && !file)}
+                >
                   <Send size={18} />
                 </button>
               )}
@@ -561,7 +609,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
         <aside className="card panel stack">
           <h2>Клиент</h2>
           <Contact person={t.person} teams={t.teams} />
-          <small>ID {t.userId}</small>
+          {(!t.person || !me.permissions.includes('users.view')) && <CopyId value={String(t.userId)} />}
         </aside>
       )}
     </div>
@@ -611,6 +659,7 @@ export function ChatButton() {
     <Dialog open={open} onOpenChange={set}>
       <DialogTrigger className="chat-launch" aria-label="Чат поддержки">
         <Headphones size={23} />
+        <SupportCount />
       </DialogTrigger>
       <DialogContent className="quick-chat" aria-describedby={undefined}>
         <DialogTitle>Поддержка HUB</DialogTitle>

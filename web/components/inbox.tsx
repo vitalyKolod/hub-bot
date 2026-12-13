@@ -17,11 +17,29 @@ type Notice = {
   time: string
   unread: boolean
 }
-type Feed = { pendingPayments: number; items: Notice[]; at: string }
+type Feed = {
+  unreadSupport: number
+  openTickets: number
+  pendingPayments: number
+  items: Notice[]
+  at: string
+}
 const InboxContext = createContext<ReturnType<typeof useData<Feed>> | null>(null)
 export function InboxProvider({ children }: { children: ReactNode }) {
   const feed = useData<Feed>('/api/inbox', 30000)
   return <InboxContext.Provider value={feed}>{children}</InboxContext.Provider>
+}
+export function SupportCount({ admin = false }: { admin?: boolean }) {
+  const feed = useContext(InboxContext)?.data
+  const n = admin ? feed?.openTickets : feed?.unreadSupport
+  return n ? (
+    <span
+      className="payment-count"
+      aria-label={(admin ? 'Открытых обращений: ' : 'Непрочитанных сообщений: ') + n}
+    >
+      {n}
+    </span>
+  ) : null
 }
 export function PaymentCount() {
   const count = useContext(InboxContext)?.data?.pendingPayments

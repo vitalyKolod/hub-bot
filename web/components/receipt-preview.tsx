@@ -165,7 +165,15 @@ function PreviewBody({ path }: { path: string }) {
   )
 }
 
-export function ReceiptActions({ path, product }: { path: string; product: string }) {
+export function ReceiptActions({
+  path,
+  product,
+  children,
+}: {
+  path: string
+  product: string
+  children: React.ReactNode
+}) {
   return (
     <>
       <Dialog>
@@ -176,6 +184,7 @@ export function ReceiptActions({ path, product }: { path: string; product: strin
         <DialogContent className="receipt-preview" aria-describedby={undefined}>
           <DialogTitle>Чек · {product}</DialogTitle>
           <PreviewBody key={path} path={path} />
+          {children}
         </DialogContent>
       </Dialog>
       <FileButton path={path} label="Скачать чек" />

@@ -8,7 +8,7 @@ export default function Guide() {
       <Heading tools={false} title="Инструкции" />
       <section className="card panel stack">
         <h2>Помощь по HUB</h2>
-        <div className="grid2">
+        <div className="guide-links">
           {[
             ['tutorials', 'Видеоуроки'],
             ['faq_hub', 'Вопросы о HUB'],

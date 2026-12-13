@@ -240,7 +240,16 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
               </button>
             </Confirm>
           )}
-          {!!p.receipt && <ReceiptActions path={path + '/receipt'} product={p.productName} />}
+          {!!p.receipt && (
+            <ReceiptActions path={path + '/receipt'} product={p.productName}>
+              {me.permissions.includes('payments.manage') && p.status === 'pending' && (
+                <div className="receipt-decisions">
+                  <Decision p={p} action="accept" />
+                  <Decision p={p} action="reject" />
+                </div>
+              )}
+            </ReceiptActions>
+          )}
           {me.permissions.includes('payments.manage') &&
             (p.status === 'pending' ? (
               <>

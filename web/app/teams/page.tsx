@@ -18,7 +18,7 @@ export default function Teams() {
     } else setInvite(result.name || '')
   })
   return (
-    <main className="page">
+    <main className="page team-forms">
       <Heading tools={false} title="Мои команды" />
       <div className="grid2">
         <section className="card panel">
@@ -58,9 +58,13 @@ export default function Teams() {
               })
             }}
           >
-            <h2>Вступить в команду</h2>
+            <h2>Вступить по приглашению</h2>
+            <p className="muted text-sm">
+              Уже вступил через бота? Команда появится в списке автоматически. Введи приглашение только для
+              первого вступления.
+            </p>
             <label className="field">
-              <span>Код или ссылка из Telegram</span>
+              <span>Ссылка или код от владельца команды</span>
               <Input
                 required
                 value={code}

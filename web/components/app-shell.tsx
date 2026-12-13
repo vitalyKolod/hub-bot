@@ -1,11 +1,11 @@
 'use client'
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
-import { useQuery } from '@tanstack/react-query'
-import { Inbox, InboxProvider, PaymentCount } from './inbox'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Inbox, InboxProvider, PaymentCount, SupportCount } from './inbox'
 import { CartSheet } from './cart-sheet'
 import { ChatButton } from './support'
-import Link from 'next/link'
+import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   History,
@@ -29,7 +29,7 @@ import { Combo } from './controls'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from './ui/sheet'
 import { useState, useEffect, useRef } from 'react'
 import { haptic, initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram'
-import { Workspace, useData, initials, useHub } from '@/lib/data'
+import { productQuery, Workspace, useData, initials, useHub } from '@/lib/data'
 import type { User, Team } from '@/lib/types'
 import { ErrorState, PageSkeleton } from './ui'
 const nav = [
@@ -76,6 +76,10 @@ export function TeamSelect() {
     </Combo>
   )
 }
+function NavigationPending() {
+  const { pending } = useLinkStatus()
+  return pending ? <span className="nav-pending" aria-hidden /> : null
+}
 function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () => void }) {
   const { me } = useHub(),
     path = usePathname()
@@ -103,7 +107,9 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
               onClick={close}
             >
               <Icon size={20} />
+              <NavigationPending />
               {title}
+              {href === '/admin/support' && <SupportCount admin />}
               {href === '/admin/payments' && <PaymentCount />}
             </Link>
           )
@@ -130,7 +136,9 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
             ) : (
               <Icon size={20} />
             )}
+            <NavigationPending />
             {label}
+            {href === '/support' && <SupportCount />}
           </Link>
         )
       })}
@@ -207,7 +215,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   )
 }
 function Cabinet({ user, children }: { user: User; children: React.ReactNode }) {
-  const teams = useData<Team[]>('/api/teams')
+  const teams = useData<Team[]>('/api/teams', 10000)
+  const client = useQueryClient()
+  useEffect(() => {
+    void client.prefetchQuery(productQuery)
+  }, [client])
   const [id, select] = useState(''),
     [menu, setMenu] = useState(false)
   const [cartPath, setCartPath] = useState<string | null>(null)

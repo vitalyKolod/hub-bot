@@ -29,7 +29,7 @@ export function Logout() {
   return (
     <>
       <Button
-        className="secondary-button w-full mt-5"
+        className="secondary-button decline w-full mt-5"
         disabled={signOut.isPending}
         onClick={() => signOut.mutate()}
       >

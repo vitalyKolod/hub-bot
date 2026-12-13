@@ -1,9 +1,5 @@
-import Link from 'next/link'
-import { ChevronRight, Layers3, UsersRound, Headphones, ShoppingCart } from 'lucide-react'
+import { Layers3, UsersRound, Headphones, ShoppingCart } from 'lucide-react'
 import Image from 'next/image'
-import type { Subscription } from '@/lib/types'
-import { date } from '@/lib/data'
-import { StatusBadge } from './status-badge'
 const colors: Record<string, string> = {
   propresenter: '#ff7200',
   procontent: '#a664ff',
@@ -39,18 +35,5 @@ export function ProductIcon({ id }: { id: string }) {
         <Fallback size={22} color="#ff812e" />
       )}
     </span>
-  )
-}
-export function SubscriptionCard({ subscription: s }: { subscription: Subscription }) {
-  return (
-    <Link className="row" href={'/catalog/' + s.productId}>
-      <ProductIcon id={s.productId} />
-      <div className="grow">
-        <strong>{s.productName}</strong>
-        {s.expiresAt && <small>До {date(s.expiresAt)}</small>}
-      </div>
-      <StatusBadge subscription={s} />
-      <ChevronRight className="end" size={18} />
-    </Link>
   )
 }

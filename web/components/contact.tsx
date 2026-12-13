@@ -1,7 +1,7 @@
 'use client'
 import { ExternalLink } from 'lucide-react'
 import { date, useHub } from '@/lib/data'
-import { FlowButton } from './flow'
+import { FlowButton, CopyId } from './flow'
 export type Person = {
   telegramId: number
   username?: string
@@ -29,7 +29,7 @@ export function Contact({
             <small>
               {[
                 person.username && '@' + person.username,
-                'ID ' + person.telegramId,
+                payment && 'ID ' + person.telegramId,
                 !payment && person.city,
                 !payment && person.church,
               ]
@@ -44,6 +44,7 @@ export function Contact({
               </small>
             )}
           </div>
+          {!payment && <CopyId value={String(person.telegramId)} />}
           <div className="actions">
             <FlowButton
               label={payment ? 'Профиль' : 'Профиль и управление'}

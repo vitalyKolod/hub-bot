@@ -95,7 +95,17 @@ export function Combo({ value, change, options, label, children }: Choices & { c
     </Popover>
   )
 }
-export function Confirm({ children, title, run }: { children: ReactNode; title: string; run: () => void }) {
+export function Confirm({
+  children,
+  title,
+  run,
+  description,
+}: {
+  description?: string
+  children: ReactNode
+  title: string
+  run: () => void
+}) {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
@@ -107,7 +117,9 @@ export function Confirm({ children, title, run }: { children: ReactNode; title: 
             </span>
             {title}
           </AlertDialogTitle>
-          <AlertDialogDescription>Изменения будут видны в HUB и Telegram.</AlertDialogDescription>
+          <AlertDialogDescription>
+            {description || 'Изменения будут видны в HUB и Telegram.'}
+          </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Отмена</AlertDialogCancel>

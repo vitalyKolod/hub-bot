@@ -17,8 +17,13 @@ export function useHub() {
 export function useData<T>(path: string, interval = 15000) {
   return useQuery({ queryKey: [path], queryFn: () => api<T>(path), refetchInterval: interval })
 }
+export const productQuery = {
+  queryKey: ['/api/products'],
+  queryFn: () => api<Product[]>('/api/products'),
+  staleTime: 60000,
+}
 export function useProducts() {
-  return useData<Product[]>('/api/products', 60000)
+  return useQuery({ ...productQuery, refetchInterval: 60000 })
 }
 export function post<T>(path: string, body: unknown = {}) {
   return api<T>(path, { method: 'POST', body: JSON.stringify(body) })
@@ -37,7 +42,13 @@ export function useAction<T = unknown>(done?: (result: T) => void) {
 }
 export function date(value: string | null) {
   return value
-    ? new Date(value).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })
+    ? new Date(value).toLocaleString('ru-RU', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
     : 'Без даты'
 }
 export function count(n: number, forms: string[]) {

@@ -1,7 +1,22 @@
 'use client'
-import { useRef, useState, Fragment, useLayoutEffect } from 'react'
+import { useEffect, useRef, useState, Fragment, useLayoutEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  Copy,
+  MapPin,
+  Church,
+  AtSign,
+  UserPlus,
+  UserMinus,
+  Trash2,
+  Plus,
+  Pencil,
+  ExternalLink,
+  PlayCircle,
+  CircleHelp,
+  FileText,
+  Monitor,
+  UserRound,
   ArrowLeft,
   BookOpen,
   CircleCheck,
@@ -95,6 +110,60 @@ export function FileButton({
     </button>
   )
 }
+export function CopyId({ value }: { value: string }) {
+  const toast = useToast()
+  return (
+    <button
+      className="copy-id"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value)
+          toast('Telegram ID скопирован')
+        } catch {
+          toast('Не удалось скопировать ID')
+        }
+      }}
+    >
+      ID {value}
+      <Copy size={15} />
+    </button>
+  )
+}
+function VideoLesson({ token }: { token: string }) {
+  const [src, setSrc] = useState('')
+  const [failed, fail] = useState(false)
+  useEffect(() => {
+    let url = ''
+    const controller = new AbortController()
+    fetchFile('/api/workflow/media', token, controller.signal)
+      .then((file) => {
+        if (controller.signal.aborted) return
+        url = URL.createObjectURL(file)
+        setSrc(url)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) fail(true)
+      })
+    return () => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [token])
+  if (failed)
+    return (
+      <div className="stack">
+        <p role="alert">Видео не удалось воспроизвести.</p>
+        <FileButton path="/api/workflow/media" token={token} label="Скачать видео" />
+      </div>
+    )
+  return src ? (
+    <video className="lesson-video" src={src} controls playsInline onError={() => fail(true)} />
+  ) : (
+    <div role="status" className="skeleton h-32 grid place-items-center">
+      Загрузка видео…
+    </div>
+  )
+}
 function Secret({ value }: { value: string }) {
   const [show, setShow] = useState(false)
   return (
@@ -114,6 +183,77 @@ function clean(text: string) {
     .replace(/^[\p{Extended_Pictographic}\uFE0F ]+/gu, '')
     .replace(/\*([^*\n]+)\*/g, '$1')
     .replace(/┗ /g, '')
+}
+// The bot renders MarkdownV2. Only replace a complete profile, leaving other steps and spoilers intact.
+function profileFields(step?: Step) {
+  if (!step || step.spoilers?.length) return
+  const lines = clean(step.text)
+    .replace(/\\([_.*!()[\]{}#+=|>~-])/g, '$1')
+    .split('\n')
+  const id = lines[1]?.match(/^ID: `?(\d+)`?$/)?.[1]
+  if (
+    !id ||
+    !lines[2]?.startsWith('Username: ') ||
+    !lines[3]?.startsWith('Город: ') ||
+    !lines[4]?.startsWith('Церковь: ') ||
+    !lines[5]?.startsWith('Регистрация: ') ||
+    lines[7] !== 'Команды:'
+  )
+    return
+  return {
+    id,
+    name: lines[0],
+    username: lines[2].slice(10),
+    city: lines[3].slice(7),
+    church: lines[4].slice(9),
+    registered: lines[5].endsWith(': done'),
+    teams: lines.slice(8).join('\n'),
+  }
+}
+function ProfileDetails({ data }: { data: NonNullable<ReturnType<typeof profileFields>> }) {
+  return (
+    <section className="person-summary">
+      <div className="between flex-wrap">
+        <strong>{data.name}</strong>
+        <CopyId value={data.id} />
+      </div>
+      <span>
+        <AtSign />
+        {data.username.replace(/^@/, '')}
+      </span>
+      <span>
+        <MapPin />
+        {data.city}
+      </span>
+      <span>
+        <Church />
+        {data.church}
+      </span>
+      <span>
+        <CircleCheck />
+        {data.registered ? 'Регистрация завершена' : 'Регистрация не завершена'}
+      </span>
+      <div className="whitespace-pre-wrap">{data.teams === '—' ? 'Нет команд' : data.teams}</div>
+    </section>
+  )
+}
+function ActionIcon({ text, profile }: { text: string; profile: boolean }) {
+  const product = identify(text)
+  if (product) return <ProductIcon id={product} />
+  if (!profile) return null
+  const marks: Record<string, typeof Users> = {
+    ФИО: Pencil,
+    Город: MapPin,
+    Церковь: Church,
+    'Добавить в команду': UserPlus,
+    'Убрать из команды': UserMinus,
+    'Создать команду': Plus,
+    'Удалить юзера': Trash2,
+    '‹ К списку': ArrowLeft,
+  }
+  const label = clean(text)
+  const Icon = Object.hasOwn(marks, label) ? marks[label] : Users
+  return <Icon size={16} />
 }
 function StepText({ step }: { step: Step }) {
   let pos = 0
@@ -189,6 +329,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
 
     action.mutate({ data: { entry, teamId, product } })
   }
+  const profile = entry === 'userCard' || entry === 'users' ? profileFields(step) : undefined
   const mode = step?.mode
   const back = step?.buttons.find(
     (b) =>
@@ -210,6 +351,17 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
           : ['faq_hub', 'legal', 'tutorials'].includes(entry)
             ? BookOpen
             : PanelsTopLeft
+  const Mark = (
+    {
+      tutorials: PlayCircle,
+      faq_hub: CircleHelp,
+      about_payment: Wallet,
+      legal: FileText,
+      team_propresenter: Monitor,
+      userCard: UserRound,
+      teamCard: Users,
+    } as Record<string, typeof Wallet>
+  )[entry]
   const id = product || identify(label)
   return (
     <Dialog>
@@ -218,6 +370,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
         onClick={start}
         disabled={disabled || action.isPending}
       >
+        {Mark && <Mark size={17} />}
         {label}
       </DialogTrigger>
       <DialogContent
@@ -289,17 +442,19 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
             )}
             {step && (
               <div key={step.token} className="stack">
-                {mode === 'receipt' ? (
+                {profile ? (
+                  <ProfileDetails data={profile} />
+                ) : mode === 'receipt' ? (
                   <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
                 ) : (
                   <StepText step={step} />
                 )}
-                {step.media && (
-                  <FileButton
-                    path="/api/workflow/media"
-                    token={step.token}
-                    label={step.media === 'video' ? 'Скачать видео' : 'Скачать изображение'}
-                  />
+                {step.media === 'video' ? (
+                  <VideoLesson key={step.token} token={step.token} />
+                ) : (
+                  step.media && (
+                    <FileButton path="/api/workflow/media" token={step.token} label="Скачать изображение" />
+                  )
                 )}
                 {mode && (
                   <form
@@ -355,7 +510,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
                     </button>
                   </form>
                 )}
-                <div className="flow-options">
+                <div className="flow-options" data-profile={profile ? true : undefined}>
                   {step.buttons
                     .filter((b) => b !== back)
                     .map((b) =>
@@ -368,17 +523,23 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
                           rel="noreferrer"
                         >
                           {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
-                          {clean(b.text)}
+                          {clean(b.text)} <ExternalLink size={15} />
                         </a>
                       ) : (
                         <button
-                          className="secondary-button"
+                          className={
+                            profile && clean(b.text) === 'Удалить юзера'
+                              ? 'secondary-button decline'
+                              : 'secondary-button'
+                          }
                           disabled={action.isPending}
                           key={b.index}
                           onClick={() => choose(b)}
                         >
-                          {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
-                          {clean(b.text)}
+                          <ActionIcon text={b.text} profile={!!profile} />
+                          {profile && clean(b.text) === 'Удалить юзера'
+                            ? 'Удалить пользователя'
+                            : clean(b.text)}
                         </button>
                       ),
                     )}

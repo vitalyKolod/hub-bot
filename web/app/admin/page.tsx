@@ -1,5 +1,5 @@
 'use client'
-import { PaymentCount } from '@/components/inbox'
+import { PaymentCount, SupportCount } from '@/components/inbox'
 import { Metrics } from '@/components/metrics'
 import { Publish } from '@/components/publish'
 import { ProductIcon } from '@/components/subscription-card'
@@ -68,6 +68,7 @@ export default function Admin() {
                     <Link className="secondary-button" href={key}>
                       {label}
                       {key === '/admin/payments' && <PaymentCount />}
+                      {key === '/admin/support' && <SupportCount admin />}
                     </Link>
                   ) : (
                     <FlowButton label={label} entry={key} secondary />

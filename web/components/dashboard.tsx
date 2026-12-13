@@ -16,8 +16,10 @@ import {
   BookOpen,
 } from 'lucide-react'
 import { useHub, initials, date, count } from '@/lib/data'
-import { SubscriptionCard } from './subscription-card'
-import { EmptyState } from './ui'
+import type { Subscription } from '@/lib/types'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
+import { StatusBadge } from './status-badge'
+import { SubscriptionInfo } from './product-info'
 import { TeamSelect, CartLink } from './app-shell'
 export function Heading({
   title,
@@ -122,6 +124,34 @@ export function Hero() {
     </section>
   )
 }
+function SubscriptionCard({ subscription: s, label }: { subscription: Subscription; label?: string }) {
+  const { team } = useHub()
+  return (
+    <Dialog key={team?.id}>
+      <DialogTrigger className={label ? 'secondary-button' : 'row subscription-row'}>
+        {label || (
+          <>
+            <ProductIcon id={s.productId} />
+            <span className="grow">
+              <strong>{s.productName}</strong>
+              {s.expiresAt ? (
+                <small>До {date(s.expiresAt)}</small>
+              ) : (
+                s.productId === 'propresenter' && <small>Потоки и устройства</small>
+              )}
+            </span>
+            {s.status !== 'none' && <StatusBadge subscription={s} />}
+            <ChevronRight className="end" size={18} />
+          </>
+        )}
+      </DialogTrigger>
+      <DialogContent className="subscription-modal" aria-describedby={undefined}>
+        <DialogTitle>{s.productName}</DialogTitle>
+        <SubscriptionInfo id={s.productId} />
+      </DialogContent>
+    </Dialog>
+  )
+}
 export function Upcoming() {
   const { team } = useHub()
   const next = team?.subscriptions
@@ -143,9 +173,10 @@ export function Upcoming() {
             <span>{count(next.daysLeft!, ['день', 'дня', 'дней'])}</span>
             <small>до {date(next.expiresAt)}</small>
           </div>
-          <Link className="secondary-button" href={'/catalog/' + next.productId}>
-            {next.daysLeft! <= 14 && team?.viewerRole === 'owner' ? 'Продлить подписку' : 'Подробнее'}
-          </Link>
+          <SubscriptionCard
+            subscription={next}
+            label={next.daysLeft! <= 14 && team?.viewerRole === 'owner' ? 'Продлить подписку' : 'Подробнее'}
+          />
         </>
       ) : (
         <>
@@ -180,13 +211,23 @@ export function Subscriptions({ limit }: { limit?: number }) {
           ))}
         </div>
       ) : (
-        <EmptyState
-          title="Подписок пока нет"
-          action={
-            <Link className="secondary-button" href="/catalog">
-              Открыть каталог
-            </Link>
-          }
+        <div className="empty-subs">
+          <p>Подписок пока нет</p>
+          <Link className="secondary-button" href="/catalog">
+            Открыть каталог
+          </Link>
+        </div>
+      )}
+      {!limit && team && !list.some((s) => s.productId === 'propresenter') && (
+        <SubscriptionCard
+          subscription={{
+            productId: 'propresenter',
+            productName: 'ProPresenter',
+            status: 'none',
+            expiresAt: null,
+            daysLeft: null,
+            flowNumber: null,
+          }}
         />
       )}
     </section>

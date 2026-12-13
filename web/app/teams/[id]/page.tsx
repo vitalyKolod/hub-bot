@@ -1,6 +1,7 @@
 'use client'
 import { useParams } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { Confirm } from '@/components/controls'
+import { useEffect } from 'react'
 import Link from 'next/link'
 import { Crown, UsersRound } from 'lucide-react'
 import { Heading, Subscriptions } from '@/components/dashboard'
@@ -10,13 +11,9 @@ import { PageSkeleton, EmptyState } from '@/components/ui'
 import { FlowButton } from '@/components/flow'
 export default function TeamPage() {
   const { id } = useParams<{ id: string }>(),
-    { teams, team, select } = useHub(),
+    { teams, team, select, me } = useHub(),
     toast = useToast()
-  const [target, setTarget] = useState<number>()
-  const owner = useAction(() => {
-    setTarget(undefined)
-    toast('Владение передано')
-  })
+  const owner = useAction(() => toast('Владение передано'))
   const invites = useAction<string[]>()
   useEffect(() => {
     select(id)
@@ -45,7 +42,10 @@ export default function TeamPage() {
               <div key={m.telegramId} className="row flex-wrap">
                 <span className={'avatar a' + (i % 4)}>{initials(m.name)}</span>
                 <div className="grow">
-                  <strong>{m.name}</strong>
+                  <strong>
+                    {m.name}
+                    {m.telegramId === me.telegramId ? ' (вы)' : ''}
+                  </strong>
                   <small>
                     {m.username ? '@' + m.username + ' · ' : ''}ID {m.telegramId}
                   </small>
@@ -58,37 +58,29 @@ export default function TeamPage() {
                 ) : (
                   mine &&
                   m.status === 'active' && (
-                    <button className="textlink" onClick={() => setTarget(m.telegramId)}>
-                      Передать права
-                    </button>
+                    <Confirm
+                      title="Передать права владельца?"
+                      description={
+                        m.name +
+                        ' получит управление подписками и составом команды «' +
+                        team.name +
+                        '». Ты останешься участником.'
+                      }
+                      run={() =>
+                        owner.mutate({ path: '/api/teams/' + id + '/owner', body: { target: m.telegramId } })
+                      }
+                    >
+                      <button className="textlink" disabled={owner.isPending}>
+                        Передать права
+                      </button>
+                    </Confirm>
                   )
-                )}
-                {target === m.telegramId && mine && (
-                  <div className="card panel stack w-full">
-                    <p>
-                      {m.name} получит управление подписками и составом команды. Ты останешься участником.
-                    </p>
-                    <div className="actions">
-                      <button
-                        disabled={owner.isPending}
-                        className="accent-button"
-                        onClick={() =>
-                          owner.mutate({ path: '/api/teams/' + id + '/owner', body: { target } })
-                        }
-                      >
-                        Передать владение
-                      </button>
-                      <button className="secondary-button" onClick={() => setTarget(undefined)}>
-                        Отмена
-                      </button>
-                    </div>
-                  </div>
                 )}
               </div>
             ))}
           </div>
           {mine && (
-            <div className="stack mt-5">
+            <div className="actions team-controls mt-5">
               {active ? (
                 <FlowButton label="Добавить участника" entry="add_volunteer" teamId={id} />
               ) : (
@@ -125,7 +117,6 @@ export default function TeamPage() {
         </section>
         <div className="stack">
           <Subscriptions />
-          <FlowButton secondary label="ProPresenter и устройства" entry="team_propresenter" teamId={id} />
         </div>
       </div>
     </main>
