@@ -1,4 +1,5 @@
 'use client'
+import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
@@ -40,7 +41,7 @@ export default function Teams() {
             <h2>Новая команда</h2>
             <label className="field">
               <span>Название</span>
-              <input name="name" required minLength={3} maxLength={50} placeholder="Название команды" />
+              <Input name="name" required minLength={3} maxLength={50} placeholder="Название команды" />
             </label>
             <button className="accent-button" disabled={save.isPending}>
               <Plus size={17} />
@@ -60,7 +61,7 @@ export default function Teams() {
             <h2>Вступить в команду</h2>
             <label className="field">
               <span>Код или ссылка из Telegram</span>
-              <input
+              <Input
                 required
                 value={code}
                 onChange={(e) => {

@@ -90,6 +90,7 @@ export function serializeSupportTicket(ticket: any) {
     id: ticket._id.toString(),
     status: ticket.status,
     category: ticket.metadata?.category,
+    productId: ticket.metadata?.productIds?.[0],
     subcategory: ticket.metadata?.subcategory,
     closedBy: ticket.closedBy || null,
     closedAt: ticket.closedAt || null,
@@ -102,6 +103,8 @@ export function serializeSupportMessage(message: any) {
   return {
     id: message._id.toString(),
     conversationId: message.ticketId.toString(),
+    replyTo: message.replyTo?.toString(),
+    readAt: message.readAt || null,
     senderType: message.senderType,
     senderId: message.senderId || null,
     text: message.text || null,

@@ -1,3 +1,7 @@
+import { Inbox } from './inbox'
+import { ArrowLeft } from 'lucide-react'
+import { usePathname } from 'next/navigation'
+import { ProductIcon } from './subscription-card'
 import Link from 'next/link'
 import {
   UsersRound,
@@ -25,17 +29,44 @@ export function Heading({
   children?: React.ReactNode
 }) {
   return (
-    <div className="heading">
-      <h1>{title}</h1>
-      {tools && (
+    <>
+      <BackLink />
+      <div className="heading">
+        <h1>{title}</h1>
         <div className="tools">
-          <TeamSelect />
-          <CartLink />
+          {tools && <TeamSelect />}
+          <div className="desktop-tools toolbar">
+            <Inbox />
+            <CartLink />
+          </div>
         </div>
-      )}
-      {children}
-    </div>
+        {children}
+      </div>
+    </>
   )
+}
+function BackLink() {
+  const path = usePathname()
+  const back =
+    path.startsWith('/catalog/') || path === '/cart'
+      ? ['/catalog', 'В каталог']
+      : path.startsWith('/teams/')
+        ? ['/teams', 'К командам']
+        : path.startsWith('/admin/support/')
+          ? ['/admin/support', 'К обращениям']
+          : path.startsWith('/admin/')
+            ? ['/admin', 'В CRM']
+            : path === '/admin'
+              ? ['/', 'В кабинет']
+              : path.startsWith('/support/')
+                ? ['/support', 'К обращениям']
+                : null
+  return back ? (
+    <Link className="backlink" href={back[0]}>
+      <ArrowLeft size={17} />
+      {back[1]}
+    </Link>
+  ) : null
 }
 function Wave() {
   return (
@@ -105,7 +136,10 @@ export function Upcoming() {
       </h2>
       {next ? (
         <>
-          <strong>{next.productName}</strong>
+          <strong className="mini-mark">
+            <ProductIcon id={next.productId} />
+            {next.productName}
+          </strong>
           <div className="expires">
             <span>{count(next.daysLeft!, ['день', 'дня', 'дней'])}</span>
             <small>до {date(next.expiresAt)}</small>
@@ -176,7 +210,13 @@ export function QuickLinks() {
           ] as const
         ).map(([url, label, Icon]) => (
           <Link className="row" href={url} key={url} target={url === community ? '_blank' : undefined}>
-            <Icon className="muted" size={21} />
+            {url.includes('yandex_360') ? (
+              <span className="mini-mark">
+                <ProductIcon id="yandex_360" />
+              </span>
+            ) : (
+              <Icon className="muted" size={21} />
+            )}
             <strong className="grow">{label}</strong>
             {url === community ? (
               <ArrowUpRight className="end" size={18} />

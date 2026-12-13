@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import type { Product, Subscription } from '@/lib/types'
-import { ProductIcon } from './subscription-card'
+import { ProductIcon, tint } from './subscription-card'
 import { StatusBadge } from './status-badge'
 export function price(product: Product) {
   return product.priceRub != null
@@ -12,7 +12,11 @@ export function price(product: Product) {
 }
 export function ProductCard({ product: p, sub }: { product: Product; sub?: Subscription }) {
   return (
-    <Link href={p.id === 'other' ? '/support' : '/catalog/' + p.id} className="card panel product">
+    <Link
+      href={p.id === 'other' ? '/support' : '/catalog/' + p.id}
+      className="card panel product"
+      style={tint(p.id)}
+    >
       <div className="between">
         <ProductIcon id={p.id} />
         {sub && <StatusBadge subscription={sub} />}

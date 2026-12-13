@@ -149,6 +149,7 @@ import {
   closeOpenTicketForUser,
   closeSupportTicket,
   relayAdminMessage,
+  relayQuotedSupportReply,
   sendUserMessageToSupport,
   autoCloseInactiveSupportTickets,
   reopenSupportTicket,
@@ -1432,6 +1433,11 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
         }
       }, 1200)
     )
+  })
+
+  if (channel === 'telegram') bot.on('message', async (ctx, next) => {
+    if (await relayQuotedSupportReply(ctx)) return
+    return next()
   })
 
   // ====================== СООБЩЕНИЯ ======================

@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useHub, useProducts, useAction, date } from '@/lib/data'
 import { Heading } from '@/components/dashboard'
-import { ProductIcon } from '@/components/subscription-card'
+import { ProductIcon, tint } from '@/components/subscription-card'
 import { StatusBadge } from '@/components/status-badge'
 import { price } from '@/components/product-card'
 import { FlowButton } from '@/components/flow'
@@ -31,7 +31,7 @@ export default function ProductPage() {
     <main className="page">
       <Heading title={p.name} />
       <div className="grid2" key={team?.id}>
-        <div className="card panel stack">
+        <div className="card panel stack product-detail" style={tint(id)}>
           <div className="between">
             <ProductIcon id={id} />
             {sub && <StatusBadge subscription={sub} />}
@@ -45,9 +45,6 @@ export default function ProductPage() {
             </h2>
           )}
           {sub?.expiresAt && <p>Срок подписки до {date(sub.expiresAt)}</p>}
-          <Link className="textlink" href="/catalog">
-            Вернуться в каталог
-          </Link>
         </div>
         <div className="card panel stack">
           <h2>Управление</h2>

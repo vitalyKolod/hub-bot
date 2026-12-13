@@ -32,11 +32,8 @@ export default function TeamPage() {
     active = team.subscriptions.some((s) => s.status === 'active')
   return (
     <main className="page">
-      <Heading title={team.name} tools={false}>
-        <Link className="secondary-button" href="/teams">
-          Все команды
-        </Link>
-      </Heading>
+      <Heading title={team.name} tools={false} />
+
       <div className="grid2">
         <section className="card panel">
           <h2>

@@ -54,6 +54,15 @@ setInterval(() => {
 }, 60_000).unref()
 
 async function entryCallback(uid: number, { entry, teamId, product }: Entry) {
+  if (entry === 'userCard' || entry === 'teamCard') {
+    const person = entry === 'userCard'
+    if (!teamId || !(person ? /^[1-9]\d{0,14}$/ : /^[a-f0-9]{24}$/).test(teamId))
+      throw new WebError('Проверь идентификатор')
+    const access = await getAdminAccess(uid)
+    if (!access?.permissions.includes(person ? 'users.view' : 'teams.view'))
+      throw new WebError('Недостаточно прав', 403)
+    return (person ? 'ap:u:' : 'ap:t:') + teamId
+  }
   if (simple.includes(entry)) return packCb({ a: 'open', s: entry })
   if (Object.hasOwn(adminEntries, entry)) {
     const [permission, data] = adminEntries[entry]
@@ -277,7 +286,7 @@ export async function streamFile(telegram: Api, id: string | undefined, response
     'https://api.telegram.org/file/bot' + telegram.token + '/' + file.file_path,
   ).catch(() => null)
   if (!result?.ok) throw new WebError('Не удалось получить файл', 502)
-  const ext = file.file_path.split('.').pop() || ''
+  const ext = file.file_path.split('.').pop()?.toLowerCase() || ''
   const type =
     (
       {
@@ -285,6 +294,11 @@ export async function streamFile(telegram: Api, id: string | undefined, response
         jpeg: 'image/jpeg',
         png: 'image/png',
         mp4: 'video/mp4',
+        ogg: 'audio/ogg',
+        oga: 'audio/ogg',
+        mp3: 'audio/mpeg',
+        m4a: 'audio/mp4',
+        webp: 'image/webp',
         pdf: 'application/pdf',
       } as Record<string, string>
     )[ext] || 'application/octet-stream'

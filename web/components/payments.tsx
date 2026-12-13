@@ -1,11 +1,19 @@
 'use client'
+import { Choice, SearchBox } from './controls'
 import { useState } from 'react'
 import { date, useAction, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { ProductIcon } from './subscription-card'
 import { FileButton } from './flow'
+import { Contact, type Person } from './contact'
+import { Textarea } from './ui/textarea'
+import { useRouter } from 'next/navigation'
+import { Confirm } from './controls'
 import Link from 'next/link'
 type Payment = {
+  operation: string
+  person?: Person
+  teamName?: string
   renewal: boolean
   id: string
   userId: number
@@ -25,6 +33,8 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
   const { me, teams } = useHub(),
     [decision, setDecision] = useState(''),
     save = useAction(() => setDecision(''))
+  const router = useRouter()
+  const chat = useAction<{ id: string }>((result) => router.push('/admin/support/' + result.id))
   const path = '/api/admin/payments/' + p.id
   return (
     <article className="card panel stack">
@@ -45,9 +55,30 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
           {statuses[p.status]}
         </span>
       </div>
-      {p.rejectionReason && <p>Причина отказа — {p.rejectionReason}</p>}
+      {admin && (
+        <div className="payment-context">
+          <div>
+            <strong>{p.operation === 'renewal' ? 'Продление' : 'Новая покупка'}</strong>
+            <small>{new Date(p.createdAt).toLocaleString('ru-RU')}</small>
+            <small>Платёж {p.id}</small>
+            <small>Команда {p.teamId}</small>
+          </div>
+          <Contact person={p.person} teams={p.teamName ? [{ id: p.teamId, name: p.teamName }] : []} />
+        </div>
+      )}
+      {p.status === 'rejected' && p.rejectionReason && <p>Причина отказа — {p.rejectionReason}</p>}
       {admin ? (
         <div className="actions">
+          {me.permissions.includes('support.reply') && (
+            <Confirm
+              title="Открыть обращение или создать новое по платежу?"
+              run={() => chat.mutate({ path: path + '/contact' })}
+            >
+              <button className="secondary-button" disabled={chat.isPending}>
+                Написать пользователю
+              </button>
+            </Confirm>
+          )}
           {!!p.receipt && <FileButton path={path + '/receipt'} label="Скачать чек" />}
           {me.permissions.includes('payments.manage') &&
             (!decision ? (
@@ -80,7 +111,7 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
                 }}
               >
                 {decision === 'reject' ? (
-                  <textarea name="reason" placeholder="Причина отклонения" required maxLength={500} />
+                  <Textarea name="reason" placeholder="Причина отклонения" required maxLength={500} />
                 ) : (
                   <p>
                     {decision === 'accept'
@@ -111,25 +142,31 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
 }
 export function Payments({ admin = false }: { admin?: boolean }) {
   const query = useData<Payment[]>(admin ? '/api/admin/payments' : '/api/payments'),
-    [filter, setFilter] = useState(admin ? 'pending' : '')
+    [filter, setFilter] = useState('')
+  const [term, setTerm] = useState('')
   if (query.isLoading) return <PageSkeleton />
   if (!query.data) return <ErrorState retry={query.refetch} message={query.error?.message} />
-  const list = query.data.filter((p) => !filter || p.status === filter)
+  const list = query.data
+    .filter(
+      (p) =>
+        (!filter || p.status === filter) &&
+        [p.productName, p.id, p.userId, p.teamId, p.person?.fio, p.person?.username, p.teamName]
+          .join(' ')
+          .toLowerCase()
+          .includes(term.trim().toLowerCase()),
+    )
+    .sort((a, b) => (admin ? Number(b.status === 'pending') - Number(a.status === 'pending') : 0))
   return (
     <section className="stack">
-      <select
-        className="control"
-        aria-label="Статус платежа"
-        value={filter}
-        onChange={(e) => setFilter(e.target.value)}
-      >
-        <option value="">Все платежи</option>
-        {Object.entries(statuses).map(([v, label]) => (
-          <option key={v} value={v}>
-            {label}
-          </option>
-        ))}
-      </select>
+      <div className="filters">
+        <SearchBox label="Найти платёж" value={term} change={setTerm} />
+        <Choice
+          label="Статус платежа"
+          value={filter || 'all'}
+          change={(v) => setFilter(v === 'all' ? '' : v)}
+          options={{ all: 'Все платежи', ...statuses }}
+        />
+      </div>
       {list.length ? (
         list.map((p) => <PaymentRow key={p.id} p={p} admin={admin} />)
       ) : (

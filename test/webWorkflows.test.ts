@@ -59,6 +59,8 @@ test('a workflow accepts only its own latest buttons and checks permissions', as
   await assert.rejects(webFlow(api, actor, { ...input, action: 9000 }), { status: 422 })
   await assert.rejects(webFlow(api, actor, { token: step.token, text: '/admin' }), { status: 422 })
   await assert.rejects(webFlow(api, actor, { entry: 'admins' }), { status: 403 })
+  await assert.rejects(webFlow(api, actor, { entry: 'userCard', teamId: '42' }), { status: 403 })
+  await assert.rejects(webFlow(api, actor, { entry: 'teamCard', teamId: '507f1f77bcf86cd799439011' }), { status: 403 })
   const button = step.buttons.find((b) => b.text.includes('ПОДРОБНЕЕ'))
   assert.ok(button)
   const more = await webFlow(api, actor, { ...input, action: button.index })

@@ -3,7 +3,11 @@ import './globals.css'
 import { Providers } from '@/components/providers'
 import { AppShell } from '@/components/app-shell'
 
-export const metadata: Metadata = { title: 'HUB', description: 'Управление медиаподписками HUB' }
+export const metadata: Metadata = {
+  icons: { icon: '/icons/hub.svg', apple: '/icons/hub.png' },
+  title: 'HUB',
+  description: 'Управление медиаподписками HUB',
+}
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,

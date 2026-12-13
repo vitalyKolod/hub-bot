@@ -1,6 +1,7 @@
 export type User = {
   communityUrl: string
   permissions: string[]
+  canReadLogs: boolean
   pendingInviteCode?: string
   username: string | null
   fio: string | null
@@ -48,6 +49,8 @@ export type Product = {
 export type SupportMessage = {
   id: string
   conversationId: string
+  replyTo?: string
+  readAt?: string | null
   senderType: 'user' | 'admin' | 'system'
   senderId: number | null
   text: string | null
@@ -55,6 +58,9 @@ export type SupportMessage = {
   createdAt: string
 }
 export type Conversation = {
+  person?: import('@/components/contact').Person
+  teams?: { name: string; id: string }[]
+  productId?: string
   category?: string
   subcategory?: string
   userId: number

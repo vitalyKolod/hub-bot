@@ -1,0 +1,181 @@
+import { UserModel } from '../models/User.js'
+import { TeamModel } from '../models/Team.js'
+import { PaymentModel } from '../models/Payment.js'
+import { SupportTicketModel } from '../models/SupportTicket.js'
+import { AuditLogModel, AUDIT_LOG_TYPES } from '../models/AuditLog.js'
+import { TYPE_LABELS } from '../services/auditLog.service.js'
+import type { ResolvedAdminAccess, AdminPermission } from '../services/adminAccess.service.js'
+import { WebError } from './client.js'
+import { serializePayment } from './serializers.js'
+import { listPayments } from '../services/payment.service.js'
+import { ProPresenterVerificationModel } from '../models/ProPresenterVerification.js'
+import { ProPresenterDeviceRequestModel } from '../models/ProPresenterDevice.js'
+const profile = 'telegramId username fio city church createdAt reg'
+const day = 86400000
+const key = (when: Date) => new Date(when.getTime() + 3 * 3600000).toISOString().slice(0, 10)
+export async function overview(access: ResolvedAdminAccess) {
+  const can = (p: AdminPermission) => access.permissions.includes(p)
+  const now = Date.now(),
+    since = new Date(key(new Date(now - 13 * day)) + 'T00:00:00+03:00')
+  const [users, teams, pending, chats, checks, people, orders] = await Promise.all([
+    can('users.view') ? UserModel.countDocuments({ reg: 'done' }) : null,
+    can('teams.view') ? TeamModel.countDocuments() : null,
+    can('payments.view') ? PaymentModel.countDocuments({ status: 'pending' }) : null,
+    can('support.view') ? SupportTicketModel.countDocuments({ status: 'open' }) : null,
+    can('requests.view') || can('streams.view')
+      ? Promise.all([
+          can('requests.view') ? ProPresenterDeviceRequestModel.countDocuments({ status: 'pending' }) : 0,
+          can('streams.view') ? ProPresenterVerificationModel.countDocuments({ status: 'pending' }) : 0,
+        ]).then(([devices, streams]) => devices + streams)
+      : null,
+    can('users.view')
+      ? UserModel.find({ reg: 'done', createdAt: { $gte: since } })
+          .select('createdAt')
+          .lean()
+      : [],
+    can('payments.view')
+      ? PaymentModel.find({ createdAt: { $gte: since } })
+          .select('createdAt')
+          .lean()
+      : [],
+  ])
+  const trend = Array.from({ length: 14 }, (_, i) => ({
+    date: key(new Date(since.getTime() + day * i)),
+    users: 0,
+    orders: 0,
+  }))
+  for (const [kind, docs] of [
+    ['users', people],
+    ['orders', orders],
+  ] as const)
+    for (const d of docs) {
+      const point = trend[Math.floor((d.createdAt.getTime() - since.getTime()) / day)]
+      if (point) point[kind]++
+    }
+  return { users, teams, pending, chats, checks, trend }
+}
+export async function peopleMap(ids: number[]) {
+  const people = await UserModel.find({ telegramId: { $in: [...new Set(ids)] } })
+    .select(profile)
+    .lean()
+  return new Map(people.map((p) => [p.telegramId, p]))
+}
+export async function paymentRows(access: ResolvedAdminAccess) {
+  const payments = await listPayments()
+  const [profiles, teams] = await Promise.all([
+    access.permissions.includes('users.view') ? peopleMap(payments.map((p) => p.userId)) : null,
+    access.permissions.includes('teams.view')
+      ? TeamModel.find({
+          _id: { $in: payments.map((p) => p.teamId).filter((id) => /^[0-9a-f]{24}$/i.test(id)) },
+        }).select('name')
+      : [],
+  ])
+  const names = new Map(teams.map((t) => [String(t._id), t.name]))
+  return payments.map((p) => ({
+    ...serializePayment(p),
+    person: profiles?.get(p.userId),
+    teamName: names.get(p.teamId),
+  }))
+}
+export async function directory(access: ResolvedAdminAccess, params: URLSearchParams) {
+  const kind = params.get('kind'),
+    page = Math.max(0, Math.min(100000, Number.parseInt(params.get('page') || '0', 10) || 0))
+  const term = (params.get('q') || '').trim().replace(/^@/, '').slice(0, 80)
+  const regex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+  const size = 15,
+    skip = page * size
+  const numeric = /^\d{1,15}$/.test(term) ? Number(term) : null
+  if (kind === 'users' && access.permissions.includes('users.view')) {
+    const query = {
+      reg: 'done',
+      ...(term
+        ? {
+            $or: [
+              { fio: regex },
+              { city: regex },
+              { church: regex },
+              { username: regex },
+              ...(numeric ? [{ telegramId: numeric }] : []),
+            ],
+          }
+        : {}),
+    }
+    const [items, total] = await Promise.all([
+      UserModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select(profile).lean(),
+      UserModel.countDocuments(query),
+    ])
+    return { items, total, size }
+  }
+  if (kind === 'teams' && access.permissions.includes('teams.view')) {
+    const query = term
+      ? {
+          $or: [
+            { name: regex },
+            ...(/^[a-f0-9]{24}$/i.test(term) ? [{ _id: term }] : []),
+            ...(numeric ? [{ ownerId: numeric }] : []),
+          ],
+        }
+      : {}
+    const [teams, total] = await Promise.all([
+      TeamModel.find(query)
+        .sort({ _id: -1 })
+        .skip(skip)
+        .limit(size)
+        .select('name members ownerId createdAt subscriptions'),
+      TeamModel.countDocuments(query),
+    ])
+    const owners = access.permissions.includes('users.view')
+      ? await peopleMap(teams.map((t) => t.ownerId))
+      : null
+    return {
+      size,
+      total,
+      items: teams.map((t) => ({
+        id: t.id,
+        name: t.name,
+        createdAt: t.createdAt,
+        ownerId: t.ownerId,
+        owner: owners?.get(t.ownerId)?.fio,
+        count: t.members.length,
+        products: [...t.subscriptions.entries()]
+          .filter(([, s]) => s.status === 'active' && s.expiresAt && s.expiresAt.getTime() > Date.now())
+          .map(([p]) => p),
+      })),
+    }
+  }
+  if (kind === 'logs' && access.role === 'superadmin') {
+    const group = params.get('group') || ''
+    const allowed = AUDIT_LOG_TYPES.filter(
+      (t) => !group || t.startsWith(group + '.') || (group === 'errors' && t.includes('failed')),
+    )
+    const query = {
+      type: { $in: allowed },
+      ...(term
+        ? {
+            $or: [
+              { type: { $in: allowed.filter((t) => regex.test(TYPE_LABELS[t].title)) } },
+              { targetTeamId: term },
+              { targetPaymentId: term },
+              ...(numeric ? [{ actorTelegramId: numeric }, { targetUserId: numeric }] : []),
+            ],
+          }
+        : {}),
+    }
+    const [logs, total] = await Promise.all([
+      AuditLogModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select('-metadata').lean(),
+      AuditLogModel.countDocuments(query),
+    ])
+    const names = await peopleMap(logs.flatMap((l) => [l.actorTelegramId || 0, l.targetUserId || 0]))
+    return {
+      size,
+      total,
+      items: logs.map((l) => ({
+        ...l,
+        title: TYPE_LABELS[l.type].title,
+        actor: names.get(l.actorTelegramId || 0)?.fio,
+        target: names.get(l.targetUserId || 0)?.fio,
+      })),
+    }
+  }
+  throw new WebError('Недостаточно прав', 403)
+}

@@ -72,7 +72,7 @@ export const PRODUCTS: Record<string, ProductConfig> = {
     customEmojiId: '5190419001703963847',
     id: 'cgs',
     name: 'Church Goods Studio',
-    description: 'Медиаресурсы Church Graphics Studio для вашей команды.',
+    description: 'Медиаресурсы Church Goods Studio для вашей команды.',
     cover: '/media/sgc.png',
 
     priceRub: 350,

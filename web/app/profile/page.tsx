@@ -1,4 +1,5 @@
 'use client'
+import { Input } from '@/components/ui/input'
 import { Check, UserRound } from 'lucide-react'
 import { Heading } from '@/components/dashboard'
 import { useAction, useHub, initials } from '@/lib/data'
@@ -40,7 +41,7 @@ export default function Profile() {
           ).map(([field, label]) => (
             <label key={field} className="field">
               <span>{label}</span>
-              <input name={field} defaultValue={me[field] || ''} required maxLength={100} />
+              <Input name={field} defaultValue={me[field] || ''} required maxLength={100} />
             </label>
           ))}
           <button className="accent-button justify-self-end" disabled={action.isPending}>

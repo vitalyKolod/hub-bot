@@ -1,29 +1,137 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
+import Image from 'next/image'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, Send, MessageCircle } from 'lucide-react'
-import { useHub, useAction, useData, post, date } from '@/lib/data'
-import type { Conversation } from '@/lib/types'
+import {
+  ChevronRight,
+  Send,
+  MessageCircle,
+  Paperclip,
+  X,
+  Headphones,
+  Check,
+  CheckCheck,
+  Reply,
+  Maximize2,
+} from 'lucide-react'
+import { useHub, useAction, useData, post, date, useProducts } from '@/lib/data'
+import { authHeader } from '@/lib/telegram'
+import type { Conversation, SupportMessage } from '@/lib/types'
 import { Heading } from './dashboard'
-import { EmptyState, ErrorState, PageSkeleton } from './ui'
+import { ErrorState, PageSkeleton } from './ui'
 import { FileButton, encodeFile } from './flow'
+import { Choice, Confirm, SearchBox } from './controls'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
+import { Textarea } from './ui/textarea'
+import { ProductIcon } from './subscription-card'
+import { Voice } from './voice'
+import { Contact } from './contact'
 type Topics = { categories: Record<string, string>; issues: Record<string, Record<string, string>> }
 const base = (admin: boolean) => (admin ? '/api/admin/support' : '/api/support/conversations')
 const route = (admin: boolean) => (admin ? '/admin/support' : '/support')
+const clean = (v: string) => v.replace(/^[^\p{L}\p{N}]+/u, '')
+const labels = (o: Record<string, string>) =>
+  Object.fromEntries(Object.entries(o).map(([v, s]) => [v, clean(s)]))
 function topic(t: Conversation, data?: Topics) {
-  return data?.issues[t.category || '']?.[t.subcategory || ''] || 'Обращение'
+  return clean(
+    data?.issues[t.category || '']?.[t.subcategory || ''] ||
+      data?.categories[t.category || ''] ||
+      'Обращение',
+  )
+}
+function icon(id: string) {
+  return <ProductIcon id={id} />
+}
+function categoryIcon(id: string) {
+  return ['propresenter', 'yandex360'].includes(id) ? icon(id === 'yandex360' ? 'yandex_360' : id) : null
+}
+function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void }) {
+  const [category, choose] = useState(''),
+    [subcategory, setIssue] = useState(''),
+    [product, setProduct] = useState('none')
+  const create = useAction<Conversation>((t) => go(t.id)),
+    products = useProducts()
+  const options = Object.fromEntries(
+    (products.data || []).filter((p) => p.id !== 'other').map((p) => [p.id, p.name]),
+  )
+  const showProducts = ['subscription', 'payment'].includes(category)
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault()
+        create.mutate({
+          path: base(false),
+          body: {
+            category,
+            subcategory,
+            product:
+              showProducts && product !== 'none'
+                ? product
+                : category === 'propresenter'
+                  ? 'propresenter'
+                  : category === 'yandex360'
+                    ? 'yandex_360'
+                    : undefined,
+          },
+        })
+      }}
+    >
+      <h2>Новое обращение</h2>
+      <Choice
+        label="Выбери тему"
+        value={category}
+        options={labels(topics.categories)}
+        icon={categoryIcon}
+        change={(c) => {
+          choose(c)
+          setIssue(c === 'other' ? 'other' : '')
+          setProduct('none')
+        }}
+      />
+      {category && category !== 'other' && (
+        <Choice
+          label="В чём вопрос?"
+          value={subcategory}
+          options={labels(topics.issues[category])}
+          change={setIssue}
+        />
+      )}
+      {showProducts && (
+        <Choice
+          label="Продукт"
+          value={product}
+          options={{ none: 'Без привязки к продукту', ...options }}
+          change={setProduct}
+          icon={(id) => (id === 'none' ? null : icon(id))}
+        />
+      )}
+      <button disabled={!subcategory || create.isPending} className="accent-button">
+        <MessageCircle size={18} />
+        Открыть диалог
+      </button>
+    </form>
+  )
 }
 export function Tickets({ admin = false }: { admin?: boolean }) {
   const tickets = useData<Conversation[]>(base(admin)),
-    topics = useData<Topics>('/api/support/topics', 600000)
-  const [category, choose] = useState(''),
+    topics = useData<Topics>('/api/support/topics', 600000),
     router = useRouter()
-  const create = useAction<Conversation>((t) => router.push('/support/' + t.id))
+  const [q, set] = useState(''),
+    [status, filter] = useState('all')
   if (tickets.isLoading) return <PageSkeleton />
   if (!tickets.data) return <ErrorState message={tickets.error?.message} retry={tickets.refetch} />
   const open = tickets.data.find((t) => t.status === 'open')
+  const list = tickets.data.filter(
+    (t) =>
+      (status === 'all' || status === t.status) &&
+      [t.userId, t.person?.fio, t.person?.username, topic(t, topics.data)]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
+  )
   return (
     <div className={admin ? 'stack' : 'dashboard'}>
       <section className="card panel">
@@ -31,16 +139,28 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
           <MessageCircle />
           Обращения
         </h2>
-        {!tickets.data.length ? (
-          <p className="muted mt-4">Здесь будет история переписки с поддержкой.</p>
+        {admin && (
+          <div className="filters mt-5">
+            <SearchBox label="Имя, Telegram или тема" value={q} change={set} />
+            <Choice
+              value={status}
+              label="Статус"
+              change={filter}
+              options={{ all: 'Все обращения', open: 'Открытые', closed: 'Закрытые' }}
+            />
+          </div>
+        )}
+        {!list.length ? (
+          <p className="muted mt-4">Обращений пока нет.</p>
         ) : (
           <div className="rows">
-            {tickets.data.map((t) => (
+            {list.map((t) => (
               <Link className="row" key={t.id} href={route(admin) + '/' + t.id}>
+                {t.productId ? icon(t.productId) : categoryIcon(t.category || '')}
                 <div className="grow">
-                  <strong>{topic(t, topics.data)}</strong>
+                  <strong>{admin ? t.person?.fio || 'ID ' + t.userId : topic(t, topics.data)}</strong>
                   <small>
-                    {admin ? 'ID ' + t.userId + ' · ' : ''}
+                    {admin ? topic(t, topics.data) + ' · ' : ''}
                     {date(t.updatedAt)}
                   </small>
                 </div>
@@ -54,186 +174,448 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
         )}
       </section>
       {!admin && (
-        <div className="stack">
-          <div className="card panel stack">
-            {open ? (
-              <Link className="accent-button" href={'/support/' + open.id}>
-                Продолжить диалог
-              </Link>
-            ) : topics.data ? (
-              <form
-                className="stack"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  create.mutate({
-                    path: base(false),
-                    body: Object.fromEntries(new FormData(e.currentTarget)),
-                  })
-                }}
-              >
-                <h2>Новое обращение</h2>
-                <label className="field">
-                  <span>Тема</span>
-                  <select name="category" required onChange={(e) => choose(e.target.value)}>
-                    <option value="">Выбери тему</option>
-                    {Object.entries(topics.data.categories).map(([v, title]) => (
-                      <option value={v} key={v}>
-                        {title}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                {category && (
-                  <label className="field">
-                    <span>Вопрос</span>
-                    <select name="subcategory" key={category} required>
-                      {Object.entries(topics.data.issues[category]).map(([v, title]) => (
-                        <option value={v} key={v}>
-                          {title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-                <button disabled={!category || create.isPending} className="accent-button">
-                  Открыть диалог
-                </button>
-              </form>
-            ) : topics.error ? (
-              <ErrorState retry={topics.refetch} />
-            ) : (
-              <div className="skeleton h-32" />
-            )}
-            <Link className="secondary-button" href="/guide">
-              Инструкции
+        <div className="card panel stack">
+          {open ? (
+            <Link className="accent-button" href={'/support/' + open.id}>
+              Продолжить диалог
             </Link>
-            <a className="textlink" href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">
-              Написать разработчику
-            </a>
-          </div>
+          ) : topics.data ? (
+            <NewTicket topics={topics.data} go={(id) => router.push('/support/' + id)} />
+          ) : topics.error ? (
+            <ErrorState retry={topics.refetch} />
+          ) : (
+            <div className="skeleton h-32" />
+          )}
+          <Link className="secondary-button" href="/guide">
+            Инструкции
+          </Link>
+          <a className="textlink" href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">
+            Написать разработчику
+          </a>
         </div>
       )}
     </div>
   )
 }
-export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
+function Media({ path, type, name, file }: { path: string; type: string; name: string; file?: File }) {
+  const [src, set] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    let url = ''
+    async function load() {
+      const blob =
+        file ||
+        (await fetch(path, { signal: controller.signal, headers: { authorization: authHeader() } }).then(
+          (r) => {
+            if (!r.ok) throw Error()
+            return r.blob()
+          },
+        ))
+      if (controller.signal.aborted || !blob) return
+      url = URL.createObjectURL(blob)
+      set(url)
+    }
+    if (type !== 'document')
+      void load().catch(() => {
+        if (!controller.signal.aborted) set('error')
+      })
+    return () => {
+      controller.abort()
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [path, type, file])
+  if (file && type === 'document') return <span>{name}</span>
+  if (type === 'document' || src === 'error') return <FileButton path={path} label={name} />
+  if (!src) return <div className="skeleton h-10 w-36" />
+  if (type === 'image')
+    return (
+      <a href={src} target="_blank" rel="noreferrer">
+        <Image unoptimized width={340} height={260} src={src} alt={name} />
+      </a>
+    )
+  return type === 'video' ? <video controls playsInline src={src} /> : <audio controls src={src} />
+}
+function excerpt(m: SupportMessage) {
+  return (
+    m.text?.slice(0, 120) ||
+    m.attachments[0]?.fileName ||
+    { voice: 'Голосовое сообщение', video: 'Видео', image: 'Фото' }[m.attachments[0]?.type] ||
+    'Вложение'
+  )
+}
+function ConversationView({ id, admin = false }: { id: string; admin?: boolean }) {
   const path = base(admin) + '/' + id
   const { me } = useHub(),
     query = useData<Conversation>(path, 5000),
     change = useAction(),
-    client = useQueryClient()
+    client = useQueryClient(),
+    topics = useData<Topics>('/api/support/topics', 600000)
   const form = useRef<HTMLFormElement>(null),
-    list = useRef<HTMLDivElement>(null)
-  const [file, setFile] = useState<File>()
+    list = useRef<HTMLDivElement>(null),
+    stick = useRef(true)
+  const [file, setFile] = useState<File>(),
+    [warning, warn] = useState(''),
+    [locked, lock] = useState(false)
+  const [answer, reply] = useState<SupportMessage>()
   const send = useMutation({
     mutationFn: async (text: string) =>
-      post(path + '/messages', { text, file: file ? await encodeFile(file) : undefined }),
+      post(path + '/messages', {
+        text,
+        replyTo: answer?.id,
+        file: file ? await encodeFile(file) : undefined,
+      }),
     onSuccess: () => {
       form.current?.reset()
       setFile(undefined)
+      reply(undefined)
+      stick.current = true
       void client.invalidateQueries({ queryKey: [path] })
     },
   })
   const messages = query.data?.messages || []
+  const own = admin ? 'admin' : 'user'
+  const byId = new Map(messages.map((m) => [m.id, m]))
   useEffect(() => {
-    const el = list.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [messages.length])
-  if (query.isLoading) return <PageSkeleton />
-  if (!query.data)
-    return (
-      <main className="page">
-        <ErrorState retry={query.refetch} message={query.error?.message} />
-      </main>
+    const box = list.current
+    if (!box || !query.data?.messages?.length) return
+    const visible = new Set<string>()
+    let timer: number
+    const mark = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(async () => {
+        if (document.visibilityState !== 'visible' || box.closest('[aria-hidden="true"]') || !visible.size)
+          return
+        const ids = [...visible].slice(0, 100)
+        try {
+          await post(path + '/read', { ids })
+          void client.invalidateQueries({ queryKey: [path] })
+          void client.invalidateQueries({ queryKey: ['/api/inbox'] })
+        } catch {
+          /* Retry when the conversation refreshes. */
+        }
+      }, 450)
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = entry.target.getAttribute('data-incoming')!
+          if (
+            entry.isIntersecting &&
+            (entry.intersectionRatio >= 0.25 || entry.intersectionRect.height >= 100)
+          )
+            visible.add(id)
+          else visible.delete(id)
+        }
+        mark()
+      },
+      { threshold: [0, 0.01, 0.05, 0.1, 0.2, 0.25] },
     )
-  const open = query.data.status === 'open',
+    box.querySelectorAll('[data-incoming]').forEach((el) => observer.observe(el))
+    document.addEventListener('visibilitychange', mark)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', mark)
+    }
+  }, [query.data?.messages, query.dataUpdatedAt, path, client])
+  useLayoutEffect(() => {
+    const el = list.current
+    if (!el) return
+    // Loaded media changes scrollHeight before the previous scroll event fires.
+    // Only a move toward older messages should turn off following the bottom.
+    let previous = el.scrollTop
+    const onScroll = () => {
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) stick.current = true
+      else if (el.scrollTop < previous - 1) stick.current = false
+      previous = el.scrollTop
+    }
+    const down = () => {
+      if (!stick.current) return
+      el.scrollTop = el.scrollHeight
+      previous = el.scrollTop
+    }
+    down()
+    const observer = new ResizeObserver(down)
+    observer.observe(el)
+    if (el.lastElementChild) observer.observe(el.lastElementChild)
+    el.addEventListener('scroll', onScroll)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      observer.disconnect()
+    }
+  }, [messages.length, query.isLoading])
+  if (query.isLoading) return <div className="skeleton h-60" />
+  if (!query.data) return <ErrorState retry={query.refetch} message={query.error?.message} />
+  const t = query.data,
+    open = t.status === 'open',
     canReply = !admin || me.permissions.includes('support.reply')
+  const action = () => change.mutate({ path: path + (open ? '/close' : '/reopen') })
   return (
-    <main className="page">
-      <Heading tools={false} title={admin ? 'Обращение' : 'Поддержка'}>
-        <Link className="textlink" href={route(admin)}>
-          Все обращения
-        </Link>
-      </Heading>
-      <section className="card panel stack">
-        <div className="between">
-          <strong>{open ? 'Диалог открыт' : 'Обращение закрыто'}</strong>
-          {canReply && (admin || open) && (
-            <button
-              className="secondary-button"
-              disabled={change.isPending}
-              onClick={() => {
-                if (!open || confirm('Завершить обращение?'))
-                  change.mutate({ path: path + (open ? '/close' : '/reopen') })
-              }}
-            >
-              {open ? 'Завершить' : 'Возобновить'}
-            </button>
-          )}
+    <div className={admin ? 'support-layout' : ''}>
+      <section className="card messenger">
+        <div className="between chat-top">
+          {t.productId ? icon(t.productId) : <Headphones size={20} />}
+          <div className="grow">
+            <strong>{topic(t, topics.data)}</strong>
+            <small>{open ? 'Диалог открыт' : 'Обращение закрыто'}</small>
+          </div>
+          {canReply &&
+            (open ? (
+              <Confirm title="Завершить обращение?" run={action}>
+                <button className="textlink" disabled={change.isPending}>
+                  Завершить
+                </button>
+              </Confirm>
+            ) : admin ? (
+              <button className="textlink" onClick={action} disabled={change.isPending}>
+                Возобновить
+              </button>
+            ) : null)}
         </div>
-        <div ref={list} className="chat">
+        <div ref={list} className="chat" role="log" aria-label="Переписка">
           {!messages.length ? (
-            <EmptyState
-              title="Сообщений пока нет"
-              description="Здесь появятся сообщения из HUB и Telegram."
-            />
+            <div className="welcome">
+              <Headphones />
+              <strong>Поддержка HUB</strong>
+              <p>Опиши вопрос. Можешь приложить фото, видео или записать голосовое.</p>
+            </div>
           ) : (
-            messages.map((m) => (
-              <div
-                key={m.id}
-                className={'bubble ' + (m.senderType === (admin ? 'admin' : 'user') ? 'mine' : '')}
-              >
-                <p className="whitespace-pre-wrap">{m.text}</p>
-                {m.attachments.map((a, i) => (
-                  <FileButton
-                    key={i}
-                    path={path + '/files/' + m.id + '/' + i}
-                    label={a.fileName || 'Скачать вложение'}
-                  />
-                ))}
-                <small>
-                  {m.senderType === 'admin'
-                    ? 'Поддержка'
-                    : m.senderType === 'system'
-                      ? 'HUB'
-                      : 'Пользователь'}{' '}
-                  · {new Date(m.createdAt).toLocaleString('ru-RU')}
-                </small>
-              </div>
-            ))
+            <div className="message-list">
+              {' '}
+              {messages.map((m) => {
+                const parent = m.replyTo ? byId.get(m.replyTo) : undefined,
+                  mine = m.senderType === own
+                return (
+                  <div
+                    key={m.id}
+                    tabIndex={-1}
+                    id={'msg-' + m.id}
+                    className={'bubble ' + (mine ? 'mine' : '')}
+                    data-incoming={!mine && !m.readAt && m.senderType !== 'system' ? m.id : undefined}
+                  >
+                    {parent && (
+                      <button
+                        type="button"
+                        className="quoted"
+                        onClick={() => {
+                          const target = document.getElementById('msg-' + parent.id)
+                          target?.scrollIntoView({ block: 'center', behavior: 'instant' })
+                          target?.focus({ preventScroll: true })
+                        }}
+                      >
+                        <strong>{parent.senderType === 'admin' ? 'Поддержка' : 'Клиент'}</strong>
+                        {excerpt(parent)}
+                      </button>
+                    )}
+                    {m.attachments.map((a, i) => (
+                      <Media
+                        key={i}
+                        path={path + '/files/' + m.id + '/' + i}
+                        type={a.type}
+                        name={a.fileName || 'Вложение'}
+                      />
+                    ))}
+                    {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
+                    <small>
+                      {m.senderType === 'admin'
+                        ? 'Поддержка'
+                        : m.senderType === 'system'
+                          ? 'HUB'
+                          : admin
+                            ? t.person?.fio || 'Клиент'
+                            : 'Ты'}{' '}
+                      ·{' '}
+                      {new Date(m.createdAt).toLocaleString('ru-RU', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                      {mine && (
+                        <span
+                          role="img"
+                          aria-label={m.readAt ? 'Прочитано' : 'Отправлено'}
+                          title={m.readAt ? 'Прочитано в HUB' : 'Отправлено'}
+                        >
+                          {m.readAt ? <CheckCheck size={16} /> : <Check size={15} />}
+                        </span>
+                      )}
+                      {open && canReply && (
+                        <button
+                          className="reply"
+                          aria-label={'Ответить на «' + excerpt(m) + '»'}
+                          title="Ответить"
+                          onClick={() => {
+                            reply(m)
+                            form.current?.querySelector('textarea')?.focus()
+                          }}
+                        >
+                          <Reply size={16} />
+                        </button>
+                      )}
+                    </small>
+                  </div>
+                )
+              })}
+            </div>
           )}
         </div>
         {open && canReply && (
           <form
-            className="stack"
+            className="composer"
             ref={form}
             onSubmit={(e) => {
               e.preventDefault()
+              if (locked || send.isPending) return
               send.mutate(String(new FormData(e.currentTarget).get('text') || ''))
             }}
           >
-            <textarea
-              aria-label="Сообщение"
-              name="text"
-              maxLength={file ? 1000 : 4000}
-              placeholder="Сообщение"
-              required={!file}
-              disabled={send.isPending}
-            />
-            <div className="actions justify-between">
-              <label className="field">
-                <span>Вложение до 8 МБ</span>
-                <input type="file" onChange={(e) => setFile(e.target.files?.[0])} disabled={send.isPending} />
-              </label>
-              <button className="accent-button" disabled={send.isPending}>
-                <Send size={17} />
-                Отправить
-              </button>
+            {file && (
+              <div className="preview" key={file.name + file.lastModified}>
+                <Media
+                  file={file}
+                  path=""
+                  name={file.name}
+                  type={
+                    file.type.startsWith('image/')
+                      ? 'image'
+                      : file.type.startsWith('audio/')
+                        ? 'voice'
+                        : file.type.startsWith('video/')
+                          ? 'video'
+                          : 'document'
+                  }
+                />
+                <button
+                  type="button"
+                  aria-label="Убрать файл"
+                  disabled={send.isPending}
+                  onClick={() => setFile(undefined)}
+                >
+                  <X />
+                </button>
+              </div>
+            )}
+            {answer && (
+              <div className="replying">
+                <div className="quoted">
+                  <strong>Ответ на сообщение</strong>
+                  {excerpt(answer)}
+                </div>
+                <button type="button" aria-label="Отменить ответ" onClick={() => reply(undefined)}>
+                  <X size={17} />
+                </button>
+              </div>
+            )}
+            <div className="writing">
+              <div className="draft-input" hidden={locked}>
+                <label title="Файл до 8 МБ" aria-label="Прикрепить файл">
+                  <Paperclip size={20} />
+                  <input
+                    className="sr-only"
+                    type="file"
+                    aria-label="Прикрепить файл"
+                    disabled={send.isPending}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      warn('')
+                      if (f && f.size > 8388608) warn('Максимальный размер файла 8 МБ')
+                      else setFile(f)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+                <Textarea
+                  name="text"
+                  aria-label="Сообщение"
+                  maxLength={file ? 1000 : 4000}
+                  placeholder="Сообщение"
+                  required={!file}
+                  rows={1}
+                  disabled={send.isPending}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === 'Enter' &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing &&
+                      !window.matchMedia('(pointer: coarse)').matches
+                    ) {
+                      e.preventDefault()
+                      form.current?.requestSubmit()
+                    }
+                  }}
+                />
+              </div>
+              {!file && !send.isPending && <Voice attach={setFile} fail={warn} lock={lock} />}
+              {!locked && (
+                <button className="submit" aria-label="Отправить" disabled={send.isPending}>
+                  <Send size={18} />
+                </button>
+              )}
             </div>
-            {send.error && <p role="alert">{send.error.message}</p>}
+            {(warning || send.error) && <p role="alert">{warning || send.error?.message}</p>}
           </form>
         )}
       </section>
+      {admin && (
+        <aside className="card panel stack">
+          <h2>Клиент</h2>
+          <Contact person={t.person} teams={t.teams} />
+          <small>ID {t.userId}</small>
+        </aside>
+      )}
+    </div>
+  )
+}
+export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
+  return (
+    <main className="page">
+      <Heading tools={false} title={admin ? 'Обращение' : 'Поддержка'} />
+      <ConversationView id={id} admin={admin} key={id} />
     </main>
+  )
+}
+function QuickChat({ close }: { close: () => void }) {
+  const conversations = useData<Conversation[]>(base(false)),
+    topics = useData<Topics>('/api/support/topics', 600000)
+  const [id, go] = useState('')
+  const current = id || conversations.data?.find((t) => t.status === 'open')?.id
+  if (conversations.error || topics.error)
+    return (
+      <ErrorState
+        retry={() => {
+          void conversations.refetch()
+          void topics.refetch()
+        }}
+      />
+    )
+  return (
+    <>
+      <Link className="textlink" href={'/support' + (current ? '/' + current : '')} onClick={close}>
+        <Maximize2 size={15} />
+        Открыть на странице
+      </Link>
+      {current ? (
+        <ConversationView id={current} />
+      ) : topics.data && conversations.data ? (
+        <NewTicket topics={topics.data} go={go} />
+      ) : (
+        <div className="skeleton h-36" />
+      )}
+    </>
+  )
+}
+export function ChatButton() {
+  const [open, set] = useState(false)
+  return (
+    <Dialog open={open} onOpenChange={set}>
+      <DialogTrigger className="chat-launch" aria-label="Чат поддержки">
+        <Headphones size={23} />
+      </DialogTrigger>
+      <DialogContent className="quick-chat" aria-describedby={undefined}>
+        <DialogTitle>Поддержка HUB</DialogTitle>
+        <QuickChat close={() => set(false)} />
+      </DialogContent>
+    </Dialog>
   )
 }

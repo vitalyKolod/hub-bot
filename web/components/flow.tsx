@@ -1,7 +1,10 @@
 'use client'
 import { useRef, useState, Fragment } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { X, LoaderCircle } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from './ui/dialog'
+import { Textarea } from './ui/textarea'
+import { ProductIcon, identify } from './subscription-card'
 import { post } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import { useToast } from './toast'
@@ -97,7 +100,7 @@ function StepText({ step }: { step: Step }) {
 }
 type Props = { label: string; entry: string; teamId?: string; product?: string; secondary?: boolean }
 export function FlowButton({ label, entry, teamId, product, secondary }: Props) {
-  const ref = useRef<HTMLDialogElement>(null),
+  const ref = useRef<HTMLDivElement>(null),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
   const action = useMutation({
@@ -115,47 +118,41 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
       })
     },
     onSuccess: (result) => {
-      if (ref.current?.open) setStep(result)
+      setStep(result)
       ref.current?.scrollTo(0, 0)
       void client.invalidateQueries()
     },
   })
   function start() {
     setStep(undefined)
-    ref.current?.showModal()
+
     action.mutate({ data: { entry, teamId, product } })
   }
   const mode = step?.mode
   return (
-    <>
-      <button
+    <Dialog>
+      <DialogTrigger
         className={secondary ? 'secondary-button' : 'accent-button'}
         onClick={start}
         disabled={action.isPending}
       >
         {label}
-      </button>
-      <dialog
+      </DialogTrigger>
+      <DialogContent
         ref={ref}
-        className="flow card"
-        onClick={(e) => {
-          if (e.target === ref.current) ref.current.close()
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ref.current?.focus()
         }}
-        onClose={() => setStep(undefined)}
+        className="workflow"
+        aria-describedby={undefined}
       >
-        <div className="panel stack">
-          <div className="between">
-            <h2>{label}</h2>
-            <button className="icon-btn" aria-label="Закрыть" onClick={() => ref.current?.close()}>
-              <X size={19} />
-            </button>
-          </div>
-          {action.isPending && (
-            <div role="status" className="actions">
-              <LoaderCircle className="animate-spin" size={18} />
-              Загрузка…
-            </div>
-          )}
+        <div className="stack">
+          <DialogTitle className="pr-8 flex items-center gap-2">
+            {(product || identify(label)) && <ProductIcon id={product || identify(label)!} />}
+            {label}
+            {action.isPending && <LoaderCircle className="animate-spin" size={18} />}
+          </DialogTitle>
           {action.error && (
             <p role="alert" className="text-orange-300">
               {action.error.message}
@@ -191,7 +188,7 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
                   }}
                 >
                   {(mode === 'text' || mode === 'broadcast') && (
-                    <textarea
+                    <Textarea
                       aria-label="Ответ"
                       placeholder={
                         mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
@@ -238,6 +235,7 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
                       target={b.url.startsWith('/') ? '_self' : '_blank'}
                       rel="noreferrer"
                     >
+                      {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
                       {clean(b.text)}
                     </a>
                   ) : (
@@ -247,20 +245,19 @@ export function FlowButton({ label, entry, teamId, product, secondary }: Props) 
                       key={b.index}
                       onClick={() => action.mutate({ data: { token: step.token, action: b.index } })}
                     >
+                      {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
                       {clean(b.text)}
                     </button>
                   ),
                 )}
               </div>
               {!step.buttons.length && !mode && (
-                <button className="secondary-button" onClick={() => ref.current?.close()}>
-                  Закрыть
-                </button>
+                <DialogClose className="secondary-button">Готово</DialogClose>
               )}
             </div>
           )}
         </div>
-      </dialog>
-    </>
+      </DialogContent>
+    </Dialog>
   )
 }

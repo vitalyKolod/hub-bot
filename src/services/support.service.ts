@@ -11,21 +11,21 @@ import { PaymentModel } from '../models/Payment.js'
 import { supportContextText, type SupportMetadata } from './supportContext.js'
 import { ConversationModel } from '../models/Conversation.js'
 
-export const SUPPORT_AUTO_CLOSE_HOURS = Math.max(
-  1,
-  Number(process.env.SUPPORT_AUTO_CLOSE_HOURS || 1) || 1
-)
+export const SUPPORT_AUTO_CLOSE_HOURS = Math.max(1, Number(process.env.SUPPORT_AUTO_CLOSE_HOURS || 1) || 1)
 
 function messagePayload(ctx: Context) {
-  const message: any = ctx.message
+  return supportPayload(ctx.message)
+}
+
+export function supportPayload(message: import('grammy/types').Message | undefined) {
   const attachments: Array<{
-    type: 'image' | 'document' | 'video'
+    type: 'image' | 'document' | 'video' | 'voice'
     telegramFileId: string
     fileName?: string
     mimeType?: string
   }> = []
   if (message?.photo?.length)
-    attachments.push({ type: 'image', telegramFileId: message.photo.at(-1).file_id })
+    attachments.push({ type: 'image', telegramFileId: message.photo.at(-1)!.file_id })
   if (message?.document)
     attachments.push({
       type: 'document',
@@ -40,6 +40,8 @@ function messagePayload(ctx: Context) {
       fileName: message.video.file_name,
       mimeType: message.video.mime_type,
     })
+  const audio = message?.voice || message?.audio
+  if (audio) attachments.push({ type: 'voice', telegramFileId: audio.file_id, mimeType: audio.mime_type })
   return { text: message?.text || message?.caption || null, attachments }
 }
 
@@ -54,10 +56,7 @@ export function buildSupportTopicKeyboard(input: {
     .row()
   for (const team of input.teams) {
     keyboard
-      .text(
-        `👥 Открыть команду «${team.name}»`.slice(0, 60),
-        `support:team:${team.id || String(team._id)}`
-      )
+      .text(`👥 Открыть команду «${team.name}»`.slice(0, 60), `support:team:${team.id || String(team._id)}`)
       .row()
   }
   keyboard
@@ -65,9 +64,7 @@ export function buildSupportTopicKeyboard(input: {
     .row()
     .text(
       input.status === 'open' ? '✅ Завершить обращение' : '🔓 Возобновить обращение',
-      input.status === 'open'
-        ? `support:close:${input.ticketId}`
-        : `support:reopen:${input.ticketId}`
+      input.status === 'open' ? `support:close:${input.ticketId}` : `support:reopen:${input.ticketId}`
     )
   return keyboard
 }
@@ -94,12 +91,13 @@ export async function saveSupportMessage(input: {
   senderId?: number
   text?: string | null
   attachments?: Array<{
-    type: 'image' | 'document' | 'video'
+    type: 'image' | 'document' | 'video' | 'voice'
     telegramFileId: string
     fileName?: string
     mimeType?: string
   }>
   source: 'telegram' | 'web'
+  replyTo?: string
   telegramSourceMessageId?: number
   telegramDestinationMessageId?: number
 }) {
@@ -160,21 +158,46 @@ async function setDeliveryReaction(ctx: Context, delivered: boolean) {
   }
 }
 
+type LinkedMessage = {
+  senderType: string
+  telegramSourceMessageId?: number | null
+  telegramDestinationMessageId?: number | null
+}
+export function replyParameters(message: LinkedMessage | undefined, recipient: 'admin' | 'user') {
+  const id =
+    message?.senderType === recipient
+      ? message.telegramSourceMessageId
+      : message?.telegramDestinationMessageId
+  return id ? { reply_parameters: { message_id: id, allow_sending_without_reply: true } } : {}
+}
+
+async function telegramParent(ctx: Context, ticketId: string, sender: 'admin' | 'user') {
+  const messageId = ctx.message?.reply_to_message?.message_id
+  if (!messageId) return undefined
+  return (
+    (await SupportMessageModel.findOne({
+      ticketId,
+      $or: [
+        { senderType: sender, telegramSourceMessageId: messageId },
+        { senderType: sender === 'user' ? 'admin' : 'user', telegramDestinationMessageId: messageId },
+      ],
+    })) || undefined
+  )
+}
+
 export function copyConversationMessage(
   ctx: Context,
   targetChatId: number,
-  messageThreadId?: number
+  messageThreadId?: number,
+  parent?: LinkedMessage
 ) {
   return ctx.api.copyMessage(targetChatId, ctx.chat!.id, ctx.message!.message_id, {
     message_thread_id: messageThreadId,
+    ...replyParameters(parent, messageThreadId ? 'admin' : 'user'),
   })
 }
 
-export async function deliverUserMessageToAdmin(
-  ctx: Context,
-  adminChatId: number,
-  adminThreadId?: number
-) {
+export async function deliverUserMessageToAdmin(ctx: Context, adminChatId: number, adminThreadId?: number) {
   try {
     const delivered = await copyConversationMessage(ctx, adminChatId, adminThreadId)
     await setDeliveryReaction(ctx, true)
@@ -191,10 +214,11 @@ export async function deliverUserMessageToAdmin(
 export async function deliverAdminMessageToUser(
   ctx: Context,
   targetUserId: number,
-  afterDelivery?: (delivered: { message_id: number }) => Promise<void>
+  afterDelivery?: (delivered: { message_id: number }) => Promise<void>,
+  parent?: LinkedMessage
 ) {
   try {
-    const delivered = await copyConversationMessage(ctx, targetUserId)
+    const delivered = await copyConversationMessage(ctx, targetUserId, undefined, parent)
     if (afterDelivery) await afterDelivery(delivered)
     await setDeliveryReaction(ctx, true)
     return delivered
@@ -248,11 +272,16 @@ async function contextDetails(metadata?: SupportMetadata) {
 }
 
 async function applySupportContext(api: Api, ticket: any, metadata?: SupportMetadata) {
-  if (!metadata || isDeepStrictEqual(ticket.metadata?.toObject?.() || ticket.metadata, metadata)) return ticket
+  if (!metadata || isDeepStrictEqual(ticket.metadata?.toObject?.() || ticket.metadata, metadata))
+    return ticket
   // Keep previous context in the topic history when reusing an open ticket.
-  await api.sendMessage(SUPPORT_GROUP_ID, `💬 Контекст обращения обновлён\n\n${await contextDetails(metadata)}`, {
-    message_thread_id: ticket.threadId,
-  })
+  await api.sendMessage(
+    SUPPORT_GROUP_ID,
+    `💬 Контекст обращения обновлён\n\n${await contextDetails(metadata)}`,
+    {
+      message_thread_id: ticket.threadId,
+    }
+  )
   ticket.metadata = metadata
   await ticket.save()
   return ticket
@@ -290,10 +319,7 @@ export async function createSupportTicketForUser(
       $or: [{ ownerId: userId }, { 'members.telegramId': userId }],
     }).select('name ownerId members')
     const username = telegramProfile?.username ? `@${telegramProfile.username}` : `ID ${userId}`
-    const topic = await api.createForumTopic(
-      SUPPORT_GROUP_ID,
-      `🆘 ${(profile.fio || username).slice(0, 70)}`
-    )
+    const topic = await api.createForumTopic(SUPPORT_GROUP_ID, `🆘 ${(profile.fio || username).slice(0, 70)}`)
     let ticket: any
     try {
       ticket = await SupportTicketModel.create({
@@ -356,23 +382,59 @@ export async function createSupportTicketForUser(
 }
 
 export async function createSupportTicket(ctx: Context, userId: number) {
-  const session = (ctx as Context & { session?: { supportDraft?: import('./supportContext.js').SupportDraft } }).session
+  const session = (
+    ctx as Context & { session?: { supportDraft?: import('./supportContext.js').SupportDraft } }
+  ).session
   const draft = session?.supportDraft
-  const ticket = await createSupportTicketForUser(ctx.api, userId, { username: ctx.from?.username }, draft?.step === 'message' ? draft.metadata : undefined)
+  const ticket = await createSupportTicketForUser(
+    ctx.api,
+    userId,
+    { username: ctx.from?.username },
+    draft?.step === 'message' ? draft.metadata : undefined
+  )
   if (session && session.supportDraft === draft) session.supportDraft = undefined
   return ticket
 }
 
 export async function sendUserMessageToSupport(ctx: Context, userId: number) {
   const ticket = await createSupportTicket(ctx, userId)
+  const parent = await telegramParent(ctx, ticket.id, 'user')
+  await forwardUserReply(ctx, ticket, userId, parent)
+  return ticket
+}
+
+// A web conversation may be open even when the Telegram session is outside support.
+// Route only explicit replies to a known message in this user's open ticket.
+export async function relayQuotedSupportReply(ctx: Context) {
+  if (ctx.chat?.type !== 'private' || !ctx.from || !ctx.message?.reply_to_message) return false
+  const ticket = await getOpenSupportTicket(ctx.from.id)
+  if (!ticket) return false
+  const parent = await telegramParent(ctx, ticket.id, 'user')
+  if (!parent || parent.senderType !== 'admin') return false
+  try {
+    await forwardUserReply(ctx, ticket, ctx.from.id, parent)
+    await setDeliveryReaction(ctx, true)
+  } catch {
+    await setDeliveryReaction(ctx, false)
+    await ctx.reply('Не удалось передать ответ в поддержку. Попробуй ещё раз.')
+  }
+  return true
+}
+
+async function forwardUserReply(
+  ctx: Context,
+  ticket: { id: string; threadId: number },
+  userId: number,
+  parent?: LinkedMessage & { id: string }
+) {
   let delivered: Awaited<ReturnType<typeof copyConversationMessage>>
   try {
-    delivered = await copyConversationMessage(ctx, SUPPORT_GROUP_ID, ticket.threadId)
+    delivered = await copyConversationMessage(ctx, SUPPORT_GROUP_ID, ticket.threadId, parent)
   } catch (error) {
     const description = String((error as any)?.description || (error as any)?.message || '')
     if (!/topic.*closed|message thread is closed/i.test(description)) throw error
     await ctx.api.reopenForumTopic(SUPPORT_GROUP_ID, ticket.threadId)
-    delivered = await copyConversationMessage(ctx, SUPPORT_GROUP_ID, ticket.threadId)
+    delivered = await copyConversationMessage(ctx, SUPPORT_GROUP_ID, ticket.threadId, parent)
   }
   const payload = messagePayload(ctx)
   await saveSupportMessage({
@@ -380,11 +442,11 @@ export async function sendUserMessageToSupport(ctx: Context, userId: number) {
     senderType: 'user',
     senderId: userId,
     source: 'telegram',
+    replyTo: parent?.id,
     telegramSourceMessageId: ctx.message!.message_id,
     telegramDestinationMessageId: delivered.message_id,
     ...payload,
   })
-  return ticket
 }
 
 export async function closeSupportTicket(api: Api, ticketId: string, closedBy: 'user' | 'admin') {
@@ -437,9 +499,9 @@ export async function reopenSupportTicket(api: Api, ticketId: string, adminTeleg
   if (!ticket) return null
   await syncSupportConversation(ticket)
 
-  await api.reopenForumTopic(SUPPORT_GROUP_ID, ticket.threadId).catch((error) =>
-    console.error('Не удалось открыть тему поддержки:', error)
-  )
+  await api
+    .reopenForumTopic(SUPPORT_GROUP_ID, ticket.threadId)
+    .catch((error) => console.error('Не удалось открыть тему поддержки:', error))
   await updateSupportTopicKeyboard(api, ticket, 'open').catch((error) =>
     console.error('Не удалось обновить клавиатуру support-карточки:', error)
   )
@@ -517,7 +579,15 @@ export async function autoCloseInactiveSupportTickets(api: Api, now = new Date()
   for (const candidate of candidates) {
     const ticket = await SupportTicketModel.findOneAndUpdate(
       { _id: candidate._id, status: 'open' },
-      { $set: { status: 'closed', closedBy: 'system', closeReason: 'inactivity', closedAt: now, cardKeyboardSyncPending: true } },
+      {
+        $set: {
+          status: 'closed',
+          closedBy: 'system',
+          closeReason: 'inactivity',
+          closedAt: now,
+          cardKeyboardSyncPending: true,
+        },
+      },
       { new: true }
     )
     if (!ticket) continue
@@ -538,9 +608,7 @@ export async function autoCloseInactiveSupportTickets(api: Api, now = new Date()
       .sendMessage(
         SUPPORT_GROUP_ID,
         `🔒 Обращение закрыто автоматически\n\nПричина:\nнет активности более 1 часа.\n\n${
-          userNotified
-            ? 'Пользователь уведомлён.'
-            : '⚠️ Не удалось доставить уведомление пользователю.'
+          userNotified ? 'Пользователь уведомлён.' : '⚠️ Не удалось доставить уведомление пользователю.'
         }`,
         {
           message_thread_id: ticket.threadId,
@@ -586,20 +654,32 @@ export async function relayAdminMessage(ctx: Context) {
   })
   if (!ticket) return true
 
+  await deliverSupportReply(ctx, ticket.id, ticket.userId)
+  return true
+}
+
+export async function deliverSupportReply(ctx: Context, ticketId: string, userId: number) {
+  if (!ctx.from || !ctx.message) return null
   const adminId = ctx.from.id
   const sourceMessageId = ctx.message.message_id
 
-  await deliverAdminMessageToUser(ctx, ticket.userId, async (delivered) => {
-    const payload = messagePayload(ctx)
-    await saveSupportMessage({
-      ticketId: ticket.id,
-      senderType: 'admin',
-      senderId: adminId,
-      source: 'telegram',
-      telegramSourceMessageId: sourceMessageId,
-      telegramDestinationMessageId: delivered.message_id,
-      ...payload,
-    })
-  })
-  return true
+  const parent = await telegramParent(ctx, ticketId, 'admin')
+  return deliverAdminMessageToUser(
+    ctx,
+    userId,
+    async (delivered) => {
+      const payload = messagePayload(ctx)
+      await saveSupportMessage({
+        ticketId,
+        senderType: 'admin',
+        senderId: adminId,
+        source: 'telegram',
+        replyTo: parent?.id,
+        telegramSourceMessageId: sourceMessageId,
+        telegramDestinationMessageId: delivered.message_id,
+        ...payload,
+      })
+    },
+    parent
+  )
 }
