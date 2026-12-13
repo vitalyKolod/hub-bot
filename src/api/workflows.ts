@@ -302,16 +302,19 @@ export function workflowMedia(uid: number, token: string) {
   if (flow && flow.expires > Date.now() && flow.token === token) return flow.step.media?.id
 }
 
-export async function streamFile(telegram: Api, id: string | undefined, response: ServerResponse) {
-  if (!id) throw new WebError('Файл недоступен', 404)
-  const file = await telegram.getFile(id)
-  if (!file.file_path) throw new WebError('Файл недоступен', 404)
-  const result = await fetch(
-    'https://api.telegram.org/file/bot' + telegram.token + '/' + file.file_path,
-  ).catch(() => null)
-  if (!result?.ok) throw new WebError('Не удалось получить файл', 502)
-  const ext = file.file_path.split('.').pop()?.toLowerCase() || ''
-  const type =
+// Telegram's download path can omit the extension or disagree with the original receipt.
+function receiptContentType(buffer: Buffer) {
+  const header = buffer.toString('latin1', 0, 12)
+  if (header.startsWith('%PDF-')) return 'application/pdf'
+  if (header.startsWith('\xff\xd8\xff')) return 'image/jpeg'
+  if (header.startsWith('\x89PNG\r\n\x1a\n')) return 'image/png'
+  if (header.startsWith('RIFF') && header.slice(8) === 'WEBP') return 'image/webp'
+  return 'application/octet-stream'
+}
+
+function mediaContentType(path: string) {
+  const ext = path.split('.').pop()?.toLowerCase() || ''
+  return (
     (
       {
         jpg: 'image/jpeg',
@@ -326,9 +329,25 @@ export async function streamFile(telegram: Api, id: string | undefined, response
         pdf: 'application/pdf',
       } as Record<string, string>
     )[ext] || 'application/octet-stream'
+  )
+}
+
+export async function streamFile(
+  telegram: Api,
+  id: string | undefined,
+  response: ServerResponse,
+  kind: 'media' | 'receipt' = 'media',
+) {
+  if (!id) throw new WebError('Файл недоступен', 404)
+  const file = await telegram.getFile(id)
+  if (!file.file_path) throw new WebError('Файл недоступен', 404)
+  const result = await fetch(
+    'https://api.telegram.org/file/bot' + telegram.token + '/' + file.file_path,
+  ).catch(() => null)
+  if (!result?.ok) throw new WebError('Не удалось получить файл', 502)
   const buffer = Buffer.from(await result.arrayBuffer())
   response.writeHead(200, {
-    'content-type': type,
+    'content-type': kind === 'receipt' ? receiptContentType(buffer) : mediaContentType(file.file_path),
     'cache-control': 'private, no-store',
     'x-content-type-options': 'nosniff',
   })
