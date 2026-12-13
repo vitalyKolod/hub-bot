@@ -1,4 +1,6 @@
 'use client'
+import { FlowButton, CopyId } from './flow'
+import { Dialog, DialogTitle, DialogTrigger, DialogContent } from './ui/dialog'
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -121,6 +123,13 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
       {nav.map(([href, label, Icon], i) => {
         if ((href === '/admin' && !me.permissions.length) || (mobile && i > 3 && href !== '/profile'))
           return null
+        if (mobile && href === '/profile' && path.startsWith('/admin') && me.permissions.length)
+          return (
+            <AdminAccount key={href}>
+              <ShieldCheck size={20} />
+              Профиль
+            </AdminAccount>
+          )
         return (
           <Link
             key={href}
@@ -151,17 +160,49 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
     </nav>
   )
 }
-function Account() {
+
+function AdminAccount({ children, className }: { children: React.ReactNode; className?: string }) {
   const { me } = useHub()
-  const name = me.fio || me.username || 'Профиль'
+  const trigger = (
+    <button className={className} aria-label="Профиль администратора">
+      {children}
+    </button>
+  )
+  if (me.permissions.includes('admins.view'))
+    return <FlowButton entry="admins" label="Администраторы" trigger={trigger} />
   return (
-    <Link className="account" href="/profile">
+    <Dialog>
+      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>Мой доступ в CRM</DialogTitle>
+        <strong>{me.fio || me.username}</strong>
+        <CopyId value={String(me.telegramId)} />
+        <p className="muted">
+          У тебя нет доступа к списку администраторов. Чтобы изменить права, обратись к суперадмину.
+        </p>
+      </DialogContent>
+    </Dialog>
+  )
+}
+function Account({ close }: { close?: () => void }) {
+  const { me } = useHub(),
+    path = usePathname()
+  const name = me.fio || me.username || 'Профиль'
+  const content = (
+    <>
       <span className="avatar">{initials(name)}</span>
-      <div>
+      <span className="account-name">
         <strong>{name}</strong>
         <small>{me.username ? '@' + me.username : 'Telegram'}</small>
-      </div>
+      </span>
       <ChevronRight size={17} />
+    </>
+  )
+  return path.startsWith('/admin') && me.permissions.length ? (
+    <AdminAccount className="account">{content}</AdminAccount>
+  ) : (
+    <Link className="account" href="/profile" onClick={close}>
+      {content}
     </Link>
   )
 }
@@ -291,9 +332,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
               >
                 <SheetTitle>Меню HUB</SheetTitle>
                 <Navigation close={() => setMenu(false)} />
-                <div onClick={() => setMenu(false)}>
-                  <Account />
-                </div>
+                <Account close={() => setMenu(false)} />
               </SheetContent>
             </Sheet>
           </div>

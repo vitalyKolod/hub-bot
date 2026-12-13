@@ -1073,3 +1073,21 @@ button.view-check:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.flow-options[data-access] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.flow-options[data-access] button[role='switch'] {
+  justify-content: space-between;
+  text-align: left;
+}
+.flow-options[data-access] button[role='switch']:after {
+  content: '';
+  flex: none;
+  width: 34px;
+  height: 20px;
+  border-radius: 20px;
+  background: radial-gradient(circle at 10px 50%, #eee 6px, transparent 7px), #484848;
+}
+.flow-options[data-access] button[aria-checked='true']:after {
+  background: radial-gradient(circle at 24px 50%, #122019 6px, transparent 7px), var(--success);
+}

@@ -185,19 +185,29 @@ h2,
   align-items: center;
   gap: 12px;
 }
+.account-name small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.account > svg {
+  flex: none;
+}
 .account {
+  width: 100%;
   margin-top: auto;
   background: #1e1e1e;
   padding: 13px;
   border-radius: 17px;
   font-size: 13px;
 }
-.account div,
+.account-name,
 .grow,
 .row > * {
   min-width: 0;
 }
-.account div {
+.account-name {
+  text-align: left;
   flex: 1;
 }
 .avatar,
@@ -2559,7 +2569,7 @@ button.approve:hover {
 }
 .messenger .chat {
   background:
-    url('/chat-pattern.svg') center top / 280px 240px repeat,
+    url('/chat-pattern.svg') center top / 384px 336px repeat,
     #121314;
 }
 .messenger .bubble {

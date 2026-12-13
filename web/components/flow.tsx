@@ -32,9 +32,11 @@ import { Checkout, type Order, type Option } from './checkout'
 import { Progress } from './ui/progress'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from './ui/dialog'
+import { Input } from './ui/input'
+import { Confirm } from './controls'
 import { Textarea } from './ui/textarea'
 import { ProductIcon, identify } from './subscription-card'
-import { post } from '@/lib/data'
+import { post, useHub } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import { useToast } from './toast'
 type Step = {
@@ -273,7 +275,57 @@ function StepText({ step }: { step: Step }) {
     </div>
   )
 }
+function AccessOption({
+  option,
+  step,
+  pending,
+  run,
+}: {
+  option: Option
+  step: Step
+  pending: boolean
+  run: () => void
+}) {
+  const { me } = useHub()
+  const label = clean(option.text)
+  const toggle = step.text.includes('Права администратора:') && /^[✅❌]/u.test(option.text)
+  const revoke = label === 'Отключить доступ'
+  const roleChange = step.text.includes('ИЗМЕНЕНИЕ РОЛИ') && !option.text.startsWith('←')
+  const button = (
+    <button
+      className={
+        revoke
+          ? 'secondary-button decline'
+          : label === 'Добавить' || label === 'Подтвердить'
+            ? 'accent-button'
+            : 'secondary-button'
+      }
+      disabled={pending || (toggle && !me.permissions.includes('admins.manage'))}
+      role={toggle ? 'switch' : undefined}
+      aria-checked={toggle ? option.text.startsWith('✅') : undefined}
+      onClick={revoke || roleChange ? undefined : run}
+    >
+      {label}
+    </button>
+  )
+  if (revoke || roleChange)
+    return (
+      <Confirm
+        title={revoke ? 'Отключить доступ к CRM?' : 'Назначить роль «' + label + '»?'}
+        description={
+          revoke
+            ? 'Пользователь потеряет доступ к администрированию в HUB и Telegram.'
+            : 'При смене роли индивидуальные права сбросятся. Изменения применятся в HUB и Telegram.'
+        }
+        run={run}
+      >
+        {button}
+      </Confirm>
+    )
+  return button
+}
 type Props = {
+  trigger?: React.ReactElement
   label: string
   entry: string
   teamId?: string
@@ -281,7 +333,7 @@ type Props = {
   secondary?: boolean
   disabled?: boolean
 }
-export function FlowButton({ label, entry, teamId, product, secondary, disabled }: Props) {
+export function FlowButton({ label, entry, teamId, product, secondary, disabled, trigger }: Props) {
   const ref = useRef<HTMLDivElement>(null),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
@@ -326,19 +378,25 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
   })
   function start() {
     setStep(undefined)
-
     action.mutate({ data: { entry, teamId, product } })
   }
   const profile = entry === 'userCard' || entry === 'users' ? profileFields(step) : undefined
+  const access = entry === 'admins'
+  const permissionGroup =
+    access &&
+    step?.text.includes('Права администратора:') &&
+    step.buttons.some((b) => /^[✅❌]/u.test(b.text))
+  const rootAccess = access && step && clean(step.text).trim() === 'Администраторы'
   const mode = step?.mode
   const back = step?.buttons.find(
     (b) =>
       !b.url &&
-      /^(?:назад|вернуться|предыдущая)$/i.test(
-        clean(b.text)
-          .replace(/^[‹←]\s*/, '')
-          .trim(),
-      ),
+      ((access && b.text.startsWith('←')) ||
+        /^(?:назад|вернуться|предыдущая)$/i.test(
+          clean(b.text)
+            .replace(/^[‹←]\s*/, '')
+            .trim(),
+        )),
   )
   const choose = (button: Option) => action.mutate({ data: { token: step?.token, action: button.index } })
   const Icon =
@@ -365,14 +423,20 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
   const id = product || identify(label)
   return (
     <Dialog>
-      <DialogTrigger
-        className={secondary ? 'secondary-button' : 'accent-button'}
-        onClick={start}
-        disabled={disabled || action.isPending}
-      >
-        {Mark && <Mark size={17} />}
-        {label}
-      </DialogTrigger>
+      {trigger ? (
+        <DialogTrigger asChild onClick={start} disabled={action.isPending}>
+          {trigger}
+        </DialogTrigger>
+      ) : (
+        <DialogTrigger
+          className={secondary ? 'secondary-button' : 'accent-button'}
+          onClick={start}
+          disabled={disabled || action.isPending}
+        >
+          {Mark && <Mark size={17} />}
+          {label}
+        </DialogTrigger>
+      )}
       <DialogContent
         ref={ref}
         onOpenAutoFocus={(e) => {
@@ -401,7 +465,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
         ) : (
           <div className="stack">
             <div className="flow-header">
-              {back && (
+              {back && !rootAccess && (
                 <Button
                   variant="ghost"
                   className="flow-back"
@@ -442,7 +506,11 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
             )}
             {step && (
               <div key={step.token} className="stack">
-                {profile ? (
+                {rootAccess ? (
+                  <p className="muted text-sm">Выбери администратора, чтобы посмотреть его права.</p>
+                ) : permissionGroup ? (
+                  <strong>{clean(step.text.split('\n')[0])}</strong>
+                ) : profile ? (
                   <ProfileDetails data={profile} />
                 ) : mode === 'receipt' ? (
                   <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
@@ -471,16 +539,27 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
                       })
                     }}
                   >
-                    {(mode === 'text' || mode === 'broadcast') && (
-                      <Textarea
-                        aria-label="Ответ"
-                        placeholder={
-                          mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
-                        }
+                    {mode === 'text' && access ? (
+                      <Input
+                        inputMode="numeric"
                         name="text"
-                        required={mode === 'text'}
-                        maxLength={4000}
+                        aria-label="Telegram ID"
+                        placeholder="Telegram ID"
+                        pattern="[1-9][0-9]{0,14}"
+                        required
                       />
+                    ) : (
+                      (mode === 'text' || mode === 'broadcast') && (
+                        <Textarea
+                          aria-label="Ответ"
+                          placeholder={
+                            mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
+                          }
+                          name="text"
+                          required={mode === 'text'}
+                          maxLength={4000}
+                        />
+                      )
                     )}
                     {mode !== 'text' && (
                       <label className="field flow-file">
@@ -510,11 +589,23 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled 
                     </button>
                   </form>
                 )}
-                <div className="flow-options" data-profile={profile ? true : undefined}>
+                <div
+                  className="flow-options"
+                  data-access={access || undefined}
+                  data-profile={profile ? true : undefined}
+                >
                   {step.buttons
                     .filter((b) => b !== back)
                     .map((b) =>
-                      b.url ? (
+                      access && !b.url ? (
+                        <AccessOption
+                          key={b.index}
+                          option={b}
+                          step={step}
+                          pending={action.isPending}
+                          run={() => choose(b)}
+                        />
+                      ) : b.url ? (
                         <a
                           className="secondary-button"
                           key={b.index}
