@@ -1,8 +1,7 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useRef } from 'react'
-import { animate, useReducedMotion } from 'motion/react'
-import { CrmReport } from './crm-report'
+import { CountUp } from './count-up'
+import { CrmReport, useReport } from './crm-report'
 import {
   UsersRound,
   UserRound,
@@ -11,35 +10,8 @@ import {
   ClipboardCheck,
   ChevronRight,
 } from 'lucide-react'
-import { useData } from '@/lib/data'
+import { useData, useHub } from '@/lib/data'
 import { ErrorState } from './ui'
-// Reduced React Bits CountUp for integer totals. Only animate changes or the initial mount.
-function CountUp({ to }: { to: number }) {
-  const node = useRef<HTMLSpanElement>(null),
-    last = useRef(0),
-    reduce = useReducedMotion()
-  useEffect(() => {
-    const el = node.current
-    if (!el || reduce || last.current === to) return
-    const animation = animate(last.current, to, {
-      duration: 0.4,
-      ease: 'easeOut',
-      onUpdate: (n) => {
-        el.textContent = String(Math.round(n))
-      },
-    })
-    last.current = to
-    return () => {
-      animation.stop()
-      el.textContent = String(to)
-    }
-  }, [to, reduce])
-  return (
-    <span aria-label={String(to)} ref={node}>
-      {to}
-    </span>
-  )
-}
 const metrics = [
   ['users', 'Пользователи', 'users', UserRound],
   ['teams', 'Команды', 'teams', UsersRound],
@@ -50,8 +22,10 @@ const metrics = [
 type Overview = Record<(typeof metrics)[number][0], number | null>
 export function Metrics() {
   const query = useData<Overview>('/api/admin/overview?summary=1', 30000)
+  const { me } = useHub()
+  const report = useReport('days=all', me.permissions.some(p => ['users.view', 'payments.view'].includes(p)))
   const d = query.data
-  if (!d) return query.error ? <ErrorState retry={query.refetch} /> : <div className="skeleton h-64" />
+  if (!d || report.isLoading) return query.error ? <ErrorState retry={query.refetch} /> : <div className="skeleton h-64" />
   return (
     <div className="metrics">
       <div className="metrics-data">

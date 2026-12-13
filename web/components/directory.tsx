@@ -1,14 +1,16 @@
 'use client'
 import { UserAvatar } from './user-avatar'
-import { useEffect, useState } from 'react'
-import { useQuery, keepPreviousData } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus } from 'lucide-react'
 import { api } from '@/lib/api'
-import { useHub, teamInitials } from '@/lib/data'
+import { useHub } from '@/lib/data'
 import { Heading } from './dashboard'
 import { SearchBox, Choice } from './controls'
 import { ErrorState, EmptyState } from './ui'
-import { FlowButton } from './flow'
+import Link from 'next/link'
+import { TeamMark } from './team-mark'
+import { CountUp } from './count-up'
 import { ProductIcon } from './subscription-card'
 import type { Person } from './contact'
 type TeamRow = {
@@ -81,10 +83,10 @@ function Details({ row: r }: { row: Row }) {
         </div>
         <div className="actions">
           {r.targetUserId && me.permissions.includes('users.view') && (
-            <FlowButton label="Профиль" entry="userCard" teamId={String(r.targetUserId)} secondary />
+            <Link className="secondary-button" href={'/admin/users/' + r.targetUserId + '?from=/admin/logs'}>Профиль</Link>
           )}
           {r.targetTeamId && me.permissions.includes('teams.view') && (
-            <FlowButton label="Команда" entry="teamCard" teamId={r.targetTeamId} secondary />
+            <Link className="secondary-button" href={'/admin/teams/' + r.targetTeamId + '?from=/admin/logs'}>Команда</Link>
           )}
         </div>
       </>
@@ -93,7 +95,7 @@ function Details({ row: r }: { row: Row }) {
     return (
       <>
         <div className="identity">
-          <span className="avatar team-initials" aria-hidden>{teamInitials(r.name)}</span>
+          <TeamMark name={r.name} />
           <div>
             <strong>
               {r.name} · {r.count}
@@ -115,7 +117,7 @@ function Details({ row: r }: { row: Row }) {
             <small>Нет подписок</small>
           )}
         </div>
-        <FlowButton label="Управлять" entry="teamCard" teamId={r.id} secondary />
+        <Link className="secondary-button" href={'/admin/teams/' + r.id}><UsersRound size={16} />Управлять</Link>
       </>
     )
   return (
@@ -123,13 +125,13 @@ function Details({ row: r }: { row: Row }) {
       <div className="identity">
         <UserAvatar id={r.telegramId} name={r.fio || r.username} />
         <div>
-          <strong>{r.fio || r.username || 'Пользователь'}</strong>
+          <Link className="person-name" href={'/admin/users/' + r.telegramId}><strong>{r.fio || r.username || 'Пользователь'}</strong></Link>
           <small>ID {r.telegramId}</small>
         </div>
       </div>
-      <div>
-        <div>{r.city || 'Город не указан'}</div>
-        <small>{r.church}</small>
+      <div className="person-location">
+        {r.city && <div>{r.city}</div>}
+        {r.church && <small>{r.church}</small>}
       </div>
       <div className="actions user-actions">
         <a
@@ -144,38 +146,33 @@ function Details({ row: r }: { row: Row }) {
           <span>{r.username ? '@' + r.username : 'Telegram'}</span>
           <ExternalLink size={13} />
         </a>
-        <FlowButton
-          label="Профиль"
-          teamId={String(r.telegramId)}
-          entry="userCard"
-          trigger={
-            <button className="icon-btn" title="Профиль" aria-label={'Профиль · ' + (r.fio || r.username || r.telegramId)}>
-              <UserRound size={18} />
-            </button>
-          }
-        />
+        <Link href={'/admin/users/' + r.telegramId} className="icon-btn" title="Профиль"
+          aria-label={'Профиль · ' + (r.fio || r.username || r.telegramId)}>
+          <UserRound size={18} />
+        </Link>
       </div>
     </>
   )
 }
 export function Directory({ kind }: { kind: Kind }) {
-  const [raw, setRaw] = useState(''),
-    [q, set] = useState(''),
-    [page, move] = useState(0),
-    [group, filter] = useState('all')
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      set(raw.trim())
-      move(0)
-    }, 260)
-    return () => clearTimeout(timer)
-  }, [raw])
+  const { me } = useHub()
+  const client = useQueryClient()
+  const key = ['directory-filter', me.telegramId, kind]
+  const [state, update] = useState(() => client.getQueryData<{ q: string; group: string; page: number }>(key)
+    ?? { q: '', page: 0, group: 'all' })
+  const { q, page, group } = state
+  function apply(patch: Partial<typeof state>) {
+    const next = { ...state, page: 0, ...patch }
+    client.setQueryData(key, next)
+    update(next)
+  }
   const path =
     '/api/admin/directory?' +
     new URLSearchParams({ kind, page: String(page), q, group: group === 'all' ? '' : group })
   const query = useQuery({
     queryKey: [path],
-    queryFn: () => api<{ items: Row[]; size: number; total: number }>(path),
+    queryFn: ({ signal }) => api<{ items: Row[]; size: number; total: number }>(path, { signal }),
+    staleTime: 15000, refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
     refetchInterval: 30000,
   })
@@ -184,46 +181,45 @@ export function Directory({ kind }: { kind: Kind }) {
   return (
     <main className="page">
       <Heading tools={false} title={headings[kind]} />
-      <div className="filters">
+      <div className="filters directory-filters">
         <SearchBox
-          value={raw}
-          change={setRaw}
+          value={q}
+          change={value => apply({ q: value })}
           label={
             kind === 'teams'
               ? 'Название, ID команды или владельца'
               : kind === 'users'
-                ? 'Имя, Telegram, город или церковь'
+                ? 'Имя, ник, город или церковь'
                 : 'Событие, ID пользователя, команды или платежа'
           }
         />
-        {kind === 'logs' && (
-          <Choice
-            label="Категория события"
-            options={groups}
+        <Choice
+            label={kind === 'logs' ? 'Категория события' : kind === 'teams' ? 'Подписки команд' : 'Ник в Telegram'}
+            options={kind === 'logs' ? groups : kind === 'teams'
+              ? { all: 'Все команды', active: 'С подпиской', empty: 'Без подписок' }
+              : { all: 'Все пользователи', username: 'С ником', missing: 'Без ника' }}
             value={group}
             change={(v) => {
-              filter(v)
-              move(0)
+              apply({ group: v })
             }}
           />
-        )}
       </div>
       {query.error ? (
         <ErrorState retry={query.refetch} message={query.error.message} />
       ) : !data ? (
         <div className="skeleton h-60" />
       ) : (
-        <section className="card panel directory">
+        <section className="card panel directory" data-kind={kind} aria-busy={query.isPlaceholderData}>
           <div className="between">
             <strong>
-              {kind === 'users' ? 'Регистрации' : headings[kind]} · {data.total}
+              {kind === 'users' ? 'Регистрации' : headings[kind]} · <CountUp to={data.total} />
             </strong>
             <div className="actions">
               <button
                 className="icon-btn"
                 aria-label="Предыдущая страница"
-                disabled={!page || query.isFetching}
-                onClick={() => move(page - 1)}
+                disabled={!page}
+                onClick={() => apply({ page: page - 1 })}
               >
                 <ChevronLeft size={17} />
               </button>
@@ -231,8 +227,8 @@ export function Directory({ kind }: { kind: Kind }) {
               <button
                 className="icon-btn"
                 aria-label="Следующая страница"
-                disabled={page + 1 >= pages || query.isFetching}
-                onClick={() => move(page + 1)}
+                disabled={page + 1 >= pages}
+                onClick={() => apply({ page: page + 1 })}
               >
                 <ChevronRight size={17} />
               </button>

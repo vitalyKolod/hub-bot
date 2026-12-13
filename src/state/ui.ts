@@ -72,8 +72,8 @@ export type OrderSummary = {
 type CardPerson = { id: number; name: string; username?: string | null }
 export type AdminCard =
   | { kind: 'user'; person: CardPerson; city?: string | null; church?: string | null; registered: boolean
-      teams: { name: string; owner: boolean }[] }
-  | { kind: 'team'; name: string; owner: CardPerson; members: CardPerson[]
+      teams: { id: string; name: string; owner: boolean }[] }
+  | { kind: 'team'; id: string; name: string; owner: CardPerson; members: CardPerson[]
       devices: string[]; products: { id: string; name: string; status: string; days?: number
         expiry?: string; flow?: number; login?: string; password?: string; chat?: boolean }[] }
 

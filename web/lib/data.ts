@@ -15,8 +15,8 @@ export const Workspace = createContext<{
 export function useHub() {
   return useContext(Workspace)!
 }
-export function useData<T>(path: string, interval = 15000) {
-  return useQuery({ queryKey: [path], queryFn: () => api<T>(path), staleTime: Math.min(interval, 3000), refetchInterval: interval })
+export function useData<T>(path: string, interval = 15000, enabled = true) {
+  return useQuery({ enabled, queryKey: [path], queryFn: () => api<T>(path), staleTime: Math.min(interval, 3000), refetchInterval: interval })
 }
 export const productQuery = {
   queryKey: ['/api/products'],

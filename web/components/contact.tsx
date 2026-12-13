@@ -2,7 +2,9 @@
 import { UserAvatar } from './user-avatar'
 import { ExternalLink } from 'lucide-react'
 import { date, useHub } from '@/lib/data'
-import { FlowButton, CopyId } from './flow'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { CopyId } from './flow'
 export type Person = {
   telegramId: number
   username?: string
@@ -21,6 +23,7 @@ export function Contact({
   teams?: { name: string; id: string }[]
 }) {
   const { me } = useHub()
+  const from = '?from=' + encodeURIComponent(usePathname())
   return (
     <div className="contact stack">
       {person && me.permissions.includes('users.view') && (
@@ -47,12 +50,9 @@ export function Contact({
           </div>
           {!payment && <CopyId value={String(person.telegramId)} />}
           <div className="actions">
-            <FlowButton
-              label={payment ? 'Профиль' : 'Профиль и управление'}
-              secondary
-              entry="userCard"
-              teamId={String(person.telegramId)}
-            />
+            <Link className="secondary-button" href={'/admin/users/' + person.telegramId + from}>
+              {payment ? 'Профиль' : 'Профиль и управление'}
+            </Link>
             <a
               target="_blank"
               rel="noreferrer"
@@ -70,13 +70,9 @@ export function Contact({
       )}
       {me.permissions.includes('teams.view') &&
         teams.map((team) => (
-          <FlowButton
-            key={team.id}
-            secondary
-            label={'Команда · ' + team.name}
-            teamId={team.id}
-            entry="teamCard"
-          />
+          <Link className="secondary-button" key={team.id} href={'/admin/teams/' + team.id + from}>
+            Команда · {team.name}
+          </Link>
         ))}
     </div>
   )

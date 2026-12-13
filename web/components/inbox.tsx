@@ -2,7 +2,10 @@
 import Link from 'next/link'
 import { Headphones, UserRoundPlus, Bell, CheckCheck, Megaphone, ArrowUpRight } from 'lucide-react'
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { useAction, useData } from '@/lib/data'
+import { usePathname } from 'next/navigation'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useToast } from './toast'
+import { post, useData } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { ProductLogo } from './subscription-card'
 import { paymentIcons, type PaymentStatus } from './payment-status'
@@ -24,9 +27,12 @@ type Feed = {
   items: Notice[]
   at: string
 }
+function useFeedPath() {
+  return usePathname().startsWith('/admin') ? '/api/admin/inbox' : '/api/inbox'
+}
 const InboxContext = createContext<ReturnType<typeof useData<Feed>> | null>(null)
 export function InboxProvider({ children }: { children: ReactNode }) {
-  const feed = useData<Feed>('/api/inbox', 30000)
+  const feed = useData<Feed>(useFeedPath(), 30000)
   return <InboxContext.Provider value={feed}>{children}</InboxContext.Provider>
 }
 export function SupportCount({ admin = false }: { admin?: boolean }) {
@@ -52,7 +58,14 @@ export function PaymentCount() {
 export function Inbox() {
   const [open, set] = useState(false)
   const feed = useContext(InboxContext)!
-  const seen = useAction()
+  const path = useFeedPath()
+  const client = useQueryClient()
+  const toast = useToast()
+  const seen = useMutation({
+    mutationFn: (feedPath: string) => post(feedPath + '/read', { at: feed.data?.at }),
+    onSuccess: (_, feedPath) => client.invalidateQueries({ queryKey: [feedPath] }),
+    onError: (e) => toast(e.message),
+  })
   const rows = feed.data?.items || [],
     n = rows.filter((i) => i.unread).length
   return (
@@ -80,7 +93,7 @@ export function Inbox() {
             <button
               className="textlink notice-read"
               disabled={!n || seen.isPending}
-              onClick={() => seen.mutate({ path: '/api/inbox/read', body: { at: feed.data?.at } })}
+              onClick={() => seen.mutate(path)}
             >
               <CheckCheck size={17} />
               {n ? 'Прочитать все' : 'Все прочитаны'}

@@ -1,3 +1,4 @@
+import { TEAM_PRODUCT_IDS } from '../constants/admin-panel.js'
 import { UserModel } from '../models/User.js'
 import { TeamModel } from '../models/Team.js'
 import { PaymentModel } from '../models/Payment.js'
@@ -81,6 +82,7 @@ export async function paymentRows(access: ResolvedAdminAccess) {
 export async function directory(access: ResolvedAdminAccess, params: URLSearchParams) {
   const kind = params.get('kind'),
     page = Math.max(0, Math.min(100000, Number.parseInt(params.get('page') || '0', 10) || 0))
+  const filter = params.get('group')
   const term = (params.get('q') || '').trim().replace(/^@/, '').slice(0, 80)
   const regex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
   const size = 15,
@@ -89,6 +91,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
   if (kind === 'users' && access.permissions.includes('users.view')) {
     const query = {
       reg: 'done',
+      ...(filter === 'username' ? { username: /\S/ } : filter === 'missing' ? { username: { $not: /\S/ } } : {}),
       ...(term
         ? {
             $or: [
@@ -108,7 +111,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     return { items, total, size }
   }
   if (kind === 'teams' && access.permissions.includes('teams.view')) {
-    const query = term
+    const search = term
       ? {
           $or: [
             { name: regex },
@@ -117,6 +120,13 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
           ],
         }
       : {}
+    const now = new Date()
+    const active = TEAM_PRODUCT_IDS.map(id => ({
+      ['subscriptions.' + id + '.status']: 'active',
+      ['subscriptions.' + id + '.expiresAt']: { $gt: now },
+    }))
+    const query = filter === 'active' ? { $and: [search, { $or: active }] } :
+      filter === 'empty' ? { ...search, $nor: active } : search
     const [teams, total] = await Promise.all([
       TeamModel.find(query)
         .sort({ _id: -1 })
