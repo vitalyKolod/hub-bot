@@ -18,7 +18,7 @@ import {
 import { date, useAction, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { ProductIcon } from './subscription-card'
-import { FileButton } from './flow'
+import { ReceiptActions } from './receipt-preview'
 import { Contact, type Person } from './contact'
 import { Textarea } from './ui/textarea'
 import { useRouter } from 'next/navigation'
@@ -240,7 +240,7 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
               </button>
             </Confirm>
           )}
-          {!!p.receipt && <FileButton path={path + '/receipt'} label="Скачать чек" />}
+          {!!p.receipt && <ReceiptActions path={path + '/receipt'} product={p.productName} />}
           {me.permissions.includes('payments.manage') &&
             (p.status === 'pending' ? (
               <>

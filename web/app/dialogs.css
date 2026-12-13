@@ -869,3 +869,97 @@ span.payment-symbol {
     transition: none;
   }
 }
+
+button.view-check {
+  color: var(--sky);
+  background: #192734;
+  border-color: #294258;
+}
+button.view-check:hover {
+  background: #21384a;
+}
+[data-slot='dialog-content'].receipt-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(660px, calc(100vw - 24px));
+  max-width: none;
+  height: min(860px, calc(100dvh - 28px));
+  max-height: none;
+  background: #191919;
+  gap: 14px;
+  padding: 20px;
+  overflow: hidden;
+}
+.receipt-preview h2 {
+  padding-right: 36px;
+  font-size: 16px;
+}
+.receipt-view {
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  background: #101010;
+  scrollbar-width: thin;
+}
+.receipt-view > div {
+  margin: auto;
+}
+.receipt-view :is(img, canvas) {
+  width: 100%;
+  height: auto;
+  background: white;
+}
+.receipt-view > :is(p, svg) {
+  margin: 60px auto;
+  text-align: center;
+  padding-inline: 12px;
+}
+.receipt-view > svg {
+  color: var(--sky);
+  padding: 0;
+}
+.receipt-controls,
+.receipt-controls > div {
+  display: flex;
+  align-items: center;
+}
+.receipt-controls {
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.receipt-controls > div {
+  background: #232323;
+  border-radius: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.receipt-controls span {
+  min-width: 42px;
+  text-align: center;
+}
+.receipt-controls .secondary-button {
+  margin-left: auto;
+  min-height: 40px;
+}
+@media (max-width: 790px) {
+  .crm-payment > .actions:has(> button:nth-child(5)) > button:first-child {
+    grid-column: 1/-1;
+  }
+  .crm-payment > .actions > button:nth-child(5):last-child {
+    grid-column: auto;
+  }
+}
+@media (max-width: 540px) {
+  [data-slot='dialog-content'].receipt-preview {
+    padding: 16px 12px 12px;
+    gap: 12px;
+  }
+  .receipt-controls .secondary-button {
+    width: 100%;
+  }
+  .receipt-controls > div:only-of-type {
+    margin: auto;
+  }
+}

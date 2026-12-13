@@ -42,26 +42,45 @@ export async function encodeFile(file: File) {
   })
   return { name: file.name, data, mime: file.type }
 }
-export function FileButton({ path, label, token }: { path: string; label: string; token?: string }) {
+export async function fetchFile(path: string, token?: string, signal?: AbortSignal) {
+  const response = await fetch(path, {
+    headers: { authorization: authHeader(), 'content-type': 'application/json' },
+    method: token ? 'POST' : 'GET',
+    body: token ? JSON.stringify({ token }) : undefined,
+    signal,
+    cache: 'no-store',
+  })
+  if (!response.ok) throw new Error('Не удалось загрузить файл')
+  return response.blob()
+}
+export function FileButton({
+  path,
+  label,
+  token,
+  file,
+}: {
+  path: string
+  label: string
+  token?: string
+  file?: Blob
+}) {
   const toast = useToast(),
     [busy, setBusy] = useState(false)
   async function download() {
     setBusy(true)
     try {
-      const response = await fetch(path, {
-        headers: { authorization: authHeader(), 'content-type': 'application/json' },
-        method: token ? 'POST' : 'GET',
-        body: token ? JSON.stringify({ token }) : undefined,
-      })
-      if (!response.ok) throw new Error()
-      const blob = await response.blob()
+      const blob = file ?? (await fetchFile(path, token))
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
       a.download =
         'HUB.' +
-        ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'video/mp4': 'mp4', 'application/pdf': 'pdf' }[
-          blob.type
-        ] || 'bin')
+        ({
+          'image/jpeg': 'jpg',
+          'image/png': 'png',
+          'image/webp': 'webp',
+          'video/mp4': 'mp4',
+          'application/pdf': 'pdf',
+        }[blob.type] || 'bin')
       a.click()
       window.setTimeout(() => URL.revokeObjectURL(a.href), 30000)
     } catch {
