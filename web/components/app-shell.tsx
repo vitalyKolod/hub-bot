@@ -2,7 +2,7 @@
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
 import { useQuery } from '@tanstack/react-query'
-import { Inbox, InboxProvider } from './inbox'
+import { Inbox, InboxProvider, PaymentCount } from './inbox'
 import { CartSheet } from './cart-sheet'
 import { ChatButton } from './support'
 import Link from 'next/link'
@@ -104,6 +104,7 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
             >
               <Icon size={20} />
               {title}
+              {href === '/admin/payments' && <PaymentCount />}
             </Link>
           )
         })}

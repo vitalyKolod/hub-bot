@@ -32,6 +32,7 @@
 :root {
   color-scheme: dark;
   --accent: #ff812e;
+  --sky: #92cdff;
   --line: #2a2a2a;
   --surface: #161616;
   --muted: #a9a9ab;
@@ -294,6 +295,7 @@ h2 svg {
   padding: 0;
 }
 .cart-link b {
+  --accent: var(--sky);
   position: absolute;
   top: -6px;
   right: -6px;
@@ -498,6 +500,76 @@ a.row:hover,
   background: #382321;
   padding: 6px 11px;
   text-align: center;
+}
+
+[data-payment] {
+  --tone: var(--sky);
+}
+[data-payment='accepted'] {
+  --tone: #81e0ae;
+}
+[data-payment='rejected'] {
+  --tone: #ff9693;
+}
+.payment-count,
+.badge.payment-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--tone, var(--sky));
+  background: color-mix(in srgb, currentColor 12%, #151515);
+}
+.badge.payment-status:before {
+  content: none;
+}
+.payment-count {
+  margin-left: auto;
+  padding: 0 7px;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.links [aria-current='page'] .payment-count {
+  background: #171717;
+  color: white;
+}
+.hub-toast {
+  position: fixed;
+  z-index: 65;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  border-radius: 16px;
+  padding: 13px 18px;
+  background: #242429;
+  border: 1px solid #ffffff19;
+  box-shadow: 0 10px 32px #0006;
+  pointer-events: none;
+}
+.hub-toast svg {
+  color: var(--tone);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hub-toast,
+  .payment-count,
+  .cart-tick {
+    animation: status-in 0.2s ease-out;
+  }
+  @keyframes status-in {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
 }
 .badge.active {
   color: #89daaa;
@@ -893,7 +965,7 @@ body:has(dialog[open]) {
   gap: 17px;
 }
 .admin-item > svg {
-  color: var(--accent);
+  color: var(--sky);
 }
 .admin-item > .secondary-button {
   flex: 1;
@@ -1231,15 +1303,15 @@ body:has(dialog[open]) {
   color: #e4e0de;
 }
 .product .quick-cart:is(:hover, [data-added='true']) {
-  background: #ff812e17;
-  border-color: #ff812e55;
-  color: var(--accent);
+  background: #92cdff17;
+  border-color: #92cdff55;
+  color: var(--sky);
 }
 .cart-tick {
   position: absolute;
   right: -4px;
   top: -4px;
-  background: var(--accent);
+  background: var(--sky);
   border-radius: 50%;
   color: #171717;
   padding: 1px;

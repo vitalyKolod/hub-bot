@@ -39,7 +39,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
   const at = new Date()
   const permissions = access?.permissions || []
   const mine = (await SupportTicketModel.find({ userId: uid }).select('_id').lean()).map((r) => r._id)
-  const [read, news, personal, admin, answers, questions, users] = await Promise.all([
+  const [read, news, personal, admin, answers, questions, users, pendingPayments] = await Promise.all([
     Read.findOne({ uid }).lean(),
     Announcement.find().sort({ _id: -1 }).limit(8).lean(),
     PaymentModel.find({ userId: uid })
@@ -69,10 +69,12 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
     permissions.includes('users.view')
       ? UserModel.find({ reg: 'done' }).select('createdAt fio').sort({ _id: -1 }).limit(4).lean()
       : [],
+    permissions.includes('payments.view') ? PaymentModel.countDocuments({ status: 'pending' }) : 0,
   ])
   const items = [
     ...news.map((n) => ({ title: n.title, text: n.text, time: n.createdAt })),
     ...personal.map((p) => ({
+      paymentStatus: p.status,
       title: {
         accepted: 'Платёж принят',
         rejected: 'Платёж отклонён',
@@ -86,6 +88,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
     })),
     ...admin.map((p) => ({
       title: 'Новый чек',
+      paymentStatus: 'pending',
       text: getProduct(p.productId)?.name || 'Заказ HUB',
       product: p.productId,
       time: p.createdAt,
@@ -118,5 +121,5 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
     .filter((i) => i.time && i.time <= at)
     .sort((a, b) => b.time.getTime() - a.time.getTime())
     .map((i) => ({ ...i, unread: !('readAt' in i && i.readAt) && (!read?.seenAt || i.time > read.seenAt) }))
-  return { at, items }
+  return { at, items, pendingPayments }
 }

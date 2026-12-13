@@ -5,6 +5,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useAction, useData } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { ProductIcon } from './subscription-card'
+import { paymentIcons, type PaymentStatus } from './payment-status'
 import { ErrorState } from './ui'
 type Notice = {
   title: string
@@ -12,14 +13,23 @@ type Notice = {
   href?: string
   admin?: boolean
   product?: string
+  paymentStatus?: PaymentStatus
   time: string
   unread: boolean
 }
-type Feed = { items: Notice[]; at: string }
+type Feed = { pendingPayments: number; items: Notice[]; at: string }
 const InboxContext = createContext<ReturnType<typeof useData<Feed>> | null>(null)
 export function InboxProvider({ children }: { children: ReactNode }) {
   const feed = useData<Feed>('/api/inbox', 30000)
   return <InboxContext.Provider value={feed}>{children}</InboxContext.Provider>
+}
+export function PaymentCount() {
+  const count = useContext(InboxContext)?.data?.pendingPayments
+  return count ? (
+    <span className="payment-count" aria-label={'На проверке: ' + count}>
+      {count}
+    </span>
+  ) : null
 }
 export function Inbox() {
   const [open, set] = useState(false)
@@ -59,6 +69,7 @@ export function Inbox() {
             </button>
             <div className="notice-list">
               {rows.map((n, i) => {
+                const Icon = n.paymentStatus && paymentIcons[n.paymentStatus]
                 const body = (
                   <>
                     {n.product ? (
@@ -86,7 +97,10 @@ export function Inbox() {
                           minute: '2-digit',
                         })}
                       </small>
-                      <strong>{n.title}</strong>
+                      <strong>
+                        {Icon && <Icon size={15} />}
+                        {n.title}
+                      </strong>
                       <p className="whitespace-pre-wrap">{n.text}</p>
                     </div>
                     {n.unread && <i aria-label="Не прочитано" />}
@@ -95,6 +109,7 @@ export function Inbox() {
                 )
                 return n.href ? (
                   <Link
+                    data-payment={n.paymentStatus}
                     data-unread={n.unread}
                     className="row"
                     key={i}

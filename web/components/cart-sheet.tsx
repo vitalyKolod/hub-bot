@@ -9,6 +9,7 @@ import type { Team } from '@/lib/types'
 import { FlowButton } from './flow'
 import { ProductIcon } from './subscription-card'
 import { price } from './product-card'
+import { useToast } from './toast'
 import { Button } from './ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetClose } from './ui/sheet'
 import { ErrorState } from './ui'
@@ -55,7 +56,8 @@ export function CartSheet({ team, open, close, trigger }: Props) {
 
 function CartContents({ team }: { team: Team }) {
   const products = useProducts(),
-    remove = useAction()
+    toast = useToast(),
+    remove = useAction(() => toast('Убрано из корзины', 'cart'))
   const path = usePathname()
   const items = team.cart.map((item) => ({ ...item, p: products.data?.find((p) => p.id === item.product) }))
   const total = items.reduce((sum, i) => sum + (i.p?.priceRub ?? 0), 0)

@@ -1,6 +1,19 @@
 'use client'
 import { Choice, SearchBox } from './controls'
 import { useState } from 'react'
+import { paymentIcons, type PaymentStatus } from './payment-status'
+import { useToast } from './toast'
+import { Button } from './ui/button'
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogTrigger,
+} from './ui/alert-dialog'
 import { date, useAction, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { ProductIcon } from './subscription-card'
@@ -20,7 +33,7 @@ type Payment = {
   productName: string
   productId: string
   teamId: string
-  status: 'pending' | 'processing' | 'accepted' | 'rejected'
+  status: PaymentStatus
   amount: number
   currency: string
   createdAt: string
@@ -29,10 +42,130 @@ type Payment = {
   paymentMethod: string
 }
 const statuses = { pending: 'На проверке', accepted: 'Принят', rejected: 'Отклонён', processing: 'Обработка' }
+const decisions = {
+  accept: {
+    label: 'Принять',
+    title: 'Подтвердить оплату?',
+    description: 'После подтверждения команда получит доступ.',
+    result: 'Платёж принят',
+    tone: 'accepted',
+  },
+  reject: {
+    label: 'Отклонить',
+    title: 'Отклонить платёж?',
+    description: 'Пользователь увидит причину отказа.',
+    result: 'Платёж отклонён',
+    tone: 'rejected',
+  },
+  retry: {
+    label: 'Вернуть на проверку',
+    title: 'Вернуть платёж на проверку?',
+    description: 'Отклонённый платёж снова появится в очереди.',
+    result: 'Платёж возвращён на проверку',
+    tone: 'pending',
+  },
+  undo: {
+    label: 'Вернуть на проверку',
+    title: 'Отменить продление?',
+    description: 'Платёж снова появится в очереди на проверку.',
+    result: 'Платёж возвращён на проверку',
+    tone: 'pending',
+  },
+} as const
+
+function Decision({ p, action }: { p: Payment; action: keyof typeof decisions }) {
+  const [open, setOpen] = useState(false)
+  const toast = useToast()
+  const { label, title, description, result, tone } = decisions[action]
+  const Icon = paymentIcons[tone]
+  const save = useAction(() => {
+    setOpen(false)
+    toast(result, tone)
+  })
+  const reject = action === 'reject'
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(v) => {
+        if (!save.isPending) setOpen(v)
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <button
+          className={
+            action === 'accept' ? 'accent-button' : reject ? 'secondary-button decline' : 'secondary-button'
+          }
+        >
+          {label}
+        </button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className="hub-confirm payment-confirm" data-payment={tone}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            <span className="notice-icon">
+              <Icon size={21} />
+            </span>
+            {title}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {action === 'accept' && p.productId === 'add_member'
+              ? 'После подтверждения бот пришлёт ссылку для приглашения участника.'
+              : action === 'accept' && p.operation === 'renewal'
+                ? 'После подтверждения срок доступа команды продлится.'
+                : description}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="payment-summary">
+          <ProductIcon id={p.productId} />
+          <div className="grow">
+            <strong>{p.productName}</strong>
+            <small>{p.teamName || p.person?.fio || 'ID ' + p.userId}</small>
+          </div>
+          <strong>
+            {p.amount} {p.currency === 'rub' ? '₽' : '$'}
+          </strong>
+        </div>
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (save.isPending) return
+            const reason = String(new FormData(e.currentTarget).get('reason') || '').trim()
+            if (reject && !reason) return
+            save.mutate({ path: '/api/admin/payments/' + p.id + '/' + action, body: { reason } })
+          }}
+        >
+          {reject && (
+            <label>
+              Причина отклонения
+              <Textarea
+                name="reason"
+                placeholder="Например, на чеке не видна сумма"
+                required
+                maxLength={500}
+                onChange={(e) =>
+                  e.target.setCustomValidity(e.target.value.trim() ? '' : 'Укажи причину отклонения')
+                }
+              />
+            </label>
+          )}
+          {save.isError && <p role="alert">{save.error.message}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button" disabled={save.isPending}>
+              Отмена
+            </AlertDialogCancel>
+            <Button type="submit" className={reject ? 'decline' : 'accent-button'} disabled={save.isPending}>
+              {save.isPending ? 'Сохранение…' : reject ? 'Отклонить' : 'Подтвердить'}
+            </Button>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
 function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
-  const { me, teams } = useHub(),
-    [decision, setDecision] = useState(''),
-    save = useAction(() => setDecision(''))
+  const { me, teams } = useHub()
+  const Icon = paymentIcons[p.status]
   const router = useRouter()
   const chat = useAction<{ id: string }>((result) => router.push('/admin/support/' + result.id))
   const path = '/api/admin/payments/' + p.id
@@ -51,7 +184,8 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
         <strong>
           {p.amount} {p.currency === 'rub' ? '₽' : '$'}
         </strong>
-        <span className={'badge ' + (p.status === 'accepted' ? 'active' : p.status)}>
+        <span className="badge payment-status" data-payment={p.status}>
+          <Icon size={14} />
           {statuses[p.status]}
         </span>
       </div>
@@ -81,54 +215,14 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
           )}
           {!!p.receipt && <FileButton path={path + '/receipt'} label="Скачать чек" />}
           {me.permissions.includes('payments.manage') &&
-            (!decision ? (
-              p.status === 'pending' ? (
-                <>
-                  <button className="accent-button" onClick={() => setDecision('accept')}>
-                    Принять
-                  </button>
-                  <button className="secondary-button" onClick={() => setDecision('reject')}>
-                    Отклонить
-                  </button>
-                </>
-              ) : p.status === 'rejected' || (p.status === 'accepted' && p.renewal) ? (
-                <button
-                  className="secondary-button"
-                  onClick={() => setDecision(p.status === 'rejected' ? 'retry' : 'undo')}
-                >
-                  Вернуть на проверку
-                </button>
-              ) : null
-            ) : (
-              <form
-                className="stack w-full"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  save.mutate({
-                    path: path + '/' + decision,
-                    body: { reason: new FormData(e.currentTarget).get('reason') },
-                  })
-                }}
-              >
-                {decision === 'reject' ? (
-                  <Textarea name="reason" placeholder="Причина отклонения" required maxLength={500} />
-                ) : (
-                  <p>
-                    {decision === 'accept'
-                      ? 'Подтвердить оплату и выдать доступ?'
-                      : 'Вернуть платёж на проверку?'}
-                  </p>
-                )}
-                <div className="actions">
-                  <button disabled={save.isPending} className="accent-button">
-                    Подтвердить
-                  </button>
-                  <button type="button" className="secondary-button" onClick={() => setDecision('')}>
-                    Отмена
-                  </button>
-                </div>
-              </form>
-            ))}
+            (p.status === 'pending' ? (
+              <>
+                <Decision p={p} action="accept" />
+                <Decision p={p} action="reject" />
+              </>
+            ) : p.status === 'rejected' || (p.status === 'accepted' && p.renewal) ? (
+              <Decision key={p.status} p={p} action={p.status === 'rejected' ? 'retry' : 'undo'} />
+            ) : null)}
         </div>
       ) : (
         p.status === 'rejected' && (

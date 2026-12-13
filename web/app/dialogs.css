@@ -117,6 +117,44 @@
 .publish .actions button {
   width: 100%;
 }
+
+.hub-confirm.payment-confirm[data-slot='alert-dialog-content'] {
+  width: min(460px, calc(100vw - 24px));
+}
+.payment-confirm .notice-icon,
+.inbox .notice-list .row[data-payment] .notice-icon {
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+.payment-summary {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid #ffffff0f;
+  border-radius: 16px;
+  background: #222;
+}
+.payment-summary > strong {
+  white-space: nowrap;
+}
+.payment-confirm textarea {
+  margin-top: 8px;
+  min-height: 94px;
+}
+.payment-confirm [role='alert'] {
+  color: #ff9693;
+}
+button.decline {
+  background: #3a2123;
+  color: #ffa3a1;
+  border: 1px solid #643438;
+  font-size: 13px;
+}
+button.decline:hover {
+  background: #51282b;
+  color: #ffc2bf;
+}
 .inbox h2 {
   padding-bottom: 2px;
 }
@@ -162,6 +200,20 @@
 .inbox .notice-list .row[data-unread='true'] {
   background: linear-gradient(110deg, #2c231c, #211f1d);
   border-color: #ff812e26;
+}
+
+.inbox .notice-list .row[data-payment] strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--tone);
+}
+.inbox .notice-list .row[data-payment] i {
+  background: var(--tone);
+}
+.inbox .notice-list .row[data-payment][data-unread='true'] {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--tone) 10%, #171717), #202020);
+  border-color: color-mix(in srgb, var(--tone) 22%, transparent);
 }
 .inbox .notice-list a.row:hover {
   background: #292929;
