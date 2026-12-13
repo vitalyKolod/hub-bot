@@ -10,6 +10,7 @@ export const Workspace = createContext<{
   team?: Team
   select: (id: string) => void
   openCart: () => void
+  busyProducts: string[]
 } | null>(null)
 export function useHub() {
   return useContext(Workspace)!

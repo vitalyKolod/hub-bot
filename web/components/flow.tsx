@@ -17,6 +17,8 @@ import {
   FileText,
   Monitor,
   UserRound,
+  ShieldCheck,
+  ChevronRight,
   ArrowLeft,
   BookOpen,
   CircleCheck,
@@ -272,6 +274,7 @@ function AccessOption({
 }) {
   const { me } = useHub()
   const label = clean(option.text)
+  const [role, ...person] = label.split(' · ')
   const toggle = step.text.includes('Права администратора:') && /^[✅❌]/u.test(option.text)
   const revoke = label === 'Отключить доступ'
   const roleChange = step.text.includes('ИЗМЕНЕНИЕ РОЛИ') && !option.text.startsWith('←')
@@ -289,7 +292,13 @@ function AccessOption({
       aria-checked={toggle ? option.text.startsWith('✅') : undefined}
       onClick={revoke || roleChange ? undefined : run}
     >
-      {label}
+      {step.text.includes('Администраторы') && person.length > 0 ? (
+        <>
+          <ShieldCheck size={18} />
+          <span>{person.join(' · ')}<small>{role}</small></span>
+          <ChevronRight className="ml-auto" size={16} />
+        </>
+      ) : label}
     </button>
   )
   if (revoke || roleChange)
@@ -309,6 +318,7 @@ function AccessOption({
   return button
 }
 type Props = {
+  inline?: boolean
   trigger?: React.ReactElement
   label: string
   entry: string
@@ -317,7 +327,7 @@ type Props = {
   secondary?: boolean
   disabled?: boolean
 }
-export function FlowButton({ label, entry, teamId, product, secondary, disabled, trigger }: Props) {
+export function FlowButton({ label, entry, teamId, product, secondary, disabled, trigger, inline = false }: Props) {
   const ref = useRef<HTMLDivElement>(null),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
@@ -353,13 +363,20 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
             : {}),
       })
     },
-    onSuccess: (result) => {
+    onSuccess: (result, { data }) => {
       if (step?.order && result.order) previousHeight.current = ref.current?.offsetHeight || 0
       setStep(result)
       ref.current?.scrollTo(0, 0)
-      void client.invalidateQueries()
+      if (!data.entry) void client.invalidateQueries()
     },
   })
+  const { mutate } = action
+  const started = useRef(false)
+  useEffect(() => {
+    if (!inline || started.current) return
+    started.current = true
+    mutate({ data: { entry } })
+  }, [inline, entry, mutate])
   function start() {
     setStep(undefined)
     action.mutate({ data: { entry, teamId, product } })
@@ -376,6 +393,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
     (b) =>
       !b.url &&
       ((access && b.text.startsWith('←')) ||
+        (inline && /^[‹←]\s*(?:Подписки|К подписке|К потокам|К заявкам|К урокам)$/i.test(b.text)) ||
         /^(?:назад|вернуться|предыдущая)$/i.test(
           clean(b.text)
             .replace(/^[‹←]\s*/, '')
@@ -405,38 +423,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
     } as Record<string, typeof Wallet>
   )[entry]
   const id = product || identify(label)
-  return (
-    <Dialog>
-      {trigger ? (
-        <DialogTrigger asChild onClick={start} disabled={action.isPending}>
-          {trigger}
-        </DialogTrigger>
-      ) : (
-        <DialogTrigger
-          className={secondary ? 'secondary-button' : 'accent-button'}
-          onClick={start}
-          disabled={disabled || action.isPending}
-        >
-          {Mark && <Mark size={17} />}
-          {label}
-        </DialogTrigger>
-      )}
-      <DialogContent
-        ref={ref}
-        onOpenAutoFocus={(e) => {
-          e.preventDefault()
-          ref.current?.focus()
-        }}
-        className={
-          step?.order
-            ? 'workflow checkout'
-            : !step && action.isPending && ['pay', 'checkout', 'add_volunteer'].includes(entry)
-              ? 'workflow loading-order'
-              : 'workflow'
-        }
-        aria-describedby={undefined}
-      >
-        {step?.order ? (
+  const content = step?.order ? (
           <Checkout
             order={step.order}
             buttons={step.buttons}
@@ -448,7 +435,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
           />
         ) : (
           <div className="stack">
-            <div className="flow-header">
+            {(!inline || (back && !rootAccess)) && <div className="flow-header">
               {back && !rootAccess && (
                 <Button
                   variant="ghost"
@@ -460,7 +447,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                   Назад
                 </Button>
               )}
-              <DialogTitle>
+              {!inline && <DialogTitle>
                 {id ? (
                   <ProductIcon id={id} />
                 ) : (
@@ -470,8 +457,10 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                 )}
                 {label}
                 {action.isPending && <LoaderCircle className="animate-spin" size={18} />}
-              </DialogTitle>
-            </div>
+              </DialogTitle>}
+            </div>}
+            {inline && action.isPending && !step && <p role="status" className="muted">Загрузка…</p>}
+            {inline && action.isError && <button className="secondary-button" onClick={start}>Открыть раздел заново</button>}
             {step?.pagination && (
               <div className="guide-progress">
                 <small>
@@ -496,7 +485,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                   <strong>{clean(step.text.split('\n')[0])}</strong>
                 ) : profile ? (
                   <ProfileDetails data={profile} />
-                ) : mode === 'receipt' ? (
+                ) : inline && clean(step.text).trim() === label ? null : mode === 'receipt' ? (
                   <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
                 ) : (
                   <StepText step={step} />
@@ -576,11 +565,12 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                 {profile && <strong className="text-sm">Действия</strong>}
                 <div
                   className="flow-options"
+                  data-admin-list={rootAccess || undefined}
                   data-access={access || undefined}
                   data-profile={profile ? true : undefined}
                 >
                   {step.buttons
-                    .filter((b) => b !== back)
+                    .filter((b) => b !== back && !(inline && /^(?:‹|←)?\s*(?:меню|к управлению)$/i.test(clean(b.text))))
                     .map((b) =>
                       access && !b.url ? (
                         <AccessOption
@@ -618,11 +608,15 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                             : profile && clean(b.text) === 'Удалить юзера'
                             ? 'Удалить пользователя'
                             : clean(b.text)}
+                          {inline && !/^[‹←]/.test(b.text) && <ChevronRight size={16} className="ml-auto shrink-0" />}
                         </button>
                       ),
                     )}
                 </div>
-                {!step.buttons.length && !mode && (
+                {inline && !step.buttons.length && !mode && (
+                  <button className="secondary-button" onClick={start}>Вернуться в раздел</button>
+                )}
+                {!inline && !step.buttons.length && !mode && (
                   <DialogClose asChild>
                     <Button className="accent-button">
                       <CircleCheck />
@@ -633,7 +627,45 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
               </div>
             )}
           </div>
-        )}
+        )
+  if (inline)
+    return (
+      <section ref={ref} className="card panel management" aria-busy={action.isPending}>
+        {content}
+      </section>
+    )
+  return (
+    <Dialog>
+      {trigger ? (
+        <DialogTrigger asChild onClick={start} disabled={action.isPending}>
+          {trigger}
+        </DialogTrigger>
+      ) : (
+        <DialogTrigger
+          className={secondary ? 'secondary-button' : 'accent-button'}
+          onClick={start}
+          disabled={disabled || action.isPending}
+        >
+          {Mark && <Mark size={17} />}
+          {label}
+        </DialogTrigger>
+      )}
+      <DialogContent
+        ref={ref}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ref.current?.focus()
+        }}
+        className={
+          step?.order
+            ? 'workflow checkout'
+            : !step && action.isPending && ['pay', 'checkout', 'add_volunteer'].includes(entry)
+              ? 'workflow loading-order'
+              : 'workflow'
+        }
+        aria-describedby={undefined}
+      >
+        {content}
       </DialogContent>
     </Dialog>
   )

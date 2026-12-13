@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { Check, ChevronRight, ShoppingCart } from 'lucide-react'
-import { useAction, useHub } from '@/lib/data'
+import { useHub } from '@/lib/data'
+import { useCartChange } from '@/lib/cart'
 import type { Product, Subscription } from '@/lib/types'
 import { ProductIcon, tint } from './subscription-card'
 import { FlowButton } from './flow'
-import { useToast } from './toast'
 import { Button } from './ui/button'
 
 export function price(product: Product) {
@@ -18,9 +18,8 @@ export function price(product: Product) {
 }
 
 export function CartAction({ product, compact = false }: { product: Product; compact?: boolean }) {
-  const { team } = useHub(),
-    toast = useToast()
-  const toggle = useAction(() => toast(added ? 'Убрано из корзины' : 'Добавлено в корзину', 'cart'))
+  const { team, busyProducts } = useHub()
+  const toggle = useCartChange(team?.id)
   if (!product.cartable || team?.viewerRole !== 'owner') return null
   const added = team.cart.find((i) => i.product === product.id)
   const label = added ? 'Убрать из корзины' : 'Добавить в корзину'
@@ -32,13 +31,8 @@ export function CartAction({ product, compact = false }: { product: Product; com
       data-added={!!added}
       aria-label={label + ' · ' + product.name}
       title={label}
-      disabled={toggle.isPending}
-      onClick={() =>
-        toggle.mutate({
-          path: '/api/teams/' + team.id + '/cart',
-          body: added ? { remove: added.id } : { product: product.id },
-        })
-      }
+      disabled={toggle.isPending || busyProducts.includes(product.id)}
+      onClick={() => toggle.mutate({ product: product.id, remove: added?.id })}
     >
       <ShoppingCart className="size-[19px]" />
       {compact
@@ -51,7 +45,7 @@ export function CartAction({ product, compact = false }: { product: Product; com
 }
 
 export function ProductPay({ product, sub }: { product: Product; sub?: Subscription }) {
-  const { team, openCart } = useHub()
+  const { team, openCart, busyProducts } = useHub()
   if (team?.viewerRole !== 'owner' || !product.cartable) return null
   const pending = sub?.status === 'pending'
   const label = sub?.status === 'active' ? 'Продлить подписку' : 'Оплатить'
@@ -71,7 +65,7 @@ export function ProductPay({ product, sub }: { product: Product; sub?: Subscript
         </Link>
       )}
       <div className="product-pay" hidden={pending}>
-        <FlowButton entry="pay" product={product.id} teamId={team.id} label={label} />
+        <FlowButton entry="pay" product={product.id} teamId={team.id} label={label} disabled={busyProducts.includes(product.id)} />
       </div>
     </>
   )

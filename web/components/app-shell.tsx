@@ -1,5 +1,6 @@
 'use client'
-import { FlowButton, CopyId } from './flow'
+import { CopyId } from './flow'
+import { useCartPreview } from '@/lib/cart'
 import { Dialog, DialogTitle, DialogTrigger, DialogContent } from './ui/dialog'
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
@@ -97,16 +98,16 @@ const crmGroups = [
       ['/admin', 'Обзор CRM', LayoutDashboard, ''],
       ['/admin/users', 'Пользователи', CircleUserRound, 'users.view'],
       ['/admin/teams', 'Команды', UsersRound, 'teams.view'],
-      ['subscriptions', 'Подписки и цены', Layers3, 'subscriptions.view'],
+      ['/admin/subscriptions', 'Подписки и цены', Layers3, 'subscriptions.view'],
       ['/admin/payments', 'Платежи', ReceiptText, 'payments.view'],
     ],
   },
   {
     title: 'Сервисы',
     items: [
-      ['streams', 'Потоки ProPresenter', ProPresenterMark, 'streams.view'],
-      ['requests', 'Заявки на поток', InboxIcon, 'requests.view'],
-      ['yandex', 'Яндекс 360', YandexMark, 'streams.view'],
+      ['/admin/streams', 'Потоки ProPresenter', ProPresenterMark, 'streams.view'],
+      ['/admin/requests', 'Заявки на поток', InboxIcon, 'requests.view'],
+      ['/admin/yandex', 'Яндекс 360', YandexMark, 'streams.view'],
     ],
   },
   {
@@ -114,8 +115,8 @@ const crmGroups = [
     items: [
       ['/admin/review', 'Проверки', ClipboardCheck, 'requests.view'],
       ['/admin/support', 'Обращения', Headphones, 'support.view'],
-      ['lessons', 'Уроки', BookOpen, 'tutorials.view'],
-      ['admins', 'Администраторы', ShieldCheck, 'admins.view'],
+      ['/admin/lessons', 'Уроки', BookOpen, 'tutorials.view'],
+      ['/admin/admins', 'Администраторы', ShieldCheck, 'admins.view'],
       ['/admin/logs', 'Логи', History, 'logs'],
     ],
   },
@@ -171,15 +172,6 @@ function CrmNavigation({ close }: { close?: () => void }) {
                     {label}
                   </>
                 )
-                if (!key.startsWith('/'))
-                  return (
-                    <FlowButton
-                      key={key}
-                      entry={key}
-                      label={label}
-                      trigger={<button type="button">{content}</button>}
-                    />
-                  )
                 const current = path === key || (key !== '/admin' && path.startsWith(key + '/'))
                 return (
                   <Link key={key} href={key} aria-current={current ? 'page' : undefined} onClick={close}>
@@ -260,7 +252,7 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
   )
 }
 
-function AdminAccount({ children, className }: { children: React.ReactNode; className?: string }) {
+function AdminAccount({ children, className, close }: { children: React.ReactNode; className?: string; close?: () => void }) {
   const { me } = useHub()
   const trigger = (
     <button className={className} aria-label="Профиль администратора">
@@ -268,7 +260,7 @@ function AdminAccount({ children, className }: { children: React.ReactNode; clas
     </button>
   )
   if (me.permissions.includes('admins.view'))
-    return <FlowButton entry="admins" label="Администраторы" trigger={trigger} />
+    return <Link href="/admin/admins" onClick={close} className={className} aria-label="Администраторы">{children}</Link>
   return (
     <Dialog>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -298,7 +290,7 @@ function Account({ close }: { close?: () => void }) {
     </>
   )
   return path.startsWith('/admin') && me.permissions.length ? (
-    <AdminAccount className="account">{content}</AdminAccount>
+    <AdminAccount className="account" close={close}>{content}</AdminAccount>
   ) : (
     <Link className="account" href="/profile" onClick={close}>
       {content}
@@ -405,6 +397,8 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
     setCartPath(null)
     if (pathname === '/cart') router.replace('/catalog', { scroll: false })
   }
+  const selected = teams.data?.find((t) => t.id === id) || teams.data?.find((t) => t.viewerRole === 'owner') || teams.data?.[0]
+  const { team, busy: busyProducts } = useCartPreview(selected)
   if (teams.isLoading) return <PageSkeleton />
   if (!teams.data)
     return (
@@ -413,9 +407,8 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         <ErrorState message={teams.error?.message} retry={teams.refetch} />
       </main>
     )
-  const team = teams.data.find((t) => t.id === id) || teams.data.find((t) => t.viewerRole === 'owner') || teams.data[0]
   return (
-    <Workspace.Provider value={{ me: user, teams: teams.data, team, select, openCart }}>
+    <Workspace.Provider value={{ me: user, teams: teams.data, team, select, openCart, busyProducts }}>
       <InboxProvider>
         <aside className="rail">
           <Brand />
