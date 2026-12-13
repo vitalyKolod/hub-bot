@@ -1,4 +1,6 @@
 export type User = {
+  browserSession: boolean
+  telegramId: number
   communityUrl: string
   permissions: string[]
   canReadLogs: boolean

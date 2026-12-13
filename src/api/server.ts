@@ -1,3 +1,4 @@
+import { browserRoutes, browserUser } from './auth/browser.js'
 import { overview, directory, paymentRows, peopleMap } from './crm.js'
 import { markSeen, inbox, publish } from './notifications.js'
 import { getProduct } from '../config/products.js'
@@ -60,12 +61,13 @@ export type ApiServerOptions = {
 
 export function createApiServer(options: ApiServerOptions, telegram = new Api(options.botToken)) {
   auditLogService.setTelegramApi(telegram)
+  const auth = browserRoutes(telegram)
   return http.createServer(async (request, response) => {
     const startedAt = Date.now()
     const authScheme = request.headers.authorization?.split(/\s+/, 1)[0]?.toLowerCase() || 'none'
     response.once('finish', () => {
       console.info(
-        `[API] ${request.method || 'UNKNOWN'} ${request.url || '/'} -> ${response.statusCode} ${Date.now() - startedAt}ms auth=${authScheme}`,
+        `[API] ${request.method || 'UNKNOWN'} ${request.url?.split('?')[0] || '/'} -> ${response.statusCode} ${Date.now() - startedAt}ms auth=${authScheme}`,
       )
     })
     try {
@@ -75,26 +77,28 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, { status: 'ok' })
       }
 
+      if (path.startsWith('/api/auth/')) return await auth(path, request, response)
+      const browser = request.headers.authorization === 'HubBrowser'
       const devMatch =
         options.allowDevAuth && process.env.NODE_ENV !== 'production'
           ? request.headers.authorization?.match(/^dev\s+(\d+)$/i)
           : null
-      const session = devMatch
-        ? { user: { id: Number(devMatch[1]), first_name: 'Developer' }, authDate: new Date() }
-        : verifyTelegramWebAppInitData(
-            readTelegramInitData(request.headers.authorization),
-            options.botToken,
-            { maxAgeSeconds: options.maxAuthAgeSeconds },
-          )
+      const session = browser
+        ? await browserUser(request)
+        : devMatch
+          ? { user: { id: Number(devMatch[1]), first_name: 'Developer' }, authDate: new Date() }
+          : verifyTelegramWebAppInitData(
+              readTelegramInitData(request.headers.authorization),
+              options.botToken,
+              { maxAgeSeconds: options.maxAuthAgeSeconds },
+            )
       const user = await UserModel.findOne({ telegramId: session.user.id })
-      if (!user) {
-        console.warn(
-          `[API auth] Verified Telegram user ${session.user.id} is absent from HUB User collection`,
-        )
-        return sendJson(response, 403, {
+      if (!user || user.reg !== 'done') {
+        return sendJson(response, browser ? 401 : 403, {
           error: {
-            code: 'HUB_USER_NOT_FOUND',
+            code: 'HUB_REGISTRATION_REQUIRED',
             message: 'Заверши регистрацию в Telegram и открой HUB заново.',
+            botUrl: browser ? undefined : 'https://t.me/' + (await telegram.getMe()).username + '?start=hub',
           },
         })
       }
@@ -127,7 +131,6 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       if (path === '/api/workflow/media' && request.method === 'POST')
         return await streamFile(telegram, workflowMedia(uid, (await readJson(request)).token), response)
       if (path === '/api/workflow' && request.method === 'POST') {
-        if (user.reg !== 'done') throw new WebError('Сначала заверши регистрацию в Telegram', 403)
         const result = await webFlow(
           telegram,
           { ...session.user, username: user.username || undefined },
@@ -142,7 +145,6 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           path === '/api/teams' ||
           path.startsWith('/api/teams/'))
       ) {
-        if (user.reg !== 'done') throw new WebError('Сначала заверши регистрацию в Telegram', 403)
         const body = await readJson(request)
         if (!body || typeof body !== 'object') throw new WebError('Проверь данные')
         return sendJson(response, 200, { data: await clientAction(path, uid, body, telegram) })
@@ -417,6 +419,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, {
           data: {
             ...serializeUser(user),
+            browserSession: browser,
+            telegramId: uid,
             communityUrl,
             permissions: access?.permissions || [],
             canReadLogs: access?.role === 'superadmin',
@@ -499,7 +503,9 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       )
         return sendJson(response, 400, { error: { message: 'Проверь формат и размер данных' } })
       if (error instanceof TelegramWebAppAuthError) {
-        console.warn(`[API auth] ${request.method || 'UNKNOWN'} ${request.url || '/'}: ${error.message}`)
+        console.warn(
+          `[API auth] ${request.method || 'UNKNOWN'} ${request.url?.split('?')[0] || '/'}: ${error.message}`,
+        )
         return sendJson(response, 401, { error: { code: 'UNAUTHORIZED', message: error.message } })
       }
       console.error('API request failed:', error instanceof Error ? error.name : 'Unknown error')

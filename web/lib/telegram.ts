@@ -43,9 +43,7 @@ export function authHeader() {
     console.warn('[HUB auth] Using browser-only dev auth')
     return `dev ${process.env.NEXT_PUBLIC_DEV_AUTH_USER_ID}`
   }
-  const diagnostics = telegramDiagnostics()
-  console.error('[HUB auth] Telegram initData is missing', diagnostics)
-  throw new Error('Авторизация недоступна. Откройте HUB в Telegram или включите dev-auth для локальной разработки.')
+  return 'HubBrowser'
 }
 export function haptic(type:'selection'|'success'|'error'='selection') {
   const feedback=telegramWebApp()?.HapticFeedback

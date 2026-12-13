@@ -1,4 +1,7 @@
 'use client'
+import { Login } from './login'
+import { HubError, api } from '@/lib/api'
+import { useQuery } from '@tanstack/react-query'
 import { Inbox, InboxProvider } from './inbox'
 import { ChatButton } from './support'
 import Link from 'next/link'
@@ -54,9 +57,7 @@ function Brand() {
     <Link className="brand" href="/" aria-label="HUB">
       <Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized />
       <span>HUB</span>
-      {process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_ALLOW_DEV_AUTH === 'true' && (
-        <small className="demo">Демо</small>
-      )}
+      {process.env.NODE_ENV === 'development' && <small className="demo">Тест</small>}
     </Link>
   )
 }
@@ -165,15 +166,50 @@ export function CartLink() {
   )
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const me = useData<User>('/api/me'),
-    teams = useData<Team[]>('/api/teams')
+  const me = useQuery({
+    queryKey: ['/api/me'],
+    queryFn: async () => {
+      try {
+        return await api<User>('/api/me')
+      } catch (error) {
+        if (error instanceof HubError && (error.status === 401 || error.botUrl))
+          return { login: true as const, botUrl: error.botUrl }
+        throw error
+      }
+    },
+    refetchInterval: (query) => (query.state.data && !('login' in query.state.data) ? 15000 : false),
+    retry: false,
+  })
+  useEffect(() => {
+    const sync = (e: StorageEvent) => {
+      if (e.key === 'hub.account.change') window.location.reload()
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
+  useEffect(() => {
+    initializeTelegramWebApp()
+  }, [])
+  if (me.isLoading) return <PageSkeleton />
+  if (me.data && 'login' in me.data) return <Login botUrl={me.data.botUrl} />
+  if (!me.data)
+    return (
+      <main className="page">
+        <ErrorState retry={me.refetch} message={me.error?.message} />
+      </main>
+    )
+  return (
+    <Cabinet key={me.data.telegramId} user={me.data}>
+      {children}
+    </Cabinet>
+  )
+}
+function Cabinet({ user, children }: { user: User; children: React.ReactNode }) {
+  const teams = useData<Team[]>('/api/teams')
   const [id, select] = useState(''),
     [menu, setMenu] = useState(false)
   const pathname = usePathname(),
     router = useRouter()
-  useEffect(() => {
-    initializeTelegramWebApp()
-  }, [])
   useEffect(() => {
     const tg = telegramWebApp(),
       back = () => router.back()
@@ -194,23 +230,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       } catch {}
     }
   }, [pathname, router])
-  if (me.isLoading || teams.isLoading) return <PageSkeleton />
-  if (!me.data || !teams.data || me.error?.message.startsWith('Сессия'))
+  if (teams.isLoading) return <PageSkeleton />
+  if (!teams.data)
     return (
       <main className="page">
         <Brand />
-        <ErrorState
-          message={me.error?.message || teams.error?.message}
-          retry={() => {
-            me.refetch()
-            teams.refetch()
-          }}
-        />
+        <ErrorState message={teams.error?.message} retry={teams.refetch} />
       </main>
     )
   const team = teams.data.find((t) => t.id === id) || teams.data[0]
   return (
-    <Workspace.Provider value={{ me: me.data, teams: teams.data, team, select }}>
+    <Workspace.Provider value={{ me: user, teams: teams.data, team, select }}>
       <InboxProvider>
         <aside className="rail">
           <Brand />
@@ -243,7 +273,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Sheet>
           </div>
         </header>
-        <div className="workspace">{children}</div>
+        <div className="workspace">
+          {pathname.startsWith('/admin') && !user.permissions.length ? (
+            <main className="page">
+              <h1 className="title">Нет доступа к CRM</h1>
+              <Link className="textlink" href="/">
+                В кабинет
+              </Link>
+            </main>
+          ) : (
+            children
+          )}
+        </div>
         <Navigation mobile />
         {!pathname.startsWith('/support') && !pathname.startsWith('/admin') && <ChatButton />}
       </InboxProvider>

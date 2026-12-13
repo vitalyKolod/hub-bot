@@ -1,3 +1,5 @@
+import { pendingLogin } from './services/browserLogin.service.js'
+import { sendLoginCode, hubKeyboard } from './handlers/browserLogin.js'
 import { handleYandex360Callback, handleYandex360Text } from './handlers/yandex360.handlers.js'
 import { handleTutorialAdminMessage } from './handlers/tutorialAdmin.handlers.js'
 import { bindKnownUser } from './services/yandex360.service.js'
@@ -220,6 +222,7 @@ export type MyContext = Context &
     waitingForVolunteer?: boolean
     editingField?: 'fio' | 'city' | 'church' | 'prop_stream_no' | 'screens_end_date'
 
+    webLogin?: string
     adminMode?: 'waiting_broadcast'
     broadcastDraft?: {
       audience: 'all' | 'stream'
@@ -228,6 +231,7 @@ export type MyContext = Context &
       messageIds: number[]
       mediaGroupId?: string
       isSending?: boolean
+      includeHub?: boolean
     }
     supportUiMessageId?: number
     supportUiOpened?: boolean
@@ -341,6 +345,8 @@ async function showBroadcastDraftControls(ctx: MyContext) {
     .row()
     .text('✏️ Заменить', 'admin:broadcast:edit')
     .text('✖️ Отмена', 'admin:broadcast:cancel')
+  if (process.env.MINI_APP_URL && draft.messageIds.length === 1)
+    kb.row().text(draft.includeHub ? 'Убрать кнопку HUB' : 'Добавить кнопку «Открыть HUB»', 'admin:broadcast:hub')
   await ctx.reply(
     `✅ Черновик сохранён (${draft.messageIds.length > 1 ? `${draft.messageIds.length} сообщений` : '1 сообщение'}).\nПолучатели: ${broadcastAudienceLabel(draft)}.`,
     { reply_markup: kb }
@@ -351,7 +357,10 @@ async function copyBroadcastDraft(ctx: MyContext, targetChatId: number) {
   const draft = ctx.session.broadcastDraft
   if (!draft?.sourceChatId || !draft.messageIds.length) throw new Error('Черновик пуст')
   if (draft.messageIds.length === 1) {
-    await ctx.api.copyMessage(targetChatId, draft.sourceChatId, draft.messageIds[0])
+    const keyboard = draft.includeHub && process.env.MINI_APP_URL ? hubKeyboard() : undefined
+    await ctx.api.copyMessage(targetChatId, draft.sourceChatId, draft.messageIds[0], {
+      reply_markup: keyboard,
+    })
   } else {
     await ctx.api.copyMessages(targetChatId, draft.sourceChatId, draft.messageIds)
   }
@@ -379,7 +388,13 @@ async function handleBroadcastCallback(ctx: MyContext, data: string) {
   if (data === 'admin:broadcast:edit') {
     return promptBroadcastMessage(ctx, draft.audience, draft.flowNumber)
   }
+  if (data === 'admin:broadcast:hub' && process.env.MINI_APP_URL &&
+      draft.messageIds.length === 1 && !draft.isSending) {
+    draft.includeHub = !draft.includeHub
+    return showBroadcastDraftControls(ctx)
+  }
   if (data === 'admin:broadcast:add') {
+    draft.includeHub = false
     if (draft.messageIds.length >= 100) {
       return ctx.reply('В одном черновике уже максимум — 100 сообщений.')
     }
@@ -487,9 +502,27 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
   bot.command('start', async (ctx) => {
     const payload = ctx.match
     const userId = ctx.from.id
+    const ticket = typeof payload === 'string' && payload.startsWith('web_') ? payload.slice(4) : null
+    if (ticket !== null) {
+      if (channel !== 'telegram' || ctx.chat.type !== 'private') return
+      if (!/^[\w-]{43}$/.test(ticket) || !(await pendingLogin(ticket))) {
+        await ctx.reply('Запрос уже использован или истёк. Начни вход на сайте заново.')
+        return
+      }
+      if (await UserModel.exists({ telegramId: userId, reg: 'done' })) {
+        await sendLoginCode(ctx, ticket)
+        return
+      }
+      ctx.session.webLogin = ticket
+      await ctx.reply('Заверши регистрацию в HUB. После подтверждения данных сюда придёт код для сайта.')
+    }
     await clearInputMode(userId)
 
     const profile = await getOrCreateUser(userId)
+    if (payload === 'hub' && profile.reg === 'done' && ctx.chat.type === 'private' && process.env.MINI_APP_URL) {
+      await ctx.reply('Твой кабинет HUB', { reply_markup: hubKeyboard() })
+      return
+    }
     await bindKnownUser(userId)
     if (profile.createdAt && Date.now() - new Date(profile.createdAt).getTime() < 10_000) {
       const first = await UserModel.updateOne(

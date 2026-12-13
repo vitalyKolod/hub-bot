@@ -1,4 +1,5 @@
 'use client'
+import { Logout } from '@/components/login'
 import { Input } from '@/components/ui/input'
 import { Check, UserRound } from 'lucide-react'
 import { Heading } from '@/components/dashboard'
@@ -20,6 +21,7 @@ export default function Profile() {
             <span>Команды</span>
             <strong>{teams.length}</strong>
           </div>
+          {me.browserSession && <Logout/>}
         </section>
         <form
           className="card panel stack"

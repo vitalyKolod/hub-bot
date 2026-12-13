@@ -1,3 +1,4 @@
+import { sendLoginCode } from './browserLogin.js'
 import { InlineKeyboard } from 'grammy'
 import { UserModel } from '../models/User.js'
 import { getOrCreateUser } from '../services/user.service.js'
@@ -104,6 +105,11 @@ export async function handleConfirmRegistration(ctx: MyContext, userId: number) 
     })
   }
 
+  if (ctx.session?.webLogin && ctx.chat?.type === 'private' && ctx.from?.id === userId) {
+    const ticket = ctx.session.webLogin
+    ctx.session.webLogin = undefined
+    await sendLoginCode(ctx, ticket)
+  }
   if (profile.pendingInviteCode) {
     goTo(userId, 'team_invite')
     await renderScreen(ctx, userId, 'team_invite', profile.pendingInviteCode, {

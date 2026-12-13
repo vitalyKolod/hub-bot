@@ -1,17 +1,37 @@
-# HUB Mini App
+# HUB
 
-## Local development
+## Локальный вход через тестового бота
 
-1. Start MongoDB and the API from the repository root: `npm run dev:api`.
-2. Copy `.env.example` to `.env.local`.
-3. For browser-only development set `ALLOW_DEV_AUTH=true` in the root API environment, then set `NEXT_PUBLIC_ALLOW_DEV_AUTH=true` and a registered Telegram ID in `web/.env.local`.
-4. Run `npm run dev` inside `web/`.
+В корне и в web/ установи зависимости через `npm ci`. Используй только отдельную тестовую базу, токен тестового бота и тестовые группы. У API и бота должны совпадать BOT_TOKEN, MONGO_URI и настройки адресов. Не добавляй токен в web/ или в переменные с префиксом NEXT_PUBLIC_.
 
-Development auth is rejected by the backend whenever `NODE_ENV=production`. Normal Telegram launches always use signed `Telegram.WebApp.initData`.
+В корневом .env укажи параметры тестового контура и следующие значения.
 
-## Telegram deployment
+```dotenv
+API_HOST=127.0.0.1
+API_PORT=3211
+HUB_WEB_ORIGIN=http://127.0.0.1:3210
+MINI_APP_URL=
+ALLOW_DEV_AUTH=false
+DISABLE_BACKGROUND_JOBS=true
+```
 
-Deploy `web/` over HTTPS and proxy `/api/*` to the HUB API. Set `MINI_APP_URL` in the bot environment to the deployed HTTPS URL. `BOT_TOKEN` must only exist in the bot/API environment and must never use a `NEXT_PUBLIC_` prefix.
+В web/.env.local задай адрес прокси и отключи тестовую подстановку ID.
+
+```dotenv
+API_PROXY_TARGET=http://127.0.0.1:3211
+NEXT_PUBLIC_ALLOW_DEV_AUTH=false
+NEXT_PUBLIC_DEV_AUTH_USER_ID=
+```
+
+Запусти в отдельных терминалах `npm start` и `npm run start:api` из корня, затем `npm run dev -- --hostname 127.0.0.1 --port 3210` из web/. Для одного токена нужен только один процесс опроса Telegram. Открой [кабинет](http://127.0.0.1:3210/), нажми «Войти через Telegram» и «Старт» в боте. Вернись в ту же вкладку и введи код. [Описание входа](../docs/design/05-вход-telegram.md).
+
+## Telegram Mini App
+
+На тестовом HTTPS-домене проксируй /api/* к HUB API, сохраняя Origin и Set-Cookie. В окружении бота и API задай MINI_APP_URL с полным HTTPS-адресом. HUB_WEB_ORIGIN оставь пустым для того же домена или задай точный HTTPS origin кабинета. HTTP разрешён только для разработки на loopback. Для кнопки в личном чате и рассылке нужен доступный с телефона HTTPS-адрес.
+
+## Интеграционный тест
+
+Из корня выполни `HUB_TEST_MONGO_PORT=27077 node --import tsx --test test/browserLogin.integration.ts`, подставив порт изолированного локального MongoDB. Тест создаёт базу со случайным именем, удаляет её после проверки и перехватывает вызовы Telegram.
 
 ## Проверка кабинета
 

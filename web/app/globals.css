@@ -1891,3 +1891,208 @@ body:has(dialog[open]) {
     padding-inline: 1px;
   }
 }
+
+.signin {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: 52% 48%;
+}
+.signin-art {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-items: center;
+  overflow: hidden;
+  background: radial-gradient(ellipse 75% 53% at 90% 106%, #ff701350, transparent);
+  border-right: 1px solid #ffffff0f;
+  padding: 108px clamp(36px, 5vw, 110px) 20vh;
+}
+.signin-art .brand {
+  position: absolute;
+  top: max(36px, env(safe-area-inset-top));
+  left: clamp(36px, 5vw, 110px);
+  padding: 0;
+}
+.signin-wave {
+  position: absolute;
+  width: 100%;
+  height: 36%;
+  bottom: -6%;
+  color: #ff812e;
+  opacity: 0.46;
+  z-index: -1;
+  mask-image: linear-gradient(100deg, transparent, #000 85%);
+}
+.signin-wave path {
+  stroke-width: 0.84;
+}
+.signin h1,
+.signin h2 {
+  font:
+    400 clamp(50px, 6.6vw, 128px)/1 Days,
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: -0.045em;
+}
+.signin h1 span {
+  color: var(--accent);
+}
+.signin p {
+  color: #b4b1b0;
+  line-height: 1.6;
+  font-size: 15px;
+  margin-top: 16px;
+}
+.signin-copy p {
+  max-width: 380px;
+  font-size: clamp(16px, 1.3vw, 20px);
+  margin-top: 24px;
+  text-wrap: balance;
+}
+.signin-side {
+  display: grid;
+  place-items: center;
+  background: #0b0b0b88;
+  padding: 60px 32px;
+}
+.signin-form {
+  width: min(100%, 395px);
+  min-width: 0;
+}
+.signin-form h2 {
+  font-size: clamp(25px, 2.4vw, 36px);
+  line-height: 1.14;
+}
+.signin .signin-primary {
+  display: flex;
+  width: 100%;
+  height: 56px;
+  margin-top: 28px;
+  border-radius: 17px;
+  background: var(--accent);
+  color: #160c03;
+  font-size: 15px;
+  font-weight: 750;
+  gap: 11px;
+}
+.signin .signin-primary:hover {
+  background: #ff994e;
+  transform: translateY(-1px);
+}
+.signin .signin-primary svg {
+  width: 23px;
+  height: 23px;
+}
+.signin-form small,
+.signin-time span,
+.signin-time a,
+.signin-back {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.signin-form small {
+  justify-content: center;
+  margin-top: 17px;
+  color: #989491;
+}
+.signin-time {
+  margin-top: 19px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.signin-time a {
+  color: var(--accent);
+}
+.signin-time span,
+.signin-back {
+  color: #aaa;
+  font-variant-numeric: tabular-nums;
+}
+.signin-back {
+  margin-bottom: 20px;
+  min-height: 32px;
+}
+.signin-back:hover {
+  color: white;
+}
+.signin-form [role='alert'] {
+  color: #ff9e7a;
+  font-size: 13px;
+}
+.signin-form [data-slot='input-otp-group'] {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: clamp(5px, 0.65vw, 10px);
+  margin-top: 22px;
+}
+.signin-form [data-slot='input-otp-slot'] {
+  width: 100%;
+  height: clamp(48px, 5vw, 64px);
+  font: 400 23px Days;
+  border-radius: 13px;
+  border: 1px solid #353535;
+  background: #1a1a1a;
+}
+.signin-form [data-active='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #ff812e25;
+}
+@media (max-width: 800px) {
+  .signin {
+    display: flex;
+    flex-direction: column;
+  }
+  .signin-art {
+    padding: max(112px, calc(env(safe-area-inset-top) + 92px)) 7vw 48px;
+    border-bottom: 1px solid #ffffff14;
+    border-right: 0;
+  }
+  .signin-art .brand {
+    top: max(24px, env(safe-area-inset-top));
+    left: 7vw;
+    font-size: 22px;
+  }
+  .signin-copy p {
+    display: none;
+  }
+  .signin-wave {
+    height: 45%;
+    opacity: 0.35;
+    mask-image: linear-gradient(90deg, transparent 38%, #000);
+  }
+  .signin h1 {
+    font-size: clamp(42px, 11vw, 70px);
+  }
+  .signin-side {
+    padding: clamp(38px, 7vh, 74px) 7vw max(40px, env(safe-area-inset-bottom));
+    display: block;
+    flex: 1;
+  }
+  .signin-form {
+    margin: 0 auto;
+  }
+  .signin h2 {
+    font-size: 24px;
+  }
+  .signin-form p {
+    font-size: 14px;
+  }
+  .signin .signin-primary {
+    height: 52px;
+    font-size: 14px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .signin-form,
+  .signin-copy {
+    animation: hub-enter 0.32s ease-out both;
+  }
+  @keyframes hub-enter {
+    from {
+      opacity: 0;
+      transform: translateY(7px);
+    }
+  }
+}
