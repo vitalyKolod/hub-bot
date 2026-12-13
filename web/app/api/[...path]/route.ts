@@ -36,7 +36,7 @@ async function proxy(req: Request): Promise<Response> {
         if (typeof value === 'string') out.set(key, value)
       }
       for (const cookie of res.headers['set-cookie'] || []) out.append('set-cookie', cookie)
-      resolve(new Response(Readable.toWeb(res) as ReadableStream, { status: res.statusCode }))
+      resolve(new Response(Readable.toWeb(res) as ReadableStream, { status: res.statusCode, headers: out }))
     })
     upstream.on('timeout', () => upstream.destroy())
     upstream.on('error', () => resolve(unavailable()))

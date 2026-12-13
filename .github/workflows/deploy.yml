@@ -40,6 +40,17 @@ jobs:
           test "$(git rev-parse origin/main)" = "$TARGET_SHA"
           git merge-base --is-ancestor HEAD "$TARGET_SHA"
           test -f .env
+          # Web-only releases must not interrupt Telegram polling.
+          if git diff --quiet HEAD "$TARGET_SHA" -- . ':!web' ':!.github/workflows/deploy.yml' &&
+             ! git diff --quiet HEAD "$TARGET_SHA" -- web; then
+            git merge --ff-only "$TARGET_SHA"
+            test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+            test -z "$(git status --porcelain --untracked-files=normal)"
+            pm2 describe hub-bot | grep -q 'online'
+            pm2 describe hub-web-api | grep -q 'online'
+            echo "Web-only release: keeping both processes running."
+            exit 0
+          fi
           # Stage API and tests away from the polling bot's working tree.
           release=/opt/hub-api-releases/$TARGET_SHA
           mkdir -p "$release"
@@ -80,7 +91,9 @@ jobs:
           git merge --ff-only "$TARGET_SHA"
           if ! git diff --quiet "$previous" HEAD -- package.json package-lock.json; then npm ci; fi
           test -z "$(git status --porcelain --untracked-files=normal)"
-          HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=true pm2 restart hub-bot --update-env
+          if test "$previous" != "$TARGET_SHA" || ! pm2 describe hub-bot | grep -q 'online'; then
+            HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=true pm2 restart hub-bot --update-env
+          fi
           sleep 6
           pm2 describe hub-bot | grep -q 'online'
           pm2 describe hub-web-api | grep -q 'online'
