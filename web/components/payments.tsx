@@ -17,7 +17,7 @@ import {
 } from './ui/alert-dialog'
 import { date, useAction, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
-import { ProductIcon } from './subscription-card'
+import { ProductLogo } from './subscription-card'
 import { ReceiptActions } from './receipt-preview'
 import { Contact, type Person } from './contact'
 import { Textarea } from './ui/textarea'
@@ -121,7 +121,7 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="payment-summary">
-          <ProductIcon id={p.productId} />
+          <ProductLogo id={p.productId} />
           <div className="grow">
             <strong>{p.productName}</strong>
             <small>{p.teamName || p.person?.fio || 'ID ' + p.userId}</small>
@@ -181,7 +181,7 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
   return (
     <article className={admin ? 'card panel stack crm-payment' : 'card panel stack'}>
       <div className={admin ? 'payment-head' : 'row flex-wrap'}>
-        <ProductIcon id={p.productId} />
+        <ProductLogo id={p.productId} />
         <div className="grow">
           <strong>{p.productName}</strong>
           {admin ? (

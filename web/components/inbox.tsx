@@ -4,7 +4,7 @@ import { Headphones, UserRoundPlus, Bell, CheckCheck, Megaphone, ArrowUpRight } 
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useAction, useData } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
-import { ProductIcon } from './subscription-card'
+import { ProductLogo } from './subscription-card'
 import { paymentIcons, type PaymentStatus } from './payment-status'
 import { ErrorState } from './ui'
 type Notice = {
@@ -91,7 +91,7 @@ export function Inbox() {
                 const body = (
                   <>
                     {n.product ? (
-                      <ProductIcon id={n.product} />
+                      <ProductLogo id={n.product} />
                     ) : (
                       <span className="notice-icon">
                         {n.href?.includes('support') ? (

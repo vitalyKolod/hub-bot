@@ -29,7 +29,7 @@ import {
 import { Button } from './ui/button'
 import { DialogClose, DialogTitle } from './ui/dialog'
 import { Progress } from './ui/progress'
-import { ProductIcon } from './subscription-card'
+import { ProductLogo } from './subscription-card'
 import { useHub } from '@/lib/data'
 
 export type Order = {
@@ -331,11 +331,11 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
           {order.product === 'cart' && cartIcons.length ? (
             <span className="order-icons">
               {cartIcons.slice(0, 3).map((id, i) => (
-                <ProductIcon key={i} id={id} />
+                <ProductLogo key={i} id={id} />
               ))}
             </span>
           ) : (
-            <ProductIcon id={order.product} />
+            <ProductLogo id={order.product} />
           )}
           <div className="grow">
             <strong>{member ? '1 место в команде' : order.name}</strong>

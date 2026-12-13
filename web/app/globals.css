@@ -937,7 +937,6 @@ body:has(dialog[open]) {
 }
 .bubble.mine {
   align-self: flex-end;
-  background: #4b2b18;
   border-radius: 16px 16px 4px 16px;
 }
 .bubble small {
@@ -1628,10 +1627,6 @@ body:has(dialog[open]) {
   place-items: center;
   gap: 9px;
 }
-.welcome svg {
-  color: var(--accent);
-  margin-bottom: 6px;
-}
 .welcome p {
   color: #aaa;
   font-size: 13px;
@@ -1928,6 +1923,9 @@ body:has(dialog[open]) {
   gap: 14px;
   align-items: start;
 }
+.payment-head:not(:has(> .product-icon)) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+}
 .payment-meta details[open] summary {
   color: #eee;
 }
@@ -2013,6 +2011,9 @@ button.approve:hover {
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 10px;
   }
+  .payment-head:not(:has(> .product-icon)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .payment-head > .grow {
     display: contents;
   }
@@ -2020,7 +2021,7 @@ button.approve:hover {
     align-self: center;
   }
   .payment-total {
-    grid-column: 3;
+    grid-column: -2;
     grid-row: 1;
   }
   .payment-meta {
@@ -2202,9 +2203,6 @@ button.approve:hover {
 }
 .bubble {
   padding: 12px 14px 5px;
-}
-.bubble.mine {
-  background: #332820;
 }
 .bubble:focus {
   outline: none;
@@ -2516,45 +2514,25 @@ button.approve:hover {
   background: #29292b;
 }
 .guide-links svg,
-.support-topic,
 .copy-id {
   color: var(--sky);
 }
-.guide-links button:nth-child(2) svg,
-.support-topic[data-kind='subscription'] {
+.guide-links button:nth-child(2) svg {
   color: #c3a6ff;
 }
-.guide-links button:nth-child(3) svg,
-.support-topic[data-kind='payment'] {
+.guide-links button:nth-child(3) svg {
   color: var(--success);
 }
-.guide-links button:nth-child(4) svg,
-.support-topic[data-kind='team'] {
+.guide-links button:nth-child(4) svg {
   color: #ffb675;
 }
 .chat-launch .payment-count {
   position: absolute;
   top: -4px;
   right: -5px;
-  background: var(--sky);
+  background: #fafafa;
   color: #141b23;
   box-shadow: 0 0 0 2px #121212;
-}
-.support-topic,
-.sender-mark {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  background: color-mix(in srgb, currentColor 12%, #171717);
-}
-.chat-top .support-topic,
-.row .support-topic {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
 }
 .chat-top small {
   display: flex;
@@ -2565,32 +2543,79 @@ button.approve:hover {
 .chat-top .chat-online {
   color: var(--success);
 }
-.chat-top .end-chat {
-  min-height: 34px;
+
+.chat-top .end-chat,
+.chat-top .textlink {
+  flex: none;
+  white-space: nowrap;
+  min-height: 40px;
   font-size: 12px;
-  padding: 6px 10px;
+}
+.chat-top .end-chat {
+  color: #ff9090;
+}
+.chat-top .end-chat:hover {
+  color: #ffb7b7;
 }
 .messenger .chat {
-  background: radial-gradient(ellipse at 0 0, #1b2029, transparent 65%), #121314;
+  background:
+    url('/chat-pattern.svg') center top / 280px 240px repeat,
+    #121314;
 }
 .messenger .bubble {
-  position: relative;
-  background: #25262a;
-  border-radius: 17px 17px 17px 4px;
-}
-.messenger .bubble:has(.sender-mark) {
-  margin-left: 31px;
-}
-.sender-mark {
-  position: absolute;
-  bottom: 0;
-  left: -31px;
-  color: var(--sky);
-  border-radius: 50%;
+  background: #29292c;
 }
 .messenger .bubble.mine {
-  background: #213551;
-  border-radius: 17px 17px 4px 17px;
+  background: #fafafa;
+  color: #171719;
+  color-scheme: light;
+}
+.bubble.mine small,
+.bubble.mine small span,
+.bubble.mine .reply {
+  color: #56565d;
+}
+.bubble.mine .reply:hover,
+.bubble.mine .quoted strong {
+  color: #813e14;
+}
+.bubble.mine .quoted {
+  background: #eaeaec;
+  border-color: #e68749;
+}
+.bubble.mine .secondary-button {
+  color: white;
+}
+.closed-notice {
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 3px 8px;
+  padding: 7px 14px;
+  border-radius: 18px;
+  background: #28282b;
+  color: #e4e4e7;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.closed-notice time {
+  font-size: 11px;
+  color: #b9b9be;
+}
+.new-chat {
+  align-self: center;
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 13px;
+  padding: 15px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .closed-notice {
+    animation: enter 0.22s ease-out;
+  }
 }
 .writing:focus-within {
   border-color: #516279;

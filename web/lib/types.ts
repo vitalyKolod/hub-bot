@@ -68,7 +68,8 @@ export type Conversation = {
   userId: number
   id: string
   status: 'open' | 'closed'
-  closedBy: string | null
+  closedBy: 'admin' | 'user' | 'system' | null
+  closedAt: string | null
   createdAt: string
   updatedAt: string
   messages?: SupportMessage[]

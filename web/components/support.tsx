@@ -25,19 +25,9 @@ import { CopyId, FileButton, encodeFile } from './flow'
 import { Choice, Confirm, SearchBox } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Textarea } from './ui/textarea'
-import { ProductIcon } from './subscription-card'
+import { ProductLogo } from './subscription-card'
 import { Voice } from './voice'
 import { SupportCount } from './inbox'
-import {
-  Wallet,
-  Layers3,
-  UsersRound,
-  Settings,
-  CircleHelp,
-  CircleCheck,
-  CircleX,
-  UserRound,
-} from 'lucide-react'
 import { Contact } from './contact'
 type Topics = { categories: Record<string, string>; issues: Record<string, Record<string, string>> }
 const base = (admin: boolean) => (admin ? '/api/admin/support' : '/api/support/conversations')
@@ -52,22 +42,32 @@ function topic(t: Conversation, data?: Topics) {
       'Обращение',
   )
 }
-function icon(id: string) {
-  return <ProductIcon id={id} />
+function TicketLogo({ ticket }: { ticket: Conversation }) {
+  const id =
+    ticket.productId ||
+    (ticket.category === 'yandex360'
+      ? 'yandex_360'
+      : ticket.category === 'propresenter'
+        ? 'propresenter'
+        : undefined)
+  return <ProductLogo id={id} />
 }
-function categoryIcon(id: string) {
-  if (id === 'propresenter' || id === 'yandex360') return icon(id === 'yandex360' ? 'yandex_360' : id)
-  const Icon =
-    (
-      { payment: Wallet, subscription: Layers3, team: UsersRound, hub: Settings } as Record<
-        string,
-        typeof Wallet
-      >
-    )[id] || CircleHelp
+function ClosedNotice({ ticket, admin }: { ticket: Conversation; admin: boolean }) {
+  const label =
+    ticket.closedBy === 'user'
+      ? admin
+        ? 'Клиент завершил диалог'
+        : 'Вы завершили диалог'
+      : ticket.closedBy === 'admin'
+        ? 'Поддержка завершила диалог'
+        : ticket.closedBy === 'system'
+          ? 'Диалог завершён автоматически'
+          : 'Диалог завершён'
   return (
-    <span className="support-topic" data-kind={id}>
-      <Icon size={17} />
-    </span>
+    <div className="closed-notice" role="status">
+      {label}
+      {ticket.closedAt && <time dateTime={ticket.closedAt}>{date(ticket.closedAt)}</time>}
+    </div>
   )
 }
 function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void }) {
@@ -107,7 +107,9 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
         label="Выбери тему"
         value={category}
         options={labels(topics.categories)}
-        icon={categoryIcon}
+        icon={(id) => (
+          <ProductLogo id={id === 'yandex360' ? 'yandex_360' : id === 'propresenter' ? id : undefined} />
+        )}
         change={(c) => {
           choose(c)
           setIssue(c === 'other' ? 'other' : '')
@@ -119,7 +121,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
           label="В чём вопрос?"
           value={subcategory}
           options={labels(topics.issues[category])}
-          icon={() => categoryIcon(category)}
+
           change={setIssue}
         />
       )}
@@ -129,7 +131,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
           value={product}
           options={{ none: 'Без привязки к продукту', ...options }}
           change={setProduct}
-          icon={(id) => (id === 'none' ? categoryIcon('other') : icon(id))}
+          icon={(id) => <ProductLogo id={id} />}
         />
       )}
       <button disabled={!subcategory || create.isPending} className="accent-button start-chat">
@@ -186,7 +188,7 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
           <div className="rows">
             {list.map((t) => (
               <Link className="row" key={t.id} href={route(admin) + '/' + t.id}>
-                {t.productId ? icon(t.productId) : categoryIcon(t.category || '')}
+                <TicketLogo ticket={t} />
                 <div className="grow">
                   <strong>{admin ? t.person?.fio || 'ID ' + t.userId : topic(t, topics.data)}</strong>
                   <small>
@@ -273,7 +275,7 @@ function excerpt(m: SupportMessage) {
     'Вложение'
   )
 }
-function ConversationView({ id, admin = false }: { id: string; admin?: boolean }) {
+function ConversationView({ id, admin = false, onNew }: { id: string; admin?: boolean; onNew?: () => void }) {
   const [hasText, setHasText] = useState(false)
   const path = base(admin) + '/' + id
   const { me } = useHub(),
@@ -375,7 +377,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
       el.removeEventListener('scroll', onScroll)
       observer.disconnect()
     }
-  }, [messages.length, query.isLoading])
+  }, [messages.length, query.isLoading, query.data?.status])
   if (query.isLoading) return <div className="skeleton h-60" />
   if (!query.data) return <ErrorState retry={query.refetch} message={query.error?.message} />
   const t = query.data,
@@ -386,18 +388,17 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
     <div className={admin ? 'support-layout' : ''}>
       <section className="card messenger">
         <div className="between chat-top">
-          {t.productId ? icon(t.productId) : categoryIcon(t.category || '')}
+          <TicketLogo ticket={t} />
           <div className="grow">
             <strong>{topic(t, topics.data)}</strong>
             <small className={open ? 'chat-online' : ''}>
-              {open ? <CircleCheck size={13} /> : <CircleX size={13} />}
               {open ? 'Диалог открыт' : 'Обращение закрыто'}
             </small>
           </div>
           {canReply &&
             (open ? (
               <Confirm title="Завершить обращение?" run={action}>
-                <button className="secondary-button decline end-chat" disabled={change.isPending}>
+                <button className="end-chat" disabled={change.isPending}>
                   Завершить
                 </button>
               </Confirm>
@@ -408,9 +409,8 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
             ) : null)}
         </div>
         <div ref={list} className="chat" role="log" aria-label="Переписка">
-          {!messages.length ? (
+          {!messages.length && open ? (
             <div className="welcome">
-              <Headphones />
               <strong>{admin ? 'Диалог с клиентом' : 'Поддержка HUB'}</strong>
               <p>
                 {admin
@@ -431,11 +431,6 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                     className={'bubble ' + (mine ? 'mine' : '')}
                     data-incoming={!mine && !m.readAt && m.senderType !== 'system' ? m.id : undefined}
                   >
-                    {!mine && m.senderType !== 'system' && (
-                      <span className="sender-mark">
-                        {admin ? <UserRound size={15} /> : <Headphones size={15} />}
-                      </span>
-                    )}
                     {parent && (
                       <button
                         type="button"
@@ -500,9 +495,15 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                   </div>
                 )
               })}
+              {!open && <ClosedNotice ticket={t} admin={admin} />}
             </div>
           )}
         </div>
+        {!open && onNew && (
+          <button className="new-chat" onClick={onNew}>
+            Новое обращение
+          </button>
+        )}
         {open && canReply && (
           <form
             className="composer"
@@ -626,8 +627,7 @@ export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
 function QuickChat({ close }: { close: () => void }) {
   const conversations = useData<Conversation[]>(base(false)),
     topics = useData<Topics>('/api/support/topics', 600000)
-  const [id, go] = useState('')
-  const current = id || conversations.data?.find((t) => t.status === 'open')?.id
+
   if (conversations.error || topics.error)
     return (
       <ErrorState
@@ -637,6 +637,19 @@ function QuickChat({ close }: { close: () => void }) {
         }}
       />
     )
+  if (!topics.data || !conversations.data) return <div className="skeleton h-36" />
+  return (
+    <QuickThread
+      close={close}
+      topics={topics.data}
+      active={conversations.data.find((t) => t.status === 'open')?.id}
+    />
+  )
+}
+// Keep the current thread visible when closing it removes it from the open list.
+function QuickThread({ close, topics, active }: { close: () => void; topics: Topics; active?: string }) {
+  const [id, go] = useState(active)
+  const current = id || active
   return (
     <>
       <Link className="textlink" href={'/support' + (current ? '/' + current : '')} onClick={close}>
@@ -644,11 +657,9 @@ function QuickChat({ close }: { close: () => void }) {
         Открыть на странице
       </Link>
       {current ? (
-        <ConversationView id={current} />
-      ) : topics.data && conversations.data ? (
-        <NewTicket topics={topics.data} go={go} />
+        <ConversationView key={current} id={current} onNew={() => go(undefined)} />
       ) : (
-        <div className="skeleton h-36" />
+        <NewTicket topics={topics} go={go} />
       )}
     </>
   )
