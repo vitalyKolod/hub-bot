@@ -1,5 +1,6 @@
 import { browserRoutes, browserUser } from './auth/browser.js'
 import { overview, directory, paymentRows, peopleMap } from './crm.js'
+import { analytics, reportDetails } from './analytics.js'
 import { markSeen, inbox, publish } from './notifications.js'
 import { getProduct } from '../config/products.js'
 import http from 'node:http'
@@ -135,11 +136,17 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (!adminRequired('broadcasts.send')) return
         return sendJson(response, 201, { data: await publish(uid, await readJson(request)) })
       }
+      if ((path === '/api/admin/analytics' || path === '/api/admin/analytics/details') && request.method === 'GET') {
+        if (!adminRequired() || !access) return
+        const params = new URL(request.url!, 'http://localhost').searchParams
+        const report = path.endsWith('/details') ? reportDetails : analytics
+        return sendJson(response, 200, { data: await report(access, params) })
+      }
       if ((path === '/api/admin/overview' || path === '/api/admin/directory') && request.method === 'GET') {
         if (!adminRequired() || !access) return
         const params = new URL(request.url!, 'http://localhost').searchParams
         return sendJson(response, 200, {
-          data: path.endsWith('overview') ? await overview(access) : await directory(access, params),
+          data: path.endsWith('overview') ? await overview(access, params.has('summary')) : await directory(access, params),
         })
       }
       if (path === '/api/workflow/media' && request.method === 'POST')
