@@ -164,7 +164,7 @@ small {
   color: #140d07;
   font-weight: 750;
 }
-.links a:nth-child(6) {
+.links:not(.hub-links) a:nth-child(6) {
   margin-top: 24px;
 }
 .account,
@@ -1120,8 +1120,48 @@ body:has(dialog[open]) {
 [data-slot='sheet-content'] .links {
   margin: 22px 0;
 }
-[data-slot='sheet-content'] .links a:nth-child(6) {
+[data-slot='sheet-content'] .links:not(.hub-links) a:nth-child(6) {
   margin: 0;
+}
+.links.hub-links {
+  margin: clamp(18px, 3dvh, 32px) 0 18px;
+  gap: clamp(12px, 2dvh, 22px);
+}
+.hub-section {
+  display: grid;
+  gap: 1px;
+}
+.hub-section-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 14px 5px;
+  color: #999896;
+  font-size: 10px;
+  line-height: 15px;
+  letter-spacing: .1em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.hub-section-title::after {
+  content: '';
+  height: 1px;
+  background: #ffffff12;
+  flex: 1;
+}
+.hub-links a {
+  min-height: clamp(40px, 5.4dvh, 46px);
+  padding-inline: 14px;
+  gap: 12px;
+}
+@media (max-height: 740px) {
+  .links.hub-links {
+    gap: 10px;
+    margin-block: 14px;
+  }
+  .hub-section-title {
+    margin-bottom: 2px;
+  }
 }
 [data-slot='command-item'],
 [data-slot='select-item'] {

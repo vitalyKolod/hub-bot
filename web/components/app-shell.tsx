@@ -34,17 +34,41 @@ import { haptic, initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram
 import { productQuery, Workspace, useData, initials, useHub } from '@/lib/data'
 import type { User, Team } from '@/lib/types'
 import { ErrorState, PageSkeleton } from './ui'
-const nav = [
-  ['/', 'Главная', House],
-  ['/teams', 'Команды', UsersRound],
-  ['/subscriptions', 'Подписки', Layers3],
-  ['/catalog', 'Каталог', LayoutGrid],
-  ['/payments', 'Платежи', ReceiptText],
-  ['/guide', 'Инструкции', BookOpen],
-  ['/support', 'Поддержка', Headphones],
-  ['/profile', 'Профиль', CircleUserRound],
-  ['/admin', 'Админка', ShieldCheck],
+const navGroups = [
+  {
+    title: 'Кабинет',
+    items: [
+      ['/', 'Главная', House],
+      ['/teams', 'Команды', UsersRound],
+      ['/subscriptions', 'Подписки', Layers3],
+    ],
+  },
+  {
+    title: 'Покупки',
+    items: [
+      ['/catalog', 'Каталог', LayoutGrid],
+      ['/payments', 'Платежи', ReceiptText],
+    ],
+  },
+  {
+    title: 'Помощь и общение',
+    items: [
+      ['/guide', 'Инструкции', BookOpen],
+      ['/support', 'Поддержка', Headphones],
+    ],
+    community: true,
+  },
+  {
+    title: 'Аккаунт',
+    items: [
+      ['/profile', 'Профиль', CircleUserRound],
+      ['/admin', 'Админка', ShieldCheck],
+    ],
+  },
 ] as const
+type NavItem = (typeof navGroups)[number]['items'][number]
+const nav = navGroups.flatMap<NavItem>((group) => group.items)
+const dockRoutes = new Set(['/', '/teams', '/subscriptions', '/catalog', '/profile'])
 const crmNav = [
   ['/admin', 'Обзор CRM', LayoutDashboard, ''],
   ['/admin/users', 'Пользователи', CircleUserRound, 'users.view'],
@@ -118,45 +142,52 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
         })}
       </nav>
     )
+  function renderItem([href, label, Icon]: NavItem) {
+    if (href === '/admin' && !me.permissions.length) return null
+    if (mobile && href === '/profile' && path.startsWith('/admin') && me.permissions.length)
+      return (
+        <AdminAccount key={href}>
+          <ShieldCheck size={20} />
+          Профиль
+        </AdminAccount>
+      )
+    return (
+      <Link
+        key={href}
+        href={href}
+        aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}
+        onClick={() => {
+          haptic()
+          if (!mobile) close?.()
+        }}
+      >
+        {mobile && href === '/profile' && me.avatarUrl ? (
+          <Image alt="" unoptimized className="rounded-full" src={me.avatarUrl} width={21} height={21} />
+        ) : (
+          <Icon size={20} />
+        )}
+        <NavigationPending />
+        {label}
+        {href === '/support' && <SupportCount />}
+      </Link>
+    )
+  }
+  if (mobile)
+    return <nav className="dock">{nav.filter(([href]) => dockRoutes.has(href)).map(renderItem)}</nav>
   return (
-    <nav className={mobile ? 'dock' : 'links'}>
-      {nav.map(([href, label, Icon], i) => {
-        if ((href === '/admin' && !me.permissions.length) || (mobile && i > 3 && href !== '/profile'))
-          return null
-        if (mobile && href === '/profile' && path.startsWith('/admin') && me.permissions.length)
-          return (
-            <AdminAccount key={href}>
-              <ShieldCheck size={20} />
-              Профиль
-            </AdminAccount>
-          )
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}
-            onClick={() => {
-              haptic()
-              if (!mobile) close?.()
-            }}
-          >
-            {mobile && href === '/profile' && me.avatarUrl ? (
-              <Image alt="" unoptimized className="rounded-full" src={me.avatarUrl} width={21} height={21} />
-            ) : (
-              <Icon size={20} />
-            )}
-            <NavigationPending />
-            {label}
-            {href === '/support' && <SupportCount />}
-          </Link>
-        )
-      })}
-      {!mobile && (
-        <a href={me.communityUrl} target="_blank" rel="noreferrer">
-          <Radio size={20} />
-          ХАБ Комьюнити
-        </a>
-      )}
+    <nav className="links hub-links" aria-label="Меню HUB">
+      {navGroups.map((group) => (
+        <div key={group.title} className="hub-section" role="group" aria-label={group.title}>
+          <div className="hub-section-title" aria-hidden="true">{group.title}</div>
+          {group.items.map(renderItem)}
+          {'community' in group && (
+            <a href={me.communityUrl} target="_blank" rel="noreferrer">
+              <Radio size={20} />
+              ХАБ Комьюнити
+            </a>
+          )}
+        </div>
+      ))}
     </nav>
   )
 }
