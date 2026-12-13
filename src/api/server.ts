@@ -343,7 +343,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       const receipt = path.match(/^\/api\/admin\/payments\/([a-f0-9]{24})\/receipt$/i)
       if (receipt && request.method === 'GET') {
         if (!adminRequired('payments.view')) return
-        return await streamFile(telegram, (await getPayment(receipt[1]))?.receipt?.telegramFileId, response)
+        const payment = await getPayment(receipt[1])
+        return await streamFile(telegram, payment?.receipt?.telegramFileId, response, 'receipt')
       }
 
       if (path === '/api/admin/payments' && request.method === 'GET') {
