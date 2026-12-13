@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type PointerEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -429,6 +429,79 @@ function excerpt(m: SupportMessage) {
     'Вложение'
   )
 }
+const chatDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+const chatTime = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' })
+
+function grouped(a: SupportMessage, b?: SupportMessage) {
+  if (!b || a.senderType === 'system' || a.senderType !== b.senderType || a.senderId !== b.senderId)
+    return false
+  const first = new Date(a.createdAt)
+  const second = new Date(b.createdAt)
+  return Math.abs(+first - +second) <= 300000 && first.toDateString() === second.toDateString()
+}
+
+function MessageText({ text }: { text: string }) {
+  // Only public web links. Keep line breaks and trailing punctuation outside the link.
+  const parts = text.split(/(\b(?:https?:\/\/|www\.|t\.me\/)[^\s<>"«»]+)/giu)
+  return parts.map((part, index) => {
+    if (index % 2 === 0) return part
+    let label = part.replace(/[.,!?;:…]+$/u, '')
+    if (label.endsWith(')') && !label.includes('(')) label = label.slice(0, -1)
+    const href = /^https?:/i.test(label) ? label : 'https://' + label
+    if (!URL.canParse(href)) return part
+    return (
+      <Fragment key={index}>
+        <a href={href} target="_blank" rel="noopener noreferrer">
+          {label}
+        </a>
+        {part.slice(label.length)}
+      </Fragment>
+    )
+  })
+}
+
+function useReplySwipe() {
+  const start = useRef<{ id: number; x: number; y: number } | null>(null)
+
+  function reset(el: HTMLElement) {
+    start.current = null
+    el.style.removeProperty('--swipe')
+    delete el.dataset.dragging
+  }
+
+  return {
+    onPointerDown(e: PointerEvent<HTMLDivElement>) {
+      if (e.pointerType === 'mouse' || !e.isPrimary || (e.target as Element).closest('button, video, audio'))
+        return
+      start.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    },
+    onPointerMove(e: PointerEvent<HTMLDivElement>) {
+      const from = start.current
+      if (!from || from.id !== e.pointerId) return
+      const el = e.currentTarget
+      const dx = from.x - e.clientX
+      const dy = Math.abs(e.clientY - from.y)
+      if (!el.dataset.dragging) {
+        if (Math.max(Math.abs(dx), dy) < 9) return
+        if (dx < dy * 1.5 || dx <= 0) return reset(el)
+        el.setPointerCapture(e.pointerId)
+      }
+      el.dataset.dragging = dx >= 52 ? 'ready' : 'moving'
+      el.style.setProperty('--swipe', -Math.min(68, Math.max(0, dx)) + 'px')
+    },
+    onPointerCancel(e: PointerEvent<HTMLDivElement>) {
+      if (start.current?.id === e.pointerId) reset(e.currentTarget)
+    },
+    onPointerUp(e: PointerEvent<HTMLDivElement>) {
+      if (start.current?.id !== e.pointerId) return
+      const el = e.currentTarget
+      const ready = el.dataset.dragging === 'ready'
+      reset(el)
+      if (ready) el.querySelector<HTMLButtonElement>('.reply')?.click()
+    },
+  }
+}
+
 function ConversationView({ id, admin = false, onNew }: { id: string; admin?: boolean; onNew?: () => void }) {
   const client = useQueryClient()
   const [draft] = useState(() =>
@@ -448,6 +521,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
       draft ? 'Обращение создано. Проверь переписку и повтори отправку, если сообщения нет.' : '',
     ),
     [locked, lock] = useState(false)
+  const swipe = useReplySwipe()
   const [answer, reply] = useState<SupportMessage>()
   const send = useMutation({
     mutationFn: async (text: string) =>
@@ -545,6 +619,8 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
   const t = query.data,
     open = t.status === 'open',
     canReply = !admin || me.permissions.includes('support.reply')
+  const author = (m: SupportMessage) =>
+    m.senderType === own ? 'Вы' : m.senderType === 'admin' ? 'Поддержка HUB' : t.person?.fio || 'Клиент'
   const action = () => change.mutate({ path: path + (open ? '/close' : '/reopen') })
   return (
     <div className={admin ? 'support-layout' : ''}>
@@ -573,79 +649,94 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
         <div ref={list} className="chat" role="log" aria-label="Переписка">
           <div className="message-list">
             <OpeningNotice ticket={t} topics={topics.data} empty={!messages.length && open} admin={admin} />
-            {messages.map((m) => {
+            {messages.map((m, index) => {
               const parent = m.replyTo ? byId.get(m.replyTo) : undefined,
                 mine = m.senderType === own
+              const previous = messages[index - 1]
+              const date = new Date(m.createdAt)
+              const day = chatDay.format(date)
+              const joined = grouped(m, previous)
+              const last = !grouped(m, messages[index + 1])
+              const system = m.senderType === 'system'
               return (
-                <div
-                  key={m.id}
-                  tabIndex={-1}
-                  id={'msg-' + m.id}
-                  className={'bubble ' + (mine ? 'mine' : '')}
-                  data-incoming={!mine && !m.readAt && m.senderType !== 'system' ? m.id : undefined}
-                >
-                  {parent && (
-                    <button
-                      type="button"
-                      className="quoted"
-                      onClick={() => {
-                        const target = document.getElementById('msg-' + parent.id)
-                        target?.scrollIntoView({ block: 'center', behavior: 'instant' })
-                        target?.focus({ preventScroll: true })
-                      }}
-                    >
-                      <strong>{parent.senderType === 'admin' ? 'Поддержка' : 'Клиент'}</strong>
-                      {excerpt(parent)}
-                    </button>
+                <Fragment key={m.id}>
+                  {(!previous || chatDay.format(new Date(previous.createdAt)) !== day) && (
+                    <time className="chat-day" dateTime={m.createdAt}>
+                      {day}
+                    </time>
                   )}
-                  {m.attachments.map((a, i) => (
-                    <Media
-                      key={i}
-                      path={path + '/files/' + m.id + '/' + i}
-                      type={a.type}
-                      name={a.fileName || 'Вложение'}
-                    />
-                  ))}
-                  {m.text && <p className="whitespace-pre-wrap">{m.text}</p>}
-                  <small>
-                    {m.senderType === 'admin'
-                      ? 'Поддержка'
-                      : m.senderType === 'system'
-                        ? 'HUB'
-                        : admin
-                          ? t.person?.fio || 'Клиент'
-                          : 'Ты'}{' '}
-                    ·{' '}
-                    {new Date(m.createdAt).toLocaleString('ru-RU', {
-                      day: 'numeric',
-                      month: 'short',
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                    {mine && (
-                      <span
-                        role="img"
-                        aria-label={m.readAt ? 'Прочитано' : 'Отправлено'}
-                        title={m.readAt ? 'Прочитано в HUB' : 'Отправлено'}
-                      >
-                        {m.readAt ? <CheckCheck size={16} /> : <Check size={15} />}
+                  <div
+                    tabIndex={-1}
+                    id={'msg-' + m.id}
+                    className={system ? 'chat-event' : mine ? 'bubble mine' : 'bubble'}
+                    {...(!system && open && canReply ? swipe : {})}
+                    data-joined={joined || undefined}
+                    data-last={last || undefined}
+                    data-incoming={!mine && !m.readAt && m.senderType !== 'system' ? m.id : undefined}
+                  >
+                    {!system && open && canReply && (
+                      <span className="swipe-arrow" aria-hidden="true">
+                        <Reply size={18} />
                       </span>
                     )}
-                    {open && canReply && (
+                    {!mine && !system && !joined && <strong className="chat-author">{author(m)}</strong>}
+                    {parent && (
                       <button
-                        className="reply"
-                        aria-label={'Ответить на «' + excerpt(m) + '»'}
-                        title="Ответить"
+                        type="button"
+                        className="quoted"
                         onClick={() => {
-                          reply(m)
-                          form.current?.querySelector('textarea')?.focus()
+                          const target = document.getElementById('msg-' + parent.id)
+                          target?.scrollIntoView({ block: 'center', behavior: 'instant' })
+                          target?.focus({ preventScroll: true })
                         }}
                       >
-                        <Reply size={16} />
+                        <strong>{author(parent)}</strong>
+                        {excerpt(parent)}
                       </button>
                     )}
-                  </small>
-                </div>
+                    {m.attachments.map((a, i) => (
+                      <div className="bubble-media" key={i}>
+                        <Media
+                          path={path + '/files/' + m.id + '/' + i}
+                          type={a.type}
+                          name={a.fileName || 'Вложение'}
+                        />
+                      </div>
+                    ))}
+                    {m.text && (
+                      <p className="bubble-text">
+                        <MessageText text={m.text} />
+                      </p>
+                    )}
+                    <small>
+                      <time dateTime={m.createdAt} title={day}>
+                        {chatTime.format(date)}
+                      </time>
+                      {mine && (
+                        <span
+                          role="img"
+                          aria-label={m.readAt ? 'Прочитано' : 'Отправлено'}
+                          title={m.readAt ? 'Прочитано в HUB' : 'Отправлено'}
+                        >
+                          {m.readAt ? <CheckCheck size={16} /> : <Check size={15} />}
+                        </span>
+                      )}
+                      {!system && open && canReply && (
+                        <button
+                          className="reply"
+                          aria-label={'Ответить на «' + excerpt(m) + '»'}
+                          title="Ответить"
+                          onClick={() => {
+                            reply(m)
+                            form.current?.querySelector('textarea')?.focus()
+                          }}
+                        >
+                          <Reply size={16} />
+                        </button>
+                      )}
+                    </small>
+                  </div>
+                </Fragment>
               )
             })}
             {!open && <ClosedNotice ticket={t} admin={admin} />}
@@ -693,9 +784,10 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
               </div>
             )}
             {answer && (
-              <div className="replying">
+              <div className="replying" role="status">
+                <Reply size={18} aria-hidden="true" />
                 <div className="quoted">
-                  <strong>Ответ на сообщение</strong>
+                  <strong>{author(answer)}</strong>
                   {excerpt(answer)}
                 </div>
                 <button type="button" aria-label="Отменить ответ" onClick={() => reply(undefined)}>
