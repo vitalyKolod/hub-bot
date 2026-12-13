@@ -219,21 +219,24 @@
   min-height: 195px;
 }
 .payment-ring {
-  width: min(100%, 196px);
+  width: min(100%, 214px);
+  background: radial-gradient(circle, #252525, #191919 42%, transparent 43%);
   justify-self: center;
   aspect-ratio: 1;
   position: relative;
 }
 .payment-ring .recharts-sector {
   cursor: pointer;
-  transition: opacity .16s;
+  transition: opacity .2s, filter .2s, transform .2s;
+  transform-origin: center;
 }
 .payment-ring .recharts-sector:hover {
-  opacity: .8;
+  transform: scale(1.035);
+  filter: brightness(1.22);
 }
 .payment-ring button {
   position: absolute;
-  inset: 18%;
+  inset: 23%;
   display: grid;
   place-content: center;
   color: var(--muted);
@@ -255,12 +258,42 @@
   align-items: center;
   text-align: left;
   gap: 9px;
-  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: 12px;
   font-size: 13px;
-  border-bottom: 1px solid var(--line);
 }
-.method-list button:last-child {
-  border: none;
+.method-list button[data-selected='true'] {
+  background: #222;
+}
+.method-track {
+  grid-column: 1/-1;
+  background: #303030;
+  border-radius: 5px;
+  height: 5px;
+  overflow: hidden;
+}
+.method-track div {
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .method-track div {
+    animation: method-fill .7s ease-out;
+    transition: width .45s ease-out;
+  }
+  .payment-ring strong {
+    animation: method-in .22s ease-out;
+  }
+  @keyframes method-fill {
+    from { transform: scaleX(0); }
+  }
+  @keyframes method-in {
+    from { opacity: 0; transform: translateY(3px); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .payment-ring .recharts-sector { transition: none; }
 }
 .method-list span {
   font-size: 12px;

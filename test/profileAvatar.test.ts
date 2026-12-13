@@ -34,3 +34,24 @@ test('only the current user’s Telegram photo is returned, with no public URL o
   assert.equal(response.headers.get('content-type'), 'image/jpeg')
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes)
 })
+
+test('directory photos require users.view and an existing HUB user', async (t) => {
+  process.env.ADMIN_IDS = '10101'
+  const telegram = new Api('123456:isolated-test')
+  t.mock.method(UserModel, 'findOne', async () => ({ reg: 'done' }))
+  t.mock.method(UserModel, 'exists', async ({ telegramId }) => telegramId === 30303)
+  const photos = t.mock.method(telegram, 'getUserProfilePhotos', async () => ({ photos: [] }))
+  const server = createApiServer({ botToken: telegram.token, allowDevAuth: true, port: 0 }, telegram)
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  t.after(() => server.close())
+  const address = server.address()
+  assert.ok(address && typeof address !== 'string')
+  const get = (viewer: number, target: number) =>
+    fetch('http://127.0.0.1:' + address.port + '/api/admin/users/' + target + '/avatar',
+      { headers: { authorization: 'dev ' + viewer } })
+  assert.equal((await get(20202, 30303)).status, 403)
+  assert.equal((await get(10101, 40404)).status, 404)
+  assert.equal(photos.mock.callCount(), 0)
+  assert.equal((await get(10101, 30303)).status, 204)
+  assert.equal(photos.mock.calls[0]?.arguments[0], 30303)
+})

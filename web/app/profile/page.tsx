@@ -1,9 +1,10 @@
 'use client'
+import { UserAvatar } from '@/components/user-avatar'
 import { Logout } from '@/components/login'
 import { Input } from '@/components/ui/input'
 import { Check, UserRound } from 'lucide-react'
 import { Heading } from '@/components/dashboard'
-import { useAction, useHub, initials } from '@/lib/data'
+import { useAction, useHub } from '@/lib/data'
 import { useToast } from '@/components/toast'
 export default function Profile() {
   const { me, teams } = useHub(),
@@ -14,7 +15,7 @@ export default function Profile() {
       <Heading title="Профиль" tools={false} />
       <div className="profile-grid">
         <section className="card panel text-center">
-          <div className="avatar big">{initials(me.fio || me.username || 'H')}</div>
+          <UserAvatar size="big" />
           <h2 className="justify-center mt-4">{me.fio}</h2>
           <p className="muted mt-2">{me.username ? '@' + me.username : 'Telegram'}</p>
           <div className="row mt-6 between border-t border-white/10">

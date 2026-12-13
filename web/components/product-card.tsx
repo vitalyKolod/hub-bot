@@ -18,12 +18,13 @@ export function price(product: Product) {
 }
 
 export function CartAction({ product, compact = false }: { product: Product; compact?: boolean }) {
-  const { team } = useHub(),
+  const { team, openCart } = useHub(),
     toast = useToast()
   const toggle = useAction(() => toast(added ? 'Убрано из корзины' : 'Добавлено в корзину', 'cart'))
-  if (!product.cartable || team?.viewerRole !== 'owner') return null
-  const added = team.cart.find((i) => i.product === product.id)
-  const label = added ? 'Убрать из корзины' : 'Добавить в корзину'
+  if (!product.cartable) return null
+  const owner = team?.viewerRole === 'owner'
+  const added = owner && team.cart.find((i) => i.product === product.id)
+  const label = !owner ? 'Выбрать команду для корзины' : added ? 'Убрать из корзины' : 'Добавить в корзину'
   return (
     <Button
       variant="ghost"
@@ -33,7 +34,7 @@ export function CartAction({ product, compact = false }: { product: Product; com
       aria-label={label + ' · ' + product.name}
       title={label}
       disabled={toggle.isPending}
-      onClick={() =>
+      onClick={!owner ? openCart : () =>
         toggle.mutate({
           path: '/api/teams/' + team.id + '/cart',
           body: added ? { remove: added.id } : { product: product.id },
@@ -45,7 +46,7 @@ export function CartAction({ product, compact = false }: { product: Product; com
         ? added && <Check className="cart-tick size-3.5" strokeWidth={3} />
         : added
           ? 'Убрать из корзины'
-          : 'В корзину'}
+          : owner ? 'В корзину' : 'Выбрать команду для корзины'}
     </Button>
   )
 }
@@ -81,13 +82,14 @@ export function ProductCard({ product: p, sub }: { product: Product; sub?: Subsc
   const { team } = useHub()
   const active = sub?.status === 'active',
     pending = sub?.status === 'pending'
+  const available = p.cartable && !pending && (!active || (sub.daysLeft ?? Infinity) <= 14)
   const buy = p.cartable && team?.viewerRole === 'owner' && !active
   const href = p.id === 'other' ? '/support' : '/catalog/' + p.id
   return (
     <article className="card panel product" style={tint(p.id)}>
       <div className="between">
         <ProductIcon id={p.id} />
-        {buy && !pending && <CartAction product={p} compact />}
+        {available && <CartAction product={p} compact />}
       </div>
       <h2>
         <Link href={href}>{p.name}</Link>

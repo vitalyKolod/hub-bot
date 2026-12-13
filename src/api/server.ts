@@ -121,8 +121,13 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
       }
-      if (path === '/api/me/avatar' && request.method === 'GET') {
-        const { photos } = await telegram.getUserProfilePhotos(uid, { limit: 1 })
+      const avatar = path.match(/^\/api\/admin\/users\/([1-9]\d{0,15})\/avatar$/)
+      if ((path === '/api/me/avatar' || avatar) && request.method === 'GET') {
+        if (avatar && !adminRequired('users.view')) return
+        const target = avatar ? Number(avatar[1]) : uid
+        if (avatar && (!Number.isSafeInteger(target) || !(await UserModel.exists({ telegramId: target }))))
+          throw new WebError('Пользователь не найден', 404)
+        const { photos } = await telegram.getUserProfilePhotos(target, { limit: 1 })
         const photo = photos[0]?.[0]
         if (!photo) {
           response.writeHead(204, { 'cache-control': 'private, no-store' })

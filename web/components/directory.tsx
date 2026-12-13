@@ -1,9 +1,10 @@
 'use client'
+import { UserAvatar } from './user-avatar'
 import { useEffect, useState } from 'react'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, ExternalLink, History } from 'lucide-react'
 import { api } from '@/lib/api'
-import { initials, useHub } from '@/lib/data'
+import { useHub } from '@/lib/data'
 import { Heading } from './dashboard'
 import { SearchBox, Choice } from './controls'
 import { ErrorState, EmptyState } from './ui'
@@ -115,7 +116,7 @@ function Details({ row: r }: { row: Row }) {
   return (
     <>
       <div className="identity">
-        <span className="avatar">{initials(r.fio || r.username || 'H')}</span>
+        <UserAvatar id={r.telegramId} name={r.fio || r.username} />
         <div>
           <strong>{r.fio || r.username || 'Пользователь'}</strong>
           <small>ID {r.telegramId}</small>
