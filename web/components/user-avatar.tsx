@@ -1,6 +1,6 @@
 'use client'
 import Image from 'next/image'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { initials, useHub } from '@/lib/data'
 import { fetchFile } from './flow'
@@ -32,20 +32,35 @@ async function loadPhoto(path: string, signal: AbortSignal) {
   })
 }
 
-export function UserAvatar({ id, name, size = 'normal' }: {
+export function UserAvatar({ id, name, scope, size = 'normal' }: {
+  scope?: string
   id?: number
   name?: string
   size?: 'small' | 'normal' | 'big'
 }) {
   const { me } = useHub()
-  const own = !id || id === me.telegramId
+  const own = id === me.telegramId || (id === undefined && !name)
+  const element = useRef<HTMLSpanElement>(null)
+  const [visible, show] = useState(own)
+  useEffect(() => {
+    if (visible || !element.current) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        show(true)
+        observer.disconnect()
+      }
+    }, { rootMargin: '180px' })
+    observer.observe(element.current)
+    return () => observer.disconnect()
+  }, [visible])
   const [failed, setFailed] = useState<string>()
   const direct = own && me.avatarUrl !== failed ? me.avatarUrl : null
-  const path = own ? '/api/me/avatar' : '/api/admin/users/' + id + '/avatar'
+  const directory = me.permissions.includes('users.view')
+  const path = own ? '/api/me/avatar' : directory ? '/api/admin/users/' + id + '/avatar' : scope
   const photo = useQuery({
     queryKey: ['telegram-photo', me.telegramId, path],
-    enabled: !direct && (own || me.permissions.includes('users.view')),
-    queryFn: ({ signal }) => queuedPhoto(path, signal),
+    enabled: !!path && visible && !direct && (own || !!id),
+    queryFn: ({ signal }) => queuedPhoto(path!, signal),
     staleTime: (query) => query.state.data ? 'static' : 120000,
     refetchInterval: false,
     refetchOnWindowFocus: false,
@@ -55,10 +70,10 @@ export function UserAvatar({ id, name, size = 'normal' }: {
   const label = own ? me.fio || me.username || 'Профиль' : name
   const width = size === 'big' ? 84 : size === 'small' ? 21 : 41
   return (
-    <span className={'avatar user-photo ' + (size === 'small' ? 'avatar-small' : size)} aria-hidden>
+    <span ref={element} className={'avatar user-photo ' + (size === 'small' ? 'avatar-small' : size)} aria-hidden>
       {src && src !== failed ? (
         <Image src={src} width={width} height={width} alt="" unoptimized onError={() => setFailed(src)} />
-      ) : label ? initials(label) : '#'}
+      ) : initials(label || '') || 'Х'}
     </span>
   )
 }

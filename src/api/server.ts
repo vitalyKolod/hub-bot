@@ -41,7 +41,7 @@ import {
   verifyTelegramWebAppInitData,
 } from './auth/telegramWebAppAuth.js'
 import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
-import { clientAction, purchases, WebError } from './client.js'
+import { clientAction, purchases, requireTeam, WebError } from './client.js'
 import { SUPPORT_CATEGORIES, SUPPORT_ISSUES, type SupportCategory } from '../services/supportContext.js'
 import { closeSupportTicket, reopenSupportTicket } from '../services/support.service.js'
 import { isTeamMember } from './auth/teamAccess.js'
@@ -130,9 +130,24 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 201, { data: { ok: true } })
       }
       const avatar = path.match(/^\/api\/admin\/users\/([1-9]\d{0,15})\/avatar$/)
-      if ((path === '/api/me/avatar' || avatar) && request.method === 'GET') {
+      const memberPhoto = path.match(/^\/api\/teams\/([a-f0-9]{24})\/members\/([1-9]\d{0,15})\/avatar$/i)
+      const chatPhoto = path.match(/^\/api\/(admin\/support|support\/conversations)\/([a-f0-9]{24})\/avatars\/([1-9]\d{0,15})$/i)
+      if ((path === '/api/me/avatar' || avatar || memberPhoto || chatPhoto) && request.method === 'GET') {
         if (avatar && !adminRequired('users.view')) return
-        const target = avatar ? Number(avatar[1]) : uid
+        const target = Number(avatar?.[1] || memberPhoto?.[2] || chatPhoto?.[3] || uid)
+        if (memberPhoto) {
+          const team = await requireTeam(memberPhoto[1], uid)
+          if (!Number.isSafeInteger(target) || (team.ownerId !== target && !isTeamMember(team, target)))
+            throw new WebError('Участник недоступен', 404)
+        }
+        if (chatPhoto) {
+          const admin = chatPhoto[1] === 'admin/support'
+          if (admin && !adminRequired('support.view')) return
+          const ticket = await SupportTicketModel.findOne({ _id: chatPhoto[2], ...(admin ? {} : { userId: uid }) })
+          if (!ticket || !Number.isSafeInteger(target) || (target !== ticket.userId &&
+              !(await SupportMessageModel.exists({ ticketId: ticket._id, senderId: target, senderType: 'admin' }))))
+            throw new WebError('Участник недоступен', 404)
+        }
         if (avatar && (!Number.isSafeInteger(target) || !(await UserModel.exists({ telegramId: target }))))
           throw new WebError('Пользователь не найден', 404)
         const { photos } = await telegram.getUserProfilePhotos(target, { limit: 1 })

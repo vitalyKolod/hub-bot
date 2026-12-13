@@ -66,3 +66,9 @@ export function initials(name: string) {
     .join('')
     .toUpperCase()
 }
+
+export function teamInitials(name: string) {
+  const letters = name.split(/[\s·,]+/).flatMap((word) => word.match(/\p{L}/u) ?? [])
+  if (!letters.length) return name.match(/\p{N}/u)?.[0] ?? '?'
+  return (letters[0] + (letters.length > 1 ? letters[letters.length - 1] : '')).toUpperCase()
+}

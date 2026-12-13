@@ -69,7 +69,19 @@ export type OrderSummary = {
   transfer?: { method: string; details: string; receiver?: string }
 }
 
+type CardPerson = { id: number; name: string; username?: string | null }
+export type AdminCard =
+  | { kind: 'user'; person: CardPerson; city?: string | null; church?: string | null; registered: boolean
+      teams: { name: string; owner: boolean }[] }
+  | { kind: 'team'; name: string; owner: CardPerson; members: CardPerson[]
+      devices: string[]; products: { id: string; name: string; status: string; days?: number
+        expiry?: string; flow?: number; login?: string; password?: string; chat?: boolean }[] }
+
 export type UiState = {
+  card?: AdminCard
+  fields?: { title: string; product?: string; permission: string; personId?: number; rows: {
+    label: string; value: string; callback?: string; secret?: boolean; draft?: string; menu?: boolean
+  }[] }
   order?: OrderSummary
   receiptSubmitted?: boolean
   userId: number

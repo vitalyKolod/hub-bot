@@ -200,6 +200,17 @@ export function checkBotEnvironment() {
   if (keys.some((key) => !process.env[key])) throw new WebError('Сценарии бота не настроены на сервере', 503)
 }
 
+function serializeFields(flow: Workflow, buttons: Step['buttons']) {
+  const fields = flow.ui.fields
+  if (!fields) return
+  return {
+    ...fields,
+    rows: fields.rows.map(({ callback, ...row }) => ({
+      ...row, index: callback ? buttons.findIndex(b => b.callback_data === callback) : -1,
+    })),
+  }
+}
+
 export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<string, unknown>) {
   const uid = user.id
   if (!body || typeof body !== 'object') throw new WebError('Некорректный запрос')
@@ -234,11 +245,34 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
         throw new WebError('Состав или стоимость корзины изменились. Открой заказ заново.', 409)
       input = await nextInput(api, flow, body)
     }
+    // Only the current server-issued edit button can submit an inline value.
+    const field = input.callback && flow.ui.fields?.rows.find(r => r.callback === input.callback)
+    if (field && !field.menu && body.value !== undefined) {
+      if (typeof body.value !== 'string' || !body.value.trim() || body.value.length > 4000)
+        throw new WebError('Проверь значение поля')
+    } else if (body.value !== undefined) {
+      const match = input.callback?.match(/^ap:(?:u:([1-9]\d*):edit:(fio|city|church)|t:([a-f0-9]{24}):edit:name)$/)
+      if (!match || !flow.ui.card || body.entry !== undefined) throw new WebError('Поле недоступно', 403)
+      const value = typeof body.value === 'string' ? body.value.trim() : ''
+      if (!value || value.length > 150 || /[\r\n]/.test(value)) throw new WebError('Введи от 1 до 150 символов')
+      const access = await getAdminAccess(uid)
+      if (!access?.permissions.includes(match[1] ? 'users.edit' : 'teams.edit'))
+        throw new WebError('Недостаточно прав', 403)
+      const admin = await import('../services/adminPanel.service.js')
+      if (match[1]) await admin.adminUpdateUserField(Number(match[1]), match[2] as 'fio' | 'city' | 'church', value, uid)
+      else await admin.adminUpdateTeamName(match[3], value, uid)
+      input = { callback: match[1] ? 'ap:u:' + match[1] : 'ap:t:' + match[3] }
+    }
     flows.delete(uid)
+    delete flow.ui.card
+    delete flow.ui.fields
     // The Telegram runtime is optional for API reads and loads only for interactive flows.
     checkBotEnvironment()
     const adapter: { runStep: Runner } = await import(new URL('../adapters/web.js', import.meta.url).href)
     flow.step = await adapter.runStep(api, user, flow, input)
+    if (field && typeof body.value === 'string' && inputMode(flow) === 'text') {
+      flow.step = await adapter.runStep(api, user, flow, { text: body.value.trim() })
+    }
     if (flow.start.entry === 'broadcast') {
       if (input.callback === 'admin:broadcast:cancel' || input.callback === 'admin:broadcast')
         flow.session.adminMode = undefined
@@ -262,6 +296,8 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     const receipt = inputMode(flow) === 'receipt'
     return {
       text,
+      card: flow.ui.card,
+      fields: serializeFields(flow, buttons),
       pagination: flow.step.pagination,
       order:
         order && (buttons.length || receipt || flow.ui.receiptSubmitted)
@@ -278,9 +314,16 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       media: media?.type,
       spoilers,
       buttons: buttons.map(({ text, url, callback_data }, index) => ({
-        kind: order && callback_data ? paymentOption(callback_data) : undefined,
+        kind: flow.ui.card && callback_data
+          ? callback_data.startsWith('dv:team_devices:') ? 'devices'
+            : callback_data.startsWith('y360:user:') ? 'yandex'
+            : callback_data.match(/^ap:[ut]:[^:]+:(.+)$/)?.[1] ||
+              (/^ap:t:[a-f0-9]{24}$/.test(callback_data) ? 'team' : 'back')
+          : order && callback_data ? paymentOption(callback_data) : undefined,
         text,
         index,
+        ...(flow?.start.entry === 'admins' && /^ap:admin:[1-9]\d*$/.test(callback_data || '') &&
+          { personId: Number(callback_data?.split(':')[2]) }),
         url: url && (/^\/[a-z/]*$/.test(url) || /^(https?:\/\/|tg:\/\/)/i.test(url)) ? url : undefined,
       })),
     }

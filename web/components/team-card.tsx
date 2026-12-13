@@ -1,11 +1,11 @@
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import type { Team } from '@/lib/types'
-import { count, initials } from '@/lib/data'
+import { count, teamInitials } from '@/lib/data'
 export function TeamCard({ team }: { team: Team }) {
   return (
     <Link href={'/teams/' + team.id} className="row">
-      <span className="avatar">{initials(team.name)}</span>
+      <span className="avatar">{teamInitials(team.name)}</span>
       <div className="grow">
         <strong>{team.name}</strong>
         <small>

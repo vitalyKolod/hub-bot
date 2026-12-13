@@ -45,7 +45,7 @@ export type Order = {
   extension?: boolean
   transfer?: { method: string; details: string; receiver?: string }
 }
-export type Option = { text: string; index: number; kind?: string; url?: string }
+export type Option = { personId?: number; text: string; index: number; kind?: string; url?: string }
 const stages = [
   { title: 'Заказ', Icon: ShoppingBag },
   { title: 'Способ', Icon: Wallet },

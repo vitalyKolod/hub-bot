@@ -140,6 +140,33 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.equal((await call('/admin/overview', session)).status, 403)
   await AdminAccessModel.create({ telegramId: id, role: 'admin', permissions: ['users.view'] })
   assert.equal((await call('/admin/overview', session)).data.users, 1)
+  const flow = (body: object) => call('/workflow', session, body)
+  const profile = (await flow({ entry: 'userCard', teamId: String(id) })).data
+  assert.equal(profile.card.person.id, id)
+  const city = profile.buttons.find((b: any) => b.kind === 'edit:city')
+  const edit = { token: profile.token, action: city.index, value: 'Сочи' }
+  assert.equal((await flow(edit)).status, 403)
+  await AdminAccessModel.updateOne({ telegramId: id }, { permissions: ['users.edit', 'teams.edit'] })
+  assert.equal((await flow(edit)).data.card.city, 'Сочи')
+  assert.equal((await flow(edit)).status, 409)
+  const { TeamModel } = await import('../src/models/Team.js')
+  const team = await TeamModel.create({ name: 'Команда', ownerId: id, members: [{ telegramId: id, role: 'owner' }] })
+  const card = (await flow({ entry: 'teamCard', teamId: team.id })).data
+  assert.equal(card.card.owner.id, id)
+  assert.equal(card.card.products.length, 6)
+  const rename = card.buttons.find((b: any) => b.kind === 'edit:name')
+  const renamed = await flow({ token: card.token, action: rename.index, value: 'Команда теста' })
+  assert.equal(renamed.data.card.name, 'Команда теста')
+  await TeamModel.deleteOne({ _id: team._id })
+  await AdminAccessModel.updateOne({ telegramId: id }, { permissions: ['subscriptions.edit'] })
+  const products = (await flow({ entry: 'subscriptions' })).data
+  const product = (await flow({ token: products.token, action: 0 })).data
+  const price = product.fields.rows[0]
+  assert.equal(price.label, 'Цена, ₽')
+  assert.ok(price.index >= 0)
+  const preview = (await flow({ token: product.token, action: price.index, value: '730' })).data
+  assert.match(preview.text, /Новая цена/)
+  assert.ok(preview.buttons.some((b: any) => b.text.includes('Всё верно')))
   await AdminAccessModel.updateOne({ telegramId: id }, { active: false })
   assert.equal((await call('/admin/overview', session)).status, 403)
   await call('/me', session, { fio: 'Тестовый участник', city: 'Москва', church: 'Новая жизнь' })

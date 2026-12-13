@@ -2,6 +2,8 @@
 // Экраны и обработка callback/текста для админ-панели.
 // Подключение — см. WIRING.md (несколько вставок в bot.ts).
 
+import { webNavigation } from '../state/ui.js'
+import { UserModel } from '../models/User.js'
 import { InlineKeyboard, type Context } from 'grammy'
 import { handleTutorialAdminCallback } from './tutorialAdmin.handlers.js'
 import { FormattedString } from '@grammyjs/parse-mode'
@@ -378,14 +380,20 @@ async function showSubscriptions(ctx: Context) {
 async function showSubscription(ctx: Context, id: string) {
   const product = subscriptionProduct(id)
   const kb = new InlineKeyboard()
-  if (product.cartable) kb.text('✏️ Редактировать', apCb('sub', id, 'edit')).row()
+  const web = webNavigation.getStore()
+  if (product.cartable) kb.text('✏️ Редактировать', apCb('sub', id, web ? 'price' : 'edit')).row()
   kb.text('👥 Команды', apCb('subteams', id, 0)).row()
   kb.text('‹ Подписки', apCb('subs'))
   const price = product.priceRub === null ? 'отдельная цена потока' : formatPricePair(product.priceRub)
+  if (web) web.fields = {
+    title: product.name, product: id, permission: 'subscriptions.edit',
+    rows: [{ label: 'Цена, ₽', value: price, draft: String(product.priceRub ?? ''), callback: apCb('sub', id, 'price') }],
+  }
   await render(ctx, `${product.name}\n\nЦена: ${price}`, kb, false)
 }
 
 async function showSubscriptionEdit(ctx: Context, id: string) {
+  if (webNavigation.getStore()) return showSubscription(ctx, id)
   const product = subscriptionProduct(id)
   if (!product.cartable || product.priceRub === null) throw new Error('Редактирование этой подписки недоступно')
   const kb = new InlineKeyboard()
@@ -436,6 +444,18 @@ async function showAdminAccessCard(ctx: Context, telegramId: number) {
   const meta = getAdminRoleDisplay(access.role)
   const canManage = await hasAdminPermission(ctx.from!.id, 'admins.manage')
   const actorIsSuper = await isSuperAdmin(ctx.from!.id)
+  const web = webNavigation.getStore()
+  if (web) web.fields = {
+    title: user?.fio || user?.username || meta.title, personId: telegramId, permission: 'admins.manage',
+    rows: [
+      { label: 'Telegram ID', value: String(telegramId) },
+      { label: 'Username', value: user?.username ? '@' + user.username.replace(/^@/, '') : '—' },
+      { label: 'Роль', value: meta.label, menu: true, callback: apCb('admin', telegramId, 'roles') },
+      { label: 'Статус', value: access.bootstrap ? 'Системный суперадмин' : access.active ? 'Активен' : 'Отключён' },
+      { label: 'Доступ', value: access.role === 'superadmin' ? 'Полный доступ' : access.role === 'consultant'
+        ? 'Только просмотр' : access.permissions.length + ' из ' + ADMIN_PERMISSIONS.length + ' разрешений' },
+    ],
+  }
   const kb = new InlineKeyboard()
   if (access.role === 'superadmin') kb.text('ℹ️ Права доступа', apCb('admin', telegramId, 'rights')).row()
   else if (access.role === 'admin') kb.text('🔐 Права доступа', apCb('admin', telegramId, 'rights')).row()
@@ -573,7 +593,15 @@ async function showWaitlistBatch(ctx: Context, flowNumber: number) {
   if (count >= capacity) {
     kb.text(`✅ Поток №${flowNumber} создал`, apCb('wait', flowNumber, 'create')).row()
   }
-  if (canEdit) kb.text('Редактировать', apCb('wait', flowNumber, 'edit')).icon('5956143844457189176').row()
+  const web = webNavigation.getStore()
+  if (web) {
+    web.fields = { title: 'Заявки на поток', product: 'propresenter', permission: 'requests.edit', rows: [
+      { label: 'Название', value: title, callback: apCb('wait', flowNumber, 'rename') },
+      { label: 'Заполнено мест', value: count + '/' + capacity },
+    ] }
+    if (canEdit) kb.text('Изменить название', apCb('wait', flowNumber, 'rename')).row()
+      .text('Удалить команду из заявок', apCb('wait', flowNumber, 'remove')).row()
+  } else if (canEdit) kb.text('Редактировать', apCb('wait', flowNumber, 'edit')).icon('5956143844457189176').row()
   kb.text('‹ К заявкам', apCb('wait'))
   const text =
     `📋 ${title}\n\n` +
@@ -751,6 +779,12 @@ async function showUserCard(
   }
 
   const teams = await ap.adminGetTeamsForUser(telegramId)
+  const web = webNavigation.getStore()
+  if (web) web.card = {
+    kind: 'user', person: { id: telegramId, name: user.fio || '', username: user.username },
+    city: user.city, church: user.church, registered: user.reg === 'done',
+    teams: teams.map(t => ({ name: t.name, owner: t.ownerId === telegramId })),
+  }
   const teamsText = teams.length
     ? teams.map((t) => `• ${escapeMd(t.name)}${t.ownerId === telegramId ? ' 👑' : ''}`).join('\n')
     : '—'
@@ -1079,8 +1113,31 @@ async function showTeamCard(
     return
   }
 
-  const owner = await ap.adminGetUser(team.ownerId)
-  const devices = await listTeamDevices(teamId)
+  const [profiles, devices] = await Promise.all([
+    UserModel.find({ telegramId: { $in: [team.ownerId, ...team.members.map(m => m.telegramId)] } })
+      .select('telegramId fio username').lean(),
+    listTeamDevices(teamId),
+  ])
+  const byId = new Map(profiles.map(p => [p.telegramId, p]))
+  const owner = byId.get(team.ownerId)
+  const web = webNavigation.getStore()
+  if (web) {
+    const person = (id: number) => ({ id, name: byId.get(id)?.fio || 'Без имени', username: byId.get(id)?.username })
+    web.card = {
+      kind: 'team', name: team.name, owner: person(team.ownerId),
+      members: team.members.map(m => person(m.telegramId)),
+      devices: devices.map(d => d.name + ' · поток №' + d.flowNumber),
+      products: TEAM_PRODUCT_IDS.map(id => {
+        const sub = team.subscriptions.get(id)
+        const meta = id === 'propresenter' ? sub?.meta : undefined
+        return {
+          id, name: productName(id), status: statusText(sub?.status),
+          ...(sub?.status === 'active' && { days: getDaysLeft(sub.expiresAt), expiry: formatDate(sub.expiresAt) }),
+          flow: meta?.flowNumber, login: meta?.email, password: meta?.password, chat: !!meta?.chatLink,
+        }
+      }),
+    }
+  }
 
   let text = new FormattedString('')
     .plain('👥 ')
@@ -1130,7 +1187,7 @@ async function showTeamCard(
   text = text.plain('━━━━━━━━━━━━━━\n').bold(`Состав (${team.members.length}):`).plain('\n')
 
   for (const m of team.members) {
-    const mu = await ap.adminGetUser(m.telegramId)
+    const mu = byId.get(m.telegramId)
     const role = m.telegramId === team.ownerId ? '👑' : '👤'
     const username = mu?.username ? `@${mu.username}` : 'нет'
     text = text
@@ -1228,6 +1285,19 @@ async function showRemoveMemberMenu(ctx: Context, teamId: string) {
 async function showTeamProductCard(ctx: Context, teamId: string, product: string, renderOptions: RenderOptions = {}) {
   const team = await ap.adminGetTeam(teamId)
   const sub: any = team?.subscriptions.get(product)
+  const web = webNavigation.getStore()
+  if (web) web.fields = {
+    title: productName(product), product, permission: 'teams.edit', rows: [
+      { label: 'Статус', value: statusText(sub?.status) },
+      { label: 'Действует до', value: formatDate(sub?.expiresAt), callback: apCb('t', teamId, product, 'dt') },
+      ...(product === 'propresenter' ? [
+        { label: 'Поток', value: String(sub?.meta?.flowNumber || '—'), callback: apCb('t', teamId, product, 'assign') },
+        { label: 'Логин', value: sub?.meta?.email || '—' },
+        { label: 'Пароль', value: sub?.meta?.password || '—', secret: true },
+        { label: 'Чат', value: sub?.meta?.chatLink ? 'Подключён' : 'Нет' },
+      ] : []),
+    ],
+  }
   const productEmoji = PRODUCT_EMOJI[product] || '📦'
   const productIconId = PRODUCT_CUSTOM_EMOJI_IDS[product]
   const statusIconId = statusCustomEmojiId(sub?.status)
@@ -1406,6 +1476,22 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
   const renewal = activeRenewal?.groupMessageId ? activeRenewal : null
   const completedRenewal = await ProPresenterRenewalCampaignModel.findOne({ flowNumber, status: 'completed' }).sort({ completedAt: -1 })
   const devices = await listFlowDevices(flowNumber)
+  const web = webNavigation.getStore()
+  if (web) web.fields = {
+    title: 'Поток №' + flowNumber, product: 'propresenter', permission: 'streams.edit',
+    rows: [
+      { label: 'Email', value: s.email, callback: apCb('stream', flowNumber, 'edit', 'email') },
+      { label: 'Пароль', value: s.password, secret: true, callback: apCb('stream', flowNumber, 'edit', 'password') },
+      { label: 'Ссылка на чат', value: s.chatLink || '—', callback: apCb('stream', flowNumber, 'edit', 'chatLink') },
+      { label: 'Вместимость', value: String(s.capacity || 30), callback: apCb('stream', flowNumber, 'edit', 'capacity') },
+      { label: 'Действует до', value: formatDate(s.expiresAt), callback: apCb('stream', flowNumber, 'date') },
+      { label: 'Команды', value: String(teamCount) },
+      { label: 'Пользователи', value: String(userCount) },
+      { label: 'Устройства', value: devices.length + (devices.length ? ' · ' + devices.map(d => d.name).join(', ') : '') },
+      { label: 'ID чата для опроса', value: String(s.chatId || 'Не привязан') },
+      { label: 'Статус', value: s.status === 'active' ? 'Активен' : 'Закрыт' },
+    ],
+  }
 
   const text =
     `📡 *Поток #${s.flowNumber}*\n` +

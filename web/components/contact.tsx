@@ -1,4 +1,5 @@
 'use client'
+import { UserAvatar } from './user-avatar'
 import { ExternalLink } from 'lucide-react'
 import { date, useHub } from '@/lib/data'
 import { FlowButton, CopyId } from './flow'
@@ -25,7 +26,7 @@ export function Contact({
       {person && me.permissions.includes('users.view') && (
         <>
           <div>
-            <strong>{person.fio || 'Пользователь ХАБ'}</strong>
+            <strong className="flex items-center gap-2"><UserAvatar id={person.telegramId} name={person.fio || person.username} />{person.fio || 'Пользователь ХАБ'}</strong>
             <small>
               {[
                 person.username && '@' + person.username,

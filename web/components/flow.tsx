@@ -1,23 +1,16 @@
 'use client'
 import { UserAvatar } from './user-avatar'
+import { RecordCard, FieldList, type DetailFields, type AdminCard } from './admin-card'
 import { useEffect, useRef, useState, Fragment, useLayoutEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Copy,
-  MapPin,
-  Church,
-  UserPlus,
-  UserMinus,
-  Trash2,
-  Plus,
-  Pencil,
   ExternalLink,
   PlayCircle,
   CircleHelp,
   FileText,
   Monitor,
   UserRound,
-  ShieldCheck,
   ChevronRight,
   ArrowLeft,
   BookOpen,
@@ -42,6 +35,8 @@ import { post, useHub } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import { useToast } from './toast'
 type Step = {
+  card?: AdminCard
+  fields?: DetailFields
   token: string
   text: string
   mode: 'text' | 'broadcast' | 'receipt' | 'media' | null
@@ -181,68 +176,6 @@ function clean(text: string) {
     .replace(/\*([^*\n]+)\*/g, '$1')
     .replace(/┗ /g, '')
 }
-// The bot renders MarkdownV2. Only replace a complete profile, leaving other steps and spoilers intact.
-function profileFields(step?: Step) {
-  if (!step || step.spoilers?.length) return
-  const lines = clean(step.text)
-    .replace(/\\([_.*!()[\]{}#+=|>~-])/g, '$1')
-    .split('\n')
-  const id = lines[1]?.match(/^ID: `?(\d+)`?$/)?.[1]
-  if (
-    !id ||
-    !lines[2]?.startsWith('Username: ') ||
-    !lines[3]?.startsWith('Город: ') ||
-    !lines[4]?.startsWith('Церковь: ') ||
-    !lines[5]?.startsWith('Регистрация: ') ||
-    lines[7] !== 'Команды:'
-  )
-    return
-  return {
-    id,
-    name: lines[0],
-    username: lines[2].slice(10),
-    city: lines[3].slice(7),
-    church: lines[4].slice(9),
-    registered: lines[5].endsWith(': done'),
-    teams: lines.slice(8).join('\n'),
-  }
-}
-function ProfileDetails({ data }: { data: NonNullable<ReturnType<typeof profileFields>> }) {
-  return (
-    <section className="person-summary">
-      <div className="person-heading">
-        <UserAvatar id={Number(data.id)} name={data.name} />
-        <strong>{data.name}</strong>
-        <CopyId value={data.id} />
-      </div>
-      <dl>
-        <dt>Telegram</dt><dd>{data.username === '—' ? '—' : '@' + data.username.replace(/^@/, '')}</dd>
-        <dt>Город</dt><dd>{data.city}</dd>
-        <dt>Церковь</dt><dd>{data.church}</dd>
-        <dt>Регистрация</dt><dd>{data.registered ? 'Завершена' : 'Не завершена'}</dd>
-        <dt>Команды</dt><dd>{data.teams === '—' ? 'Нет команд' : data.teams.replace(/^• /gm, '')}</dd>
-      </dl>
-    </section>
-  )
-}
-function ActionIcon({ text, profile }: { text: string; profile: boolean }) {
-  const product = identify(text)
-  if (product) return <ProductIcon id={product} />
-  if (!profile) return null
-  const marks: Record<string, typeof Users> = {
-    ФИО: Pencil,
-    Город: MapPin,
-    Церковь: Church,
-    'Добавить в команду': UserPlus,
-    'Убрать из команды': UserMinus,
-    'Создать команду': Plus,
-    'Удалить юзера': Trash2,
-    '‹ К списку': ArrowLeft,
-  }
-  const label = clean(text)
-  const Icon = Object.hasOwn(marks, label) ? marks[label] : Users
-  return <Icon size={16} />
-}
 function StepText({ step }: { step: Step }) {
   let pos = 0
   return (
@@ -294,7 +227,7 @@ function AccessOption({
     >
       {step.text.includes('Администраторы') && person.length > 0 ? (
         <>
-          <ShieldCheck size={18} />
+          <UserAvatar id={option.personId} name={person[0].replace(/^@/, '')} />
           <span>{person.join(' · ')}<small>{role}</small></span>
           <ChevronRight className="ml-auto" size={16} />
         </>
@@ -367,7 +300,9 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
       if (step?.order && result.order) previousHeight.current = ref.current?.offsetHeight || 0
       setStep(result)
       ref.current?.scrollTo(0, 0)
-      if (!data.entry) void client.invalidateQueries()
+      if (data.value) {
+        void client.invalidateQueries({ predicate: q => /^\/api\/(me$|teams|admin\/(directory|support|payments))/.test(String(q.queryKey[0])) })
+      } else if (!data.entry) void client.invalidateQueries()
     },
   })
   const { mutate } = action
@@ -381,7 +316,6 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
     setStep(undefined)
     action.mutate({ data: { entry, teamId, product } })
   }
-  const profile = entry === 'userCard' || entry === 'users' ? profileFields(step) : undefined
   const access = entry === 'admins'
   const permissionGroup =
     access &&
@@ -455,7 +389,7 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                     <Icon />
                   </span>
                 )}
-                {label}
+                {step?.card ? step.card.kind === 'team' ? 'Команда' : 'Профиль' : label}
                 {action.isPending && <LoaderCircle className="animate-spin" size={18} />}
               </DialogTitle>}
             </div>}
@@ -483,8 +417,13 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                   <p className="muted text-sm">Выбери администратора, чтобы посмотреть его права.</p>
                 ) : permissionGroup ? (
                   <strong>{clean(step.text.split('\n')[0])}</strong>
-                ) : profile ? (
-                  <ProfileDetails data={profile} />
+                ) : step.fields ? (
+                  <FieldList data={step.fields} busy={action.isPending}
+                    save={(index, value) => action.mutate({ data: { token: step.token, action: index, value } })} />
+                ) : step.card ? (
+                  <RecordCard card={step.card} buttons={step.buttons} busy={action.isPending}
+                    copy={step.card.kind === 'user' ? <CopyId value={String(step.card.person.id)} /> : undefined}
+                    run={(button, value) => action.mutate({ data: { token: step.token, action: button.index, value } })} />
                 ) : inline && clean(step.text).trim() === label ? null : mode === 'receipt' ? (
                   <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
                 ) : (
@@ -562,15 +501,13 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                     </button>
                   </form>
                 )}
-                {profile && <strong className="text-sm">Действия</strong>}
-                <div
+                {!step.card && <div
                   className="flow-options"
                   data-admin-list={rootAccess || undefined}
                   data-access={access || undefined}
-                  data-profile={profile ? true : undefined}
                 >
                   {step.buttons
-                    .filter((b) => b !== back && !(inline && /^(?:‹|←)?\s*(?:меню|к управлению)$/i.test(clean(b.text))))
+                    .filter((b) => !step.fields?.rows.some(row => row.index === b.index) && b !== back && !(inline && /^(?:‹|←)?\s*(?:меню|к управлению)$/i.test(clean(b.text))))
                     .map((b) =>
                       access && !b.url ? (
                         <AccessOption
@@ -593,26 +530,18 @@ export function FlowButton({ label, entry, teamId, product, secondary, disabled,
                         </a>
                       ) : (
                         <button
-                          className={
-                            profile && clean(b.text) === 'Удалить юзера'
-                              ? 'secondary-button decline'
-                              : 'secondary-button'
-                          }
+                          className="secondary-button"
                           disabled={action.isPending}
                           key={b.index}
                           onClick={() => choose(b)}
                         >
-                          <ActionIcon text={b.text} profile={!!profile} />
-                          {profile && ['ФИО', 'Город', 'Церковь'].includes(clean(b.text))
-                            ? 'Изменить ' + (clean(b.text) === 'ФИО' ? 'ФИО' : clean(b.text).toLowerCase())
-                            : profile && clean(b.text) === 'Удалить юзера'
-                            ? 'Удалить пользователя'
-                            : clean(b.text)}
+                          {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
+                          {clean(b.text)}
                           {inline && !/^[‹←]/.test(b.text) && <ChevronRight size={16} className="ml-auto shrink-0" />}
                         </button>
                       ),
                     )}
-                </div>
+                </div>}
                 {inline && !step.buttons.length && !mode && (
                   <button className="secondary-button" onClick={start}>Вернуться в раздел</button>
                 )}
