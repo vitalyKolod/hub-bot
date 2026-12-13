@@ -168,7 +168,11 @@ export function Directory({ kind }: { kind: Kind }) {
   }
   const path =
     '/api/admin/directory?' +
-    new URLSearchParams({ kind, page: String(page), q, group: group === 'all' ? '' : group })
+    new URLSearchParams({
+      kind, page: String(page),
+      q: kind === 'users' ? q.trim().replace(/^(?:telegram\s+)?id\s*:?\s*(?=\d{1,15}$)/i, '') : q,
+      group: group === 'all' ? '' : group,
+    })
   const query = useQuery({
     queryKey: [path],
     queryFn: ({ signal }) => api<{ items: Row[]; size: number; total: number }>(path, { signal }),
@@ -189,7 +193,7 @@ export function Directory({ kind }: { kind: Kind }) {
             kind === 'teams'
               ? 'Название, ID команды или владельца'
               : kind === 'users'
-                ? 'Имя, ник, город или церковь'
+                ? 'ID, имя, ник, город или церковь'
                 : 'Событие, ID пользователя, команды или платежа'
           }
         />
