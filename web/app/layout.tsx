@@ -5,8 +5,8 @@ import { AppShell } from '@/components/app-shell'
 
 export const metadata: Metadata = {
   icons: { icon: '/icons/hub.svg', apple: '/icons/hub.png' },
-  title: 'HUB',
-  description: 'Управление медиаподписками HUB',
+  title: 'ХАБ',
+  description: 'Управление медиаподписками ХАБ',
 }
 export const viewport: Viewport = {
   width: 'device-width',

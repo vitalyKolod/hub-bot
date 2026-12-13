@@ -25,7 +25,7 @@ export function Contact({
       {person && me.permissions.includes('users.view') && (
         <>
           <div>
-            <strong>{person.fio || 'Пользователь HUB'}</strong>
+            <strong>{person.fio || 'Пользователь ХАБ'}</strong>
             <small>
               {[
                 person.username && '@' + person.username,
@@ -38,7 +38,7 @@ export function Contact({
             </small>
             {payment && (
               <small>
-                {[person.city, person.church, person.createdAt && 'В HUB с ' + date(person.createdAt)]
+                {[person.city, person.church, person.createdAt && 'В ХАБ с ' + date(person.createdAt)]
                   .filter(Boolean)
                   .join(' · ')}
               </small>

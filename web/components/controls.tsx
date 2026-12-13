@@ -119,7 +119,7 @@ export function Confirm({
             {title}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {description || 'Изменения будут видны в HUB и Telegram.'}
+            {description || 'Изменения будут видны в ХАБ и Telegram.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

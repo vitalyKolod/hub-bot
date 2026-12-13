@@ -17,7 +17,7 @@ export function Publish() {
     show(false)
     name('')
     write('')
-    toast('Обновление опубликовано в HUB')
+    toast('Обновление опубликовано в ХАБ')
   })
   return (
     <Dialog
@@ -44,7 +44,7 @@ export function Publish() {
           <span className="notice-icon">
             <Megaphone />
           </span>
-          {preview ? 'Предпросмотр' : 'Обновление HUB'}
+          {preview ? 'Предпросмотр' : 'Обновление ХАБ'}
         </DialogTitle>
         <DialogDescription>
           Уведомление увидят все пользователи веб-кабинета. Сообщения в Telegram не отправляются.

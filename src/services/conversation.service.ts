@@ -83,7 +83,7 @@ function controlKeyboard(conversation: any) {
 
 async function controlText(conversation: any, contextLabel: string, userLabel: string) {
   return conversation.status === 'open'
-    ? `💬 РЕЖИМ ОБЩЕНИЯ ВКЛЮЧЁН\n\nПользователь: ${userLabel}\nКонтекст: ${contextLabel}\n\nОтправьте сообщение —\nоно будет доставлено пользователю от имени HUB.`
+    ? `💬 РЕЖИМ ОБЩЕНИЯ ВКЛЮЧЁН\n\nПользователь: ${userLabel}\nКонтекст: ${contextLabel}\n\nОтправьте сообщение —\nоно будет доставлено пользователю от имени ХАБ.`
     : `💬 ОБРАЩЕНИЕ ЗАВЕРШЕНО\n\nПользователь: ${userLabel}\nКонтекст: ${contextLabel}`
 }
 

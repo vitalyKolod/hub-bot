@@ -44,7 +44,7 @@ export function serializeTeam(team: any, viewerTelegramId: number, profiles: Map
     members: team.members.map((member: any) => ({
       telegramId: member.telegramId,
       name:
-        profiles.get(member.telegramId)?.fio || profiles.get(member.telegramId)?.username || 'Участник HUB',
+        profiles.get(member.telegramId)?.fio || profiles.get(member.telegramId)?.username || 'Участник ХАБ',
       username: profiles.get(member.telegramId)?.username || null,
       role: member.role,
       status: member.status,

@@ -52,7 +52,7 @@ export async function createProtectedChatInvite(api: JoinApi, productId: string,
     await blockedTask.save()
   }
   return api.createChatInviteLink(chatId, {
-    name: 'HUB: проверка доступа',
+    name: 'ХАБ: проверка доступа',
     ...(persistent ? {} : { expire_date: Math.floor(Date.now() / 1000) + 60 * 60 }),
     creates_join_request: true,
   })

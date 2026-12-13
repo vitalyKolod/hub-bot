@@ -346,7 +346,7 @@ async function showBroadcastDraftControls(ctx: MyContext) {
     .text('✏️ Заменить', 'admin:broadcast:edit')
     .text('✖️ Отмена', 'admin:broadcast:cancel')
   if (process.env.MINI_APP_URL && draft.messageIds.length === 1)
-    kb.row().text(draft.includeHub ? 'Убрать кнопку HUB' : 'Добавить кнопку «Открыть HUB»', 'admin:broadcast:hub')
+    kb.row().text(draft.includeHub ? 'Убрать кнопку ХАБ' : 'Добавить кнопку «Открыть ХАБ»', 'admin:broadcast:hub')
   await ctx.reply(
     `✅ Черновик сохранён (${draft.messageIds.length > 1 ? `${draft.messageIds.length} сообщений` : '1 сообщение'}).\nПолучатели: ${broadcastAudienceLabel(draft)}.`,
     { reply_markup: kb }
@@ -514,13 +514,13 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
         return
       }
       ctx.session.webLogin = ticket
-      await ctx.reply('Заверши регистрацию в HUB. После подтверждения данных сюда придёт код для сайта.')
+      await ctx.reply('Заверши регистрацию в ХАБ. После подтверждения данных сюда придёт код для сайта.')
     }
     await clearInputMode(userId)
 
     const profile = await getOrCreateUser(userId)
     if (payload === 'hub' && profile.reg === 'done' && ctx.chat.type === 'private' && process.env.MINI_APP_URL) {
-      await ctx.reply('Твой кабинет HUB', { reply_markup: hubKeyboard() })
+      await ctx.reply('Твой кабинет ХАБ', { reply_markup: hubKeyboard() })
       return
     }
     await bindKnownUser(userId)

@@ -7,11 +7,11 @@ export default function Guide() {
     <main className="page">
       <Heading tools={false} title="Инструкции" />
       <section className="card panel stack">
-        <h2>Помощь по HUB</h2>
+        <h2>Помощь по сервису «ХАБ»</h2>
         <div className="guide-links">
           {[
             ['tutorials', 'Видеоуроки'],
-            ['faq_hub', 'Вопросы о HUB'],
+            ['faq_hub', 'Вопросы о сервисе «ХАБ»'],
             ['about_payment', 'Как оплатить'],
             ['legal', 'Условия использования'],
           ].map(([entry, label]) => (

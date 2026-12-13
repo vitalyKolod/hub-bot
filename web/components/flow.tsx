@@ -90,7 +90,7 @@ export function FileButton({
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
       a.download =
-        'HUB.' +
+        'ХАБ.' +
         ({
           'image/jpeg': 'jpg',
           'image/png': 'png',
@@ -314,8 +314,8 @@ function AccessOption({
         title={revoke ? 'Отключить доступ к CRM?' : 'Назначить роль «' + label + '»?'}
         description={
           revoke
-            ? 'Пользователь потеряет доступ к администрированию в HUB и Telegram.'
-            : 'При смене роли индивидуальные права сбросятся. Изменения применятся в HUB и Telegram.'
+            ? 'Пользователь потеряет доступ к администрированию в ХАБ и Telegram.'
+            : 'При смене роли индивидуальные права сбросятся. Изменения применятся в ХАБ и Telegram.'
         }
         run={run}
       >

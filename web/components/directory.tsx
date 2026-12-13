@@ -64,7 +64,7 @@ function Details({ row: r }: { row: Row }) {
           </div>
         </div>
         <div className="log-subject">
-          {r.target || r.targetUserId || 'Событие HUB'}
+          {r.target || r.targetUserId || 'Событие ХАБ'}
           {r.targetPaymentId && <small>Платёж {r.targetPaymentId}</small>}
           {r.targetTeamId && <small>Команда {r.targetTeamId}</small>}
         </div>

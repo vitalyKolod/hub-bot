@@ -94,7 +94,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
         pending: 'Чек на проверке',
         processing: 'Платёж обрабатывается',
       }[p.status],
-      text: getProduct(p.productId)?.name || 'Заказ HUB',
+      text: getProduct(p.productId)?.name || 'Заказ ХАБ',
       product: p.productId,
       time: p.updatedAt,
       href: '/payments',
@@ -102,7 +102,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
     ...admin.map((p) => ({
       title: 'Новый чек',
       paymentStatus: 'pending',
-      text: getProduct(p.productId)?.name || 'Заказ HUB',
+      text: getProduct(p.productId)?.name || 'Заказ ХАБ',
       product: p.productId,
       time: p.createdAt,
       href: '/admin/payments',
@@ -125,7 +125,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null) {
     })),
     ...users.map((u) => ({
       title: 'Новая регистрация',
-      text: u.fio || 'Пользователь HUB',
+      text: u.fio || 'Пользователь ХАБ',
       time: u.createdAt,
       href: '/admin/users',
       admin: true,

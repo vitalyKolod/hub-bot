@@ -44,7 +44,7 @@ async function adminStreams(ctx: any) {
 async function chooseStreamForUser(ctx: any, telegramId: number) {
   if (!validTelegramId(telegramId)) throw new Error('Некорректный Telegram ID')
   const user = await UserModel.findOne({ telegramId })
-  if (!user) throw new Error('Пользователь HUB не найден')
+  if (!user) throw new Error('Пользователь ХАБ не найден')
   const existing = await Yandex360MemberModel.findOne({
     $or: [{ telegramId }, { userId: user._id }],
   })

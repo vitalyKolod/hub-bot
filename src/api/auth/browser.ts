@@ -47,12 +47,12 @@ function localBrowser(req: IncomingMessage) {
 function origin(req: IncomingMessage, local: boolean) {
   const raw = process.env.HUB_WEB_ORIGIN || process.env.MINI_APP_URL
   if (!raw || (!local && !raw.startsWith('https://')))
-    throw new WebError('Для входа нужен адрес кабинета HUB', 503)
+    throw new WebError('Для входа нужен адрес кабинета ХАБ', 503)
   if (
     req.headers.authorization !== 'HubBrowser' ||
     (req.method !== 'GET' && req.headers.origin !== new URL(raw).origin)
   )
-    throw new WebError('Открой сайт HUB заново', 403)
+    throw new WebError('Открой сайт ХАБ заново', 403)
 }
 export async function browserUser(req: IncomingMessage) {
   const local = localBrowser(req)
@@ -60,7 +60,7 @@ export async function browserUser(req: IncomingMessage) {
   const credential = get(req, 'session', local)
   const id = credential && (await sessionOwner(credential))
   if (!id) throw new TelegramWebAppAuthError('Browser session expired')
-  return { user: { id, first_name: 'HUB', photo_url: undefined }, authDate: new Date() }
+  return { user: { id, first_name: 'ХАБ', photo_url: undefined }, authDate: new Date() }
 }
 
 export function browserRoutes(api: Api) {

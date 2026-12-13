@@ -620,7 +620,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
     open = t.status === 'open',
     canReply = !admin || me.permissions.includes('support.reply')
   const author = (m: SupportMessage) =>
-    m.senderType === own ? 'Вы' : m.senderType === 'admin' ? 'Поддержка HUB' : t.person?.fio || 'Клиент'
+    m.senderType === own ? 'Вы' : m.senderType === 'admin' ? 'Поддержка ХАБ' : t.person?.fio || 'Клиент'
   const action = () => change.mutate({ path: path + (open ? '/close' : '/reopen') })
   return (
     <div className={admin ? 'support-layout' : ''}>
@@ -716,7 +716,7 @@ function ConversationView({ id, admin = false, onNew }: { id: string; admin?: bo
                         <span
                           role="img"
                           aria-label={m.readAt ? 'Прочитано' : 'Отправлено'}
-                          title={m.readAt ? 'Прочитано в HUB' : 'Отправлено'}
+                          title={m.readAt ? 'Прочитано в ХАБ' : 'Отправлено'}
                         >
                           {m.readAt ? <CheckCheck size={16} /> : <Check size={15} />}
                         </span>
@@ -918,7 +918,7 @@ export function ChatButton() {
         <SupportCount />
       </DialogTrigger>
       <DialogContent className="quick-chat" aria-describedby={undefined}>
-        <DialogTitle>Поддержка HUB</DialogTitle>
+        <DialogTitle>Поддержка ХАБ</DialogTitle>
         <QuickChat close={() => set(false)} />
       </DialogContent>
     </Dialog>

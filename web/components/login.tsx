@@ -33,7 +33,7 @@ export function Logout() {
         disabled={signOut.isPending}
         onClick={() => signOut.mutate()}
       >
-        <LogOut /> Выйти из HUB
+        <LogOut /> Выйти из «ХАБ»
       </Button>
       {signOut.error && <p role="alert">{signOut.error.message}</p>}
     </>
@@ -117,7 +117,7 @@ function BrowserLogin() {
           Назад
         </button>
         <h2>Код из Telegram</h2>
-        <p>Нажми «Старт» в боте HUB. Если ты впервые здесь, заверши регистрацию. Бот пришлёт шесть цифр.</p>
+        <p>Нажми «Старт» в боте ХАБ. Если ты впервые здесь, заверши регистрацию. Бот пришлёт шесть цифр.</p>
         <InputOTP
           pushPasswordManagerStrategy="none"
           aria-label="Код из Telegram"
@@ -145,7 +145,7 @@ function BrowserLogin() {
           className="signin-primary"
           disabled={code.length !== 6 || check.isPending || reset.isPending}
         >
-          {check.isPending ? 'Проверяем…' : 'Войти в HUB'}
+          {check.isPending ? 'Проверяем…' : 'Войти в ХАБ'}
         </Button>
         <div className="between signin-time">
           <a href={data.url} target="_blank" rel="noreferrer">
@@ -160,8 +160,8 @@ function BrowserLogin() {
     )
   return (
     <>
-      <h2>Вход в HUB</h2>
-      <p>Открой бот HUB и нажми «Старт». Бот пришлёт одноразовый код или поможет зарегистрироваться.</p>
+      <h2>Вход в ХАБ</h2>
+      <p>Открой бот ХАБ и нажми «Старт». Бот пришлёт одноразовый код или поможет зарегистрироваться.</p>
       {challenge.error ? (
         <>
           <p role="alert">{challenge.error.message}</p>
@@ -207,7 +207,7 @@ export function Login({ botUrl }: { botUrl?: string }) {
       <section className="signin-art">
         <div className="brand">
           <Image src="/icons/hub.svg" width={38} height={38} alt="" unoptimized />
-          <span>HUB</span>
+          <span>ХАБ</span>
           {process.env.NODE_ENV === 'development' && <small className="demo">Тест</small>}
         </div>
         <div className="signin-copy">
@@ -216,7 +216,7 @@ export function Login({ botUrl }: { botUrl?: string }) {
             <br />
             <span>кабинет</span>
           </h1>
-          <p>Команды, подписки и поддержка HUB в одном месте.</p>
+          <p>Команды, подписки и поддержка ХАБ в одном месте.</p>
         </div>
         <svg className="signin-wave" viewBox="0 0 800 360" preserveAspectRatio="none" aria-hidden="true">
           {Array.from({ length: 48 }, (_, i) => (
@@ -236,8 +236,8 @@ export function Login({ botUrl }: { botUrl?: string }) {
               <h2>{botUrl ? 'Регистрация' : 'Вход через бота'}</h2>
               <p>
                 {botUrl
-                  ? 'Заполни профиль в боте, затем нажми «Открыть HUB».'
-                  : 'Сессия истекла. Закрой это окно и открой HUB заново из меню бота.'}
+                  ? 'Заполни профиль в боте, затем нажми «Открыть ХАБ».'
+                  : 'Сессия истекла. Закрой это окно и открой ХАБ заново из меню бота.'}
               </p>
               {botUrl && (
                 <Button asChild className="signin-primary">

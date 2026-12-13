@@ -132,6 +132,7 @@ small {
   border-radius: 1px;
 }
 .brand span {
+  color: #fff;
   margin-left: 8px;
 }
 .links {
@@ -1469,9 +1470,6 @@ body:has(dialog[open]) {
 .mobile-header .brand span {
   margin-left: 4px;
 }
-.rail .brand span {
-  color: var(--accent);
-}
 @media (max-width: 500px) {
   .mobile-header {
     padding-inline: 12px;
@@ -2620,6 +2618,29 @@ button.approve:hover {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .hub-section {
+    animation: hub-enter 240ms cubic-bezier(.2, .75, .3, 1) backwards;
+  }
+  .hub-section:nth-child(2) { animation-delay: 35ms; }
+  .hub-section:nth-child(3) { animation-delay: 70ms; }
+  .hub-section:nth-child(4) { animation-delay: 105ms; }
+  .brand img,
+  .hub-links a > svg,
+  .dock a > svg {
+    transition: transform 200ms ease-out;
+  }
+  .dock a:active > svg,
+  .hub-links a:active > svg {
+    transform: scale(.9);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .brand:hover img {
+      transform: rotate(-6deg) scale(1.05);
+    }
+    .hub-links a:hover:not(:active) > svg {
+      transform: translateX(2px) scale(1.06);
+    }
+  }
   .signin-form,
   .signin-copy {
     animation: hub-enter 0.32s ease-out both;

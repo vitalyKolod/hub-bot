@@ -81,9 +81,9 @@ const crmNav = [
 ] as const
 function Brand() {
   return (
-    <Link className="brand" href="/" aria-label="HUB">
+    <Link className="brand" href="/" aria-label="ХАБ">
       <Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized />
-      <span>HUB</span>
+      <span>ХАБ</span>
       {process.env.NODE_ENV === 'development' && <small className="demo">Тест</small>}
     </Link>
   )
@@ -175,7 +175,7 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
   if (mobile)
     return <nav className="dock">{nav.filter(([href]) => dockRoutes.has(href)).map(renderItem)}</nav>
   return (
-    <nav className="links hub-links" aria-label="Меню HUB">
+    <nav className="links hub-links" aria-label="Меню ХАБ">
       {navGroups.map((group) => (
         <div key={group.title} className="hub-section" role="group" aria-label={group.title}>
           <div className="hub-section-title" aria-hidden="true">{group.title}</div>
@@ -361,7 +361,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
                 aria-describedby={undefined}
                 side="right"
               >
-                <SheetTitle>Меню HUB</SheetTitle>
+                <SheetTitle>Меню ХАБ</SheetTitle>
                 <Navigation close={() => setMenu(false)} />
                 <Account close={() => setMenu(false)} />
               </SheetContent>

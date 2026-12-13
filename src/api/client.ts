@@ -75,7 +75,7 @@ export async function clientAction(
         actorType: 'user',
         actorTelegramId: userId,
         targetUserId: userId,
-        metadata: { userName: fields.fio, field: changes.join(', '), change: 'Обновлено в HUB' },
+        metadata: { userName: fields.fio, field: changes.join(', '), change: 'Обновлено в ХАБ' },
       })
     return serializeUser({ ...previous.toObject(), ...fields })
   }

@@ -99,7 +99,7 @@ export const PRODUCTS: Record<string, ProductConfig> = {
   other: {
     id: 'other',
     name: 'Другое',
-    description: 'Другие продукты и помощь команды HUB.',
+    description: 'Другие продукты и помощь команды ХАБ.',
     cover: '/media/others.jpg',
 
     priceRub: null,

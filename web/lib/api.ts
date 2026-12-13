@@ -18,8 +18,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     throw new HubError(
       response.status,
       response.status === 401
-        ? 'Сессия истекла. Открой HUB заново в Telegram.'
-        : body?.error?.message || 'Нет связи с HUB. Попробуй ещё раз.',
+        ? 'Сессия истекла. Открой ХАБ заново в Telegram.'
+        : body?.error?.message || 'Не удалось подключиться к сервису «ХАБ». Попробуй ещё раз.',
       body?.error?.botUrl,
     )
   return body.data

@@ -41,7 +41,7 @@ export default function Admin() {
   const { me } = useHub()
   return (
     <main className="page">
-      <Heading tools={false} title="HUB CRM">
+      <Heading tools={false} title="ХАБ CRM">
         {me.permissions.includes('broadcasts.send') && <Publish />}
       </Heading>
       {!me.permissions.length ? (

@@ -13,7 +13,7 @@ const Login = mongoose.model('HubLoginChallenge')
 const api = new Api('123456:unit-test')
 test('the notification opens the common Mini App without account credentials', () => {
   assert.deepEqual(hubKeyboard().inline_keyboard[0][0], {
-    text: 'Открыть HUB',
+    text: 'Открыть ХАБ',
     web_app: { url: process.env.MINI_APP_URL },
   })
 })

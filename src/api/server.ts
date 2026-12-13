@@ -97,7 +97,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, browser ? 401 : 403, {
           error: {
             code: 'HUB_REGISTRATION_REQUIRED',
-            message: 'Заверши регистрацию в Telegram и открой HUB заново.',
+            message: 'Заверши регистрацию в Telegram и открой ХАБ заново.',
             botUrl: browser ? undefined : 'https://t.me/' + (await telegram.getMe()).username + '?start=hub',
           },
         })

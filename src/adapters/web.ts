@@ -31,7 +31,7 @@ export async function runStep(api: Api, user: TelegramWebAppUser, flow: Workflow
   const me = {
     id: Number(api.token.split(':')[0]),
     is_bot: true,
-    first_name: 'HUB',
+    first_name: 'ХАБ',
     username: process.env.BOT_USERNAME || 'hubbbhelp_bot',
   } as UserFromGetMe
   const base = { message_id: 1, chat, date: Math.floor(Date.now() / 1000) }
@@ -173,7 +173,7 @@ export async function decide(api: Api, uid: number, request: Review) {
     notice = String(('text' in payload && payload.text) || '')
     return { ok: true, result: true } as Awaited<ReturnType<typeof prev>>
   })
-  const from = { id: uid, is_bot: false, first_name: 'HUB' }
+  const from = { id: uid, is_bot: false, first_name: 'ХАБ' }
   const caption = 'Поток №' + request.flowNumber + ' · ID: ' + request.owner + '\nКоманда: ' + request.teamId
   const update: Update = {
     update_id: 0,
@@ -184,7 +184,7 @@ export async function decide(api: Api, uid: number, request: Review) {
       data: 'review',
       message: {
         message_id: request.messageId,
-        chat: { type: 'supergroup', id: ADMIN_GROUP_ID, title: 'HUB' },
+        chat: { type: 'supergroup', id: ADMIN_GROUP_ID, title: 'ХАБ' },
         text: caption,
         date: Math.floor(Date.now() / 1000),
       },
@@ -194,7 +194,7 @@ export async function decide(api: Api, uid: number, request: Review) {
     new Context(update, local, {
       id: Number(api.token.split(':')[0]),
       is_bot: true,
-      first_name: 'HUB',
+      first_name: 'ХАБ',
     } as UserFromGetMe),
     { session: { payment: null, isExtension: false } },
   ) as MyContext
