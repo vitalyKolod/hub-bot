@@ -1,11 +1,12 @@
 'use client'
+import { UserAvatar } from './user-avatar'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { CalendarDays, Check, ChevronDown, ChartNoAxesCombined, ChevronLeft, ChevronRight, Wallet } from 'lucide-react'
 import { api } from '@/lib/api'
-import { useData, initials } from '@/lib/data'
+import { useData } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { ErrorState } from './ui'
@@ -20,7 +21,7 @@ const series = { starts: '#a597ff', registrations: '#ff812e' }
 const palette: Record<string, string> = {
   СБП: '#ff893c', Карта: '#a597ff', Криптовалюта: '#65d6b0', Другое: '#80caff',
 }
-const presets: Record<string, string> = { 1: 'Сегодня', 7: '7 дней', 14: '14 дней', 30: '30 дней', 90: '90 дней', all: 'За всё время' }
+const presets: Record<string, string> = { 1: 'Сегодня', 7: '7 дней', 14: '14 дней', 30: '30 дней', 90: '90 дней', all: 'За весь период' }
 
 type Dates = { from: string; to: string }
 type Amounts = { rub: number; usd: number }
@@ -205,7 +206,13 @@ function Audience({ data, open, period }: { data: Activity; open: Open; period: 
 }
 
 function Revenue({ data, open, period }: { data: Payments; open: Open; period: PeriodProps }) {
-  const methods = data.methods.map((item) => ({ ...item, fill: palette[item.name] }))
+  const id = useId()
+  const [highlight, setHighlight] = useState('')
+  const active = data.methods.find((item) => item.name === highlight)
+  const methods = data.methods.map((item, index) => ({
+    ...item, fill: 'url(#' + id + '-' + index + ')',
+    opacity: !active || active === item ? 1 : .35,
+  }))
   return (
     <section className="card report-card">
       <header><h2><Wallet />Оплаты</h2><Period {...period} /></header>
@@ -224,23 +231,42 @@ function Revenue({ data, open, period }: { data: Payments; open: Open; period: P
           {data.count > 0 && (
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
-                <Pie data={methods} dataKey="count" nameKey="name" innerRadius="77%" outerRadius="98%"
-                  cornerRadius={4} paddingAngle={methods.length > 1 ? 3 : 0} stroke="none"
-                  startAngle={90} endAngle={-270} isAnimationActive={false}
+                <defs>
+                  {methods.map((m, i) => (
+                    <linearGradient key={m.name} id={id + '-' + i} x1="0" y1="0" x2="1" y2="1">
+                      <stop stopColor={palette[m.name]} />
+                      <stop offset="1" stopColor={palette[m.name]} stopOpacity={0.65} />
+                    </linearGradient>
+                  ))}
+                </defs>
+                <Pie data={methods} dataKey="count" nameKey="name" innerRadius="64%" outerRadius="94%"
+                  cornerRadius={8} paddingAngle={methods.length > 1 ? 3 : 0} stroke="none"
+                  startAngle={90} endAngle={-270} animationBegin={0} animationDuration={800} animationEasing="ease-out"
+                  onMouseEnter={(_, index) => setHighlight(methods[index].name)}
+                  onMouseLeave={() => setHighlight('')}
                   onClick={(_, index) => open({ kind: 'payments', method: methods[index].name })} />
               </PieChart>
             </ResponsiveContainer>
           )}
           <button aria-label={'Все оплаты за период · ' + data.count} onClick={() => open({ kind: 'payments' })}>
-            <strong>{data.count}</strong>Оплаты
+            <strong key={active?.name || 'total'} style={{ color: active && palette[active.name] }}>
+              {active ? Math.round(active.count / data.count * 100) + '%' : data.count}
+            </strong>
+            {active ? active.count + ' из ' + data.count : 'Всего оплат'}
           </button>
         </div>
         <div className="method-list">
           {data.count === 0 ? <p>Подтверждённых оплат за этот период нет.</p> : methods.map((m) => (
-            <button key={m.name} onClick={() => open({ kind: 'payments', method: m.name })}>
-              <i style={{ background: m.fill }} />{m.name}
+            <button key={m.name} data-selected={active?.name === m.name}
+              onMouseEnter={() => setHighlight(m.name)} onMouseLeave={() => setHighlight('')}
+              onFocus={() => setHighlight(m.name)} onBlur={() => setHighlight('')}
+              onClick={() => open({ kind: 'payments', method: m.name })}>
+              <i style={{ background: palette[m.name] }} />{m.name}
               <strong>{m.count}</strong>
               <span>{Math.round(m.count / data.count * 100)}%</span>
+              <div className="method-track" aria-hidden>
+                <div style={{ width: m.count / data.count * 100 + '%', background: palette[m.name] }} />
+              </div>
             </button>
           ))}
         </div>
@@ -274,7 +300,7 @@ function Details({ selection, dates }: { selection: Selection; dates: Dates }) {
               const name = row.name || (row.username ? '@' + row.username : 'ID ' + row.userId)
               return (
                 <li key={row.userId + ':' + i}>
-                  <span className="avatar" aria-hidden>{row.name || row.username ? initials(name) : '#'}</span>
+                  <UserAvatar id={row.userId} name={row.name || row.username} />
                   <div>
                     <strong>{name}</strong>
                     {(row.name || row.username) && (

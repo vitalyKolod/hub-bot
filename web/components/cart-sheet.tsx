@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { RefObject } from 'react'
 import { ShoppingCart, Trash2, UsersRound } from 'lucide-react'
-import { count, useAction, useProducts } from '@/lib/data'
+import { count, useAction, useProducts, useHub } from '@/lib/data'
 import type { Team } from '@/lib/types'
 import { FlowButton } from './flow'
 import { ProductIcon } from './subscription-card'
@@ -15,7 +15,7 @@ import { Sheet, SheetContent, SheetTitle, SheetDescription, SheetClose } from '.
 import { ErrorState } from './ui'
 
 type Props = {
-  team: Team
+  team?: Team
   open: boolean
   close: () => void
   trigger: RefObject<HTMLElement | null>
@@ -45,12 +45,30 @@ export function CartSheet({ team, open, close, trigger }: Props) {
           <SheetTitle>Корзина</SheetTitle>
           <SheetDescription>
             <UsersRound size={15} />
-            {team.name}
+            {team?.name || 'Команда не выбрана'}
           </SheetDescription>
         </header>
-        <CartContents team={team} />
+        {team?.viewerRole === 'owner' ? <CartContents key={team.id} team={team} /> : <CartTeam />}
       </SheetContent>
     </Sheet>
+  )
+}
+
+function CartTeam() {
+  const { teams, select } = useHub()
+  const owned = teams.filter((t) => t.viewerRole === 'owner')
+  return (
+    <div className="cart-empty">
+      <ShoppingCart />
+      <h3>{owned.length ? 'Выбери свою команду' : 'Нужна своя команда'}</h3>
+      <p>Добавлять продукты и оплачивать подписки может владелец команды.</p>
+      {owned.map((team) => (
+        <button key={team.id} className="secondary-button" onClick={() => select(team.id)}>
+          {team.name}
+        </button>
+      ))}
+      {!owned.length && <Link className="accent-button" href="/teams">Создать команду</Link>}
+    </div>
   )
 }
 

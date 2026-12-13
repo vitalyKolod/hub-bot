@@ -884,6 +884,12 @@ body:has(dialog[open]) {
   align-items: start;
   gap: var(--gap);
 }
+.user-photo img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
 .avatar.big {
   width: 84px;
   height: 84px;
@@ -2331,7 +2337,8 @@ button.approve:hover {
   .identity .avatar {
     display: none;
   }
-  .identity .team-initials {
+  .identity .team-initials,
+  .identity .user-photo {
     display: inline-grid;
     width: 34px;
     height: 34px;

@@ -1,10 +1,11 @@
 'use client'
-import { FlowButton, CopyId, fetchFile } from './flow'
+import { FlowButton, CopyId } from './flow'
 import { Dialog, DialogTitle, DialogTrigger, DialogContent } from './ui/dialog'
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Inbox, InboxProvider, PaymentCount, SupportCount } from './inbox'
+import { UserAvatar } from './user-avatar'
 import { CartSheet } from './cart-sheet'
 import { ChatButton } from './support'
 import Link, { useLinkStatus } from 'next/link'
@@ -14,8 +15,6 @@ import {
   ClipboardCheck,
   History,
   Inbox as InboxIcon,
-  Mail,
-  MonitorPlay,
   LayoutDashboard,
   CircleUserRound,
   Headphones,
@@ -36,7 +35,7 @@ import { Combo } from './controls'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from './ui/sheet'
 import { useState, useEffect, useRef } from 'react'
 import { haptic, initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram'
-import { productQuery, Workspace, useData, initials, useHub } from '@/lib/data'
+import { productQuery, Workspace, useData, useHub } from '@/lib/data'
 import type { User, Team } from '@/lib/types'
 import { ErrorState, PageSkeleton } from './ui'
 const navGroups = [
@@ -52,6 +51,7 @@ const navGroups = [
     title: 'Покупки',
     items: [
       ['/catalog', 'Каталог', LayoutGrid],
+      ['/cart', 'Корзина', ShoppingCart],
       ['/payments', 'Платежи', ReceiptText],
     ],
   },
@@ -74,6 +74,22 @@ const navGroups = [
 type NavItem = (typeof navGroups)[number]['items'][number]
 const nav = navGroups.flatMap<NavItem>((group) => group.items)
 const dockRoutes = new Set(['/', '/teams', '/subscriptions', '/catalog', '/profile'])
+function ProPresenterMark({ size }: { size: number }) {
+  return (
+    <svg aria-hidden width={size} height={size} viewBox="0 0 256 256">
+      <rect width="256" height="256" rx="56" fill="#303030" />
+      <path fill="currentColor" d="M89 78 57 71q-15-2-15 14v87q0 17 16 14l31-6q-6-4-6-15V94q0-11 6-16"/><path stroke="currentColor" fill="none" strokeWidth="10" d="M104 83 196 60q13-3 13 12v113q0 16-14 13l-91-23q-10-3-10-14V97q0-11 10-14Z"/>
+    </svg>
+  )
+}
+function YandexMark({ size }: { size: number }) {
+  return (
+    <svg aria-hidden width={size} height={size} viewBox="0 0 300 300">
+      <circle fill="#303030" cx="150" cy="150" r="150" />
+      <g fill="currentColor"><ellipse cx="50" cy="150" rx="28" ry="69"/><ellipse cx="150" cy="150" rx="51" ry="87"/><ellipse cx="250" cy="150" rx="28" ry="69"/></g>
+    </svg>
+  )
+}
 const crmGroups = [
   {
     title: '',
@@ -88,9 +104,9 @@ const crmGroups = [
   {
     title: 'Сервисы',
     items: [
-      ['streams', 'Потоки ProPresenter', MonitorPlay, 'streams.view'],
+      ['streams', 'Потоки ProPresenter', ProPresenterMark, 'streams.view'],
       ['requests', 'Заявки на поток', InboxIcon, 'requests.view'],
-      ['yandex', 'Яндекс 360', Mail, 'streams.view'],
+      ['yandex', 'Яндекс 360', YandexMark, 'streams.view'],
     ],
   },
   {
@@ -197,7 +213,7 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
     if (mobile && href === '/profile' && path.startsWith('/admin') && me.permissions.length)
       return (
         <AdminAccount key={href}>
-          <ProfileAvatar small />
+          <UserAvatar size="small" />
           Профиль
         </AdminAccount>
       )
@@ -213,7 +229,7 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
         }}
       >
         {mobile && href === '/profile' ? (
-          <ProfileAvatar small />
+          <UserAvatar size="small" />
         ) : (
           <Icon size={20} />
         )}
@@ -266,36 +282,13 @@ function AdminAccount({ children, className }: { children: React.ReactNode; clas
     </Dialog>
   )
 }
-function ProfileAvatar({ small = false }: { small?: boolean }) {
-  const { me } = useHub()
-  const [failed, setFailed] = useState<string>()
-  const size = small ? 21 : 41
-  const src = me.avatarUrl
-  if (src && src !== failed)
-    return (
-      <Image
-        src={src}
-        alt=""
-        unoptimized
-        width={size}
-        height={size}
-        className="shrink-0 rounded-full object-cover"
-        onError={() => setFailed(src)}
-      />
-    )
-  return (
-    <span className={small ? 'avatar avatar-small' : 'avatar'} aria-hidden>
-      {initials(me.fio || me.username || 'Профиль')}
-    </span>
-  )
-}
 function Account({ close }: { close?: () => void }) {
   const { me } = useHub(),
     path = usePathname()
   const name = me.fio || me.username || 'Профиль'
   const content = (
     <>
-      <ProfileAvatar />
+      <UserAvatar />
       <span className="account-name">
         <strong>{name}</strong>
         <small>{me.username ? '@' + me.username : 'Telegram'}</small>
@@ -313,11 +306,11 @@ function Account({ close }: { close?: () => void }) {
 }
 export function CartLink() {
   const { team, openCart } = useHub()
-  if (team?.viewerRole !== 'owner') return null
+  const count = team?.viewerRole === 'owner' ? team.cart.length : 0
   return (
     <button onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
       <ShoppingCart size={21} />
-      {!!team.cart.length && <b>{team.cart.length}</b>}
+      {!!count && <b>{count}</b>}
     </button>
   )
 }
@@ -372,23 +365,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 function Cabinet({ user, children }: { user: User; children: React.ReactNode }) {
   const teams = useData<Team[]>('/api/teams', 10000)
   const client = useQueryClient()
-  const [photo, setPhoto] = useState<string>()
-  useEffect(() => {
-    if (user.avatarUrl) return
-    const controller = new AbortController()
-    let url: string | undefined
-    fetchFile('/api/me/avatar', undefined, controller.signal)
-      .then((file) => {
-        if (controller.signal.aborted || !file.size) return
-        url = URL.createObjectURL(file)
-        setPhoto(url)
-      })
-      .catch(() => {}) // Telegram may hide a profile photo. Keep the initials.
-    return () => {
-      controller.abort()
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [user.avatarUrl])
   useEffect(() => {
     void client.prefetchQuery(productQuery)
   }, [client])
@@ -435,10 +411,9 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         <ErrorState message={teams.error?.message} retry={teams.refetch} />
       </main>
     )
-  const team = teams.data.find((t) => t.id === id) || teams.data[0]
-  const me = user.avatarUrl || !photo ? user : { ...user, avatarUrl: photo }
+  const team = teams.data.find((t) => t.id === id) || teams.data.find((t) => t.viewerRole === 'owner') || teams.data[0]
   return (
-    <Workspace.Provider value={{ me, teams: teams.data, team, select, openCart }}>
+    <Workspace.Provider value={{ me: user, teams: teams.data, team, select, openCart }}>
       <InboxProvider>
         <aside className="rail">
           <Brand />
@@ -483,15 +458,12 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         </div>
         <Navigation mobile />
         {!pathname.startsWith('/support') && !pathname.startsWith('/admin') && <ChatButton />}
-        {team?.viewerRole === 'owner' && (
-          <CartSheet
-            key={team.id}
-            team={team}
-            open={cartPath === pathname || pathname === '/cart'}
-            close={closeCart}
-            trigger={trigger}
-          />
-        )}
+        <CartSheet
+          team={team}
+          open={cartPath === pathname || pathname === '/cart'}
+          close={closeCart}
+          trigger={trigger}
+        />
       </InboxProvider>
     </Workspace.Provider>
   )
