@@ -27,13 +27,13 @@ import { authHeader } from '@/lib/telegram'
 import type { Conversation, SupportMessage } from '@/lib/types'
 import { Heading, BackLink } from './dashboard'
 import { ErrorState, PageSkeleton } from './ui'
-import { CopyId, FileButton, encodeFile } from './flow'
+import { FileButton, encodeFile } from './flow'
 import { Choice, Confirm, SearchBox } from './controls'
 import { Textarea } from './ui/textarea'
 import { ProductLogo } from './subscription-card'
 import { useToast } from './toast'
 import { Voice } from './voice'
-import { Contact } from './contact'
+import { SupportClient } from './support-client'
 type Topics = { categories: Record<string, string>; issues: Record<string, Record<string, string>> }
 const base = (admin: boolean) => (admin ? '/api/admin/support' : '/api/support/conversations')
 const route = (admin: boolean) => (admin ? '/admin/support' : '/support')
@@ -918,20 +918,19 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
           </form>
         )}
       </section>
-      {admin && (
-        <aside className="card panel stack">
-          <h2>Клиент</h2>
-          <Contact person={t.person} teams={t.teams} />
-          {(!t.person || !me.permissions.includes('users.view')) && <CopyId value={String(t.userId)} />}
-        </aside>
-      )}
+      {admin && <SupportClient ticket={t} topic={ticket => topic(ticket, topics.data)} />}
     </div>
   )
 }
 export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
   return (
     <main className={admin ? 'page admin-chat' : 'page'}>
-      {admin ? <BackLink /> : <Heading tools={false} title="Поддержка" />}
+      {admin ? <div className="between chat-links">
+        <BackLink />
+        <button className="client-jump" onClick={() => document.getElementById('client-info')?.scrollIntoView()}>
+          <UsersRound size={16} /> Клиент
+        </button>
+      </div> : <Heading tools={false} title="Поддержка" />}
       <ConversationView id={id} admin={admin} key={id} />
     </main>
   )

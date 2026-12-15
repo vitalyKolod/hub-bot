@@ -1,6 +1,6 @@
 import { supportUploads } from './supportUploads.js'
 import { browserRoutes, browserUser } from './auth/browser.js'
-import { overview, directory, paymentRows, peopleMap } from './crm.js'
+import { overview, directory, paymentRows, peopleMap, supportContext } from './crm.js'
 import { analytics, reportDetails } from './analytics.js'
 import { markSeen, inbox, publish } from './notifications.js'
 import { getProduct } from '../config/products.js'
@@ -458,6 +458,11 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             person: users?.get(ticket.userId),
           })),
         })
+      }
+      const contextMatch = path.match(/^\/api\/admin\/support\/([a-f\d]{24})\/context$/i)
+      if (contextMatch && request.method === 'GET') {
+        if (!adminRequired('support.view') || !access) return
+        return sendJson(response, 200, { data: await supportContext(contextMatch[1], access.permissions) })
       }
       if (adminSupportMatch && request.method === 'GET') {
         if (!adminRequired('support.view')) return

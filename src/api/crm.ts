@@ -1,3 +1,4 @@
+import { getProduct } from '../config/products.js'
 import { TEAM_PRODUCT_IDS } from '../constants/admin-panel.js'
 import { UserModel } from '../models/User.js'
 import { TeamModel } from '../models/Team.js'
@@ -7,7 +8,8 @@ import { AuditLogModel, AUDIT_LOG_TYPES } from '../models/AuditLog.js'
 import { TYPE_LABELS } from '../services/auditLog.service.js'
 import type { ResolvedAdminAccess, AdminPermission } from '../services/adminAccess.service.js'
 import { WebError } from './client.js'
-import { serializePayment } from './serializers.js'
+import { SupportMessageModel } from '../models/SupportMessage.js'
+import { serializeSubscription, serializeSupportTicket, serializePayment } from './serializers.js'
 import { listPayments } from '../services/payment.service.js'
 import { ProPresenterVerificationModel } from '../models/ProPresenterVerification.js'
 import { ProPresenterDeviceRequestModel } from '../models/ProPresenterDevice.js'
@@ -193,4 +195,60 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     }
   }
   throw new WebError('Недостаточно прав', 403)
+}
+
+async function previousTicket(userId: number, before: Date) {
+  const ticket = await SupportTicketModel.findOne({ userId, createdAt: { $lt: before } })
+    .sort({ createdAt: -1 }).lean()
+  if (!ticket) return null
+  const first = await SupportMessageModel.findOne({ ticketId: ticket._id, senderType: 'user', text: /\S/ })
+    .sort({ createdAt: 1 }).select('text').lean()
+  return { ...serializeSupportTicket(ticket), preview: first?.text?.slice(0, 180) }
+}
+
+async function supportTeams(userId: number, can: (permission: AdminPermission) => boolean) {
+  const teams = await TeamModel.find({
+    $or: [{ ownerId: userId }, { members: { $elemMatch: { telegramId: userId, status: 'active' } } }],
+  }).select('name ownerId members subscriptions')
+  const rows = teams.map(team => ({
+    team,
+    ids: [...new Set([team.ownerId, ...team.members.filter(m => m.status === 'active').map(m => m.telegramId)])],
+  }))
+  const people = can('users.view') ? await peopleMap(rows.flatMap(row => row.ids)) : undefined
+  return rows.map(({ team, ids }) => ({
+    id: team.id,
+    name: team.name,
+    count: ids.length,
+    members: people && ids.map(id => ({
+      id, name: people.get(id)?.fio || people.get(id)?.username || 'ID ' + id, owner: team.ownerId === id,
+    })),
+    subscriptions: can('subscriptions.view')
+      ? Array.from(team.subscriptions ?? [], ([id, sub]) => serializeSubscription(id, sub))
+          .filter(sub => sub.status === 'active')
+          .map(({ productId, productName, expiresAt }) => ({ productId, productName, expiresAt }))
+      : undefined,
+  }))
+}
+
+export async function supportContext(ticketId: string, permissions: readonly AdminPermission[]) {
+  const can = (key: AdminPermission) => permissions.includes(key)
+  if (!can('support.view')) throw new WebError('Недостаточно прав', 403)
+  const ticket = await SupportTicketModel.findById(ticketId).select('userId createdAt').lean()
+  if (!ticket) throw new WebError('Обращение не найдено', 404)
+  const { userId } = ticket
+  const [previous, teams, payments] = await Promise.all([
+    previousTicket(userId, ticket.createdAt),
+    can('teams.view') ? supportTeams(userId, can) : undefined,
+    can('payments.view')
+      ? PaymentModel.find({ userId, status: 'accepted' }).sort({ acceptedAt: -1 }).limit(3)
+          .select('productId amount currency acceptedAt createdAt operation').lean()
+      : undefined,
+  ])
+  return {
+    previous, teams,
+    purchases: payments?.map(p => ({
+      id: String(p._id), productName: getProduct(p.productId)?.name || p.productId,
+      amount: p.amount, currency: p.currency, date: p.acceptedAt || p.createdAt, renewal: p.operation === 'renewal',
+    })),
+  }
 }
