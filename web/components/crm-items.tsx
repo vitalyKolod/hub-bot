@@ -53,12 +53,9 @@ export function canOpen(me: User, href: string, permission: string) {
     (href === '/admin/review' && me.permissions.includes('streams.view'))
 }
 
-export function crmOptions(me: User) {
-  return crmLinks.filter(([path, , , permission]) => path !== '/admin' && canOpen(me, path, permission))
-}
+export const crmOptions = crmLinks.filter(([path]) => path !== '/admin')
 
 export function crmShortcuts(me: User) {
-  const options = crmOptions(me)
   return (me.crmShortcuts ?? ['/admin/payments', '/admin/support', '/admin/review'])
-    .flatMap(path => options.filter(([href]) => href === path))
+    .flatMap(path => crmOptions.filter(([href]) => href === path))
 }

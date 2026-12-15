@@ -131,3 +131,45 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
   .menu-editor[data-crm] .choice-grid button { padding-block: 3px; gap: 4px; }
   .menu-editor[data-crm] .choice-grid button span { width: 40px; height: 40px; border-radius: 13px; }
 }
+
+.crm-links button:disabled {
+  text-align: left; min-height: clamp(40px, 5.4dvh, 46px); padding-inline: 14px; gap: 12px;
+  background: transparent; color: #aaa; opacity: .6;
+}
+.crm-links button:disabled svg { flex: none; }
+.management .flow-options[data-compact] { display: flex; flex-wrap: wrap; gap: 8px; }
+.management [data-compact] button.secondary-button {
+  background: transparent; min-height: 42px; padding: 8px 12px; font-size: 13px;
+  border-radius: 12px; justify-content: center;
+}
+.management [data-compact] button[aria-pressed=true] {
+  border-color: var(--accent); color: var(--accent); opacity: 1;
+}
+.permission-list { max-width: 620px; }
+.permission-list p { margin: 4px 0 16px; }
+.permission-list details { border-top: 1px solid #303030; }
+.permission-list summary, .permission-list button {
+  display: flex; width: 100%; gap: 10px; align-items: center;
+  min-height: 48px; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.permission-list summary::-webkit-details-marker { display: none; }
+.permission-list small { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.permission-list details[open] summary { color: var(--accent); }
+.permission-list details[open] svg { transform: rotate(90deg); }
+.permission-list button {
+  justify-content: space-between; padding: 0 12px; background: #202020;
+  font-weight: 500; border-radius: 10px; margin-bottom: 6px;
+}
+.permission-list button:disabled { cursor: default; opacity: .68; }
+.permission-list button span { width: 36px; border-radius: 12px; padding: 3px; background: #555; }
+.permission-list button span::after {
+  content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: white;
+}
+.permission-list button[aria-checked=true] span { background: var(--accent); }
+.permission-list button[aria-checked=true] span::after { transform: translateX(14px); }
+.admin-settings .record-fields { grid-template-columns: minmax(116px, 32%) minmax(0, 1fr); gap: 4px; }
+.admin-settings .record-fields :is(dt, dd) { min-height: 38px; margin: 0; font-size: 13px; }
+@media (max-width: 480px) {
+  .management [data-compact=roles] button.secondary-button { font-size: 11px; padding-inline: 5px; }
+  .management .flow-options[data-compact=roles] { gap: 5px; }
+}

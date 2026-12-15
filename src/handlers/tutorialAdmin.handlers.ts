@@ -92,7 +92,7 @@ async function showTopics(ctx: Context) {
   const topics = await listTopics()
   const kb = new InlineKeyboard()
   for (const topic of topics) kb.text(topic.title, apCb('tuts', 'topic', String(topic._id))).row()
-  if (await hasAdminPermission(ctx.from!.id, 'tutorials.edit')) kb.text('➕ Добавить тему', apCb('tuts', 'add-topic')).row()
+  if (webNavigation.getStore() || await hasAdminPermission(ctx.from!.id, 'tutorials.edit')) kb.text('➕ Добавить тему', apCb('tuts', 'add-topic')).row()
   kb.text('‹ К управлению', apCb('menu'))
   await show(ctx, '🎬 ТУТОРИАЛЫ\n\nВыберите тему. Здесь можно добавлять и менять уроки.', kb)
 }
@@ -111,7 +111,7 @@ async function showTopic(ctx: Context, id: string) {
   for (const lesson of lessons) {
     kb.text(`${lesson.published ? '✅' : '📝'} ${lesson.title}`, apCb('tuts', 'lesson', String(lesson._id))).row()
   }
-  if (canEdit) {
+  if (web || canEdit) {
     kb.text('➕ Добавить туториал', apCb('tuts', 'add-lesson', id)).row()
     kb.text('✏️ Название темы', apCb('tuts', 'edit-topic', id)).row()
     kb.text('⬆️', apCb('tuts', 'move-topic', id, 'up'))
@@ -133,7 +133,7 @@ async function showLesson(ctx: Context, id: string) {
   ] }
   const canEdit = await hasAdminPermission(ctx.from!.id, 'tutorials.edit')
   const kb = new InlineKeyboard()
-  if (canEdit) {
+  if (web || canEdit) {
     kb.text('✏️ Заголовок', apCb('tuts', 'edit-title', id)).row()
     kb.text('📝 Описание', apCb('tuts', 'edit-description', id)).row()
     kb.text('🖼 Заменить фото / видео', apCb('tuts', 'edit-content', id)).row()

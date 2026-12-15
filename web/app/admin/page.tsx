@@ -12,21 +12,20 @@ export default function Admin() {
   return (
     <main className="page">
       <Heading tools={false} title="ХАБ CRM">
-        {me.permissions.includes('broadcasts.send') && (
-          <div className="crm-actions">
-            <Publish />
-            <FlowButton
-              entry="broadcast"
-              label="Рассылки"
-              trigger={
-                <button className="secondary-button">
-                  <Send size={18} />
-                  Рассылки
-                </button>
-              }
-            />
-          </div>
-        )}
+        <div className="crm-actions">
+          <Publish disabled={!me.permissions.includes('broadcasts.send')} />
+          <FlowButton
+            disabled={!me.permissions.includes('broadcasts.send')}
+            entry="broadcast"
+            label="Рассылки"
+            trigger={
+              <button className="secondary-button">
+                <Send size={18} />
+                Рассылки
+              </button>
+            }
+          />
+        </div>
       </Heading>
       {me.permissions.length ? <Metrics /> : <EmptyState title="Нет доступа" />}
     </main>

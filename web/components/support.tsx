@@ -652,18 +652,17 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
               {open ? 'Диалог открыт' : 'Обращение закрыто'}
             </small>
           </div>
-          {canReply &&
-            (open ? (
-              <Confirm title="Завершить обращение?" run={action}>
-                <button className="end-chat" disabled={change.isPending}>
-                  Завершить
-                </button>
-              </Confirm>
-            ) : admin ? (
-              <button className="textlink" onClick={action} disabled={change.isPending}>
-                Возобновить
+          {open ? (
+            <Confirm title="Завершить обращение?" run={action}>
+              <button className="end-chat" disabled={!canReply || change.isPending}>
+                Завершить
               </button>
-            ) : null)}
+            </Confirm>
+          ) : admin ? (
+            <button className="textlink" onClick={action} disabled={!canReply || change.isPending}>
+              Возобновить
+            </button>
+          ) : null}
         </div>
         <div ref={list} className="chat" role="log" aria-label="Переписка">
           <div className="message-list">
@@ -787,6 +786,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
             stick.current = true
             send.mutate(caption)
           }} />}
+        {open && !canReply && <button className="secondary-button" disabled>Только просмотр</button>}
         {open && canReply && (
           <form
             className="composer"

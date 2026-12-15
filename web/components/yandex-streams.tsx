@@ -55,9 +55,9 @@ export function YandexStreams({ data, buttons, busy, choose, create }: {
   if (data.view === 'list') return <div className="ys">
     <div className="ys-toolbar">
       <h2>Потоки <small>{data.streams.length}</small></h2>
-      {edit && add && <button className="accent-button" disabled={busy} onClick={() => choose(add)}>
+      <button className="accent-button" disabled={busy || !edit || !add} onClick={() => add && choose(add)}>
         <Plus size={18} />Новый поток
-      </button>}
+      </button>
     </div>
     {queue && <button className="ys-queue card" disabled={busy} onClick={() => choose(queue)}>
       <Inbox size={21} />Заявки на поток
@@ -106,8 +106,8 @@ export function YandexStreams({ data, buttons, busy, choose, create }: {
         {([['members', 'Участники потока', UsersRound], ['newmember', 'Добавить участника', UserPlus],
           ['settings', 'Настройки потока', Settings]] as const).map(([kind, label, Icon]) => {
           const option = action(kind)
-          if (!option || (kind === 'newmember' && !edit)) return null
-          return <button className="ys-row" key={kind} disabled={busy} onClick={() => choose(option)}>
+          if (!option && kind !== 'newmember') return null
+          return <button className="ys-row" key={kind} disabled={busy || !option || (kind === 'newmember' && !edit)} onClick={() => option && choose(option)}>
             <Icon size={18} />{label}<ChevronRight size={17} />
           </button>
         })}

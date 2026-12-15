@@ -29,7 +29,7 @@ type Step = {
   text: string
   notice?: string
   pagination?: { page: number; total: number }
-  buttons: { text: string; callback_data?: string; url?: string }[]
+  buttons: { text: string; callback_data?: string; url?: string; permission?: AdminPermission; additionalPermission?: AdminPermission }[]
   media?: { type: string; id: string }
   spoilers?: { offset: number; length: number }[]
 }
@@ -69,7 +69,7 @@ function forgetFlow(flow: Workflow) {
 }
 
 function rememberFlow(flow: Workflow) {
-  if (flow.start.entry === 'userCard' || flow.start.entry === 'teamCard') {
+  if (['userCard', 'teamCard', 'admins'].includes(flow.start.entry)) {
     const cards = cardFlows.get(flow.uid) ?? []
     cards.push(flow)
     if (cards.length > maxCards) cards.shift()
@@ -247,6 +247,18 @@ function serializeYandex({ yandex }: UiState, buttons: Step['buttons']) {
   }
 }
 
+function serializeAccess(ui: UiState, buttons: Step['buttons']) {
+  return {
+    rolePicker: ui.rolePicker,
+    accessGroups: ui.accessGroups?.map(group => ({
+      label: group.label,
+      options: group.options.map(({ callback, ...option }) => ({
+        ...option, index: callback ? buttons.findIndex(b => b.callback_data === callback) : -1,
+      })),
+    })),
+  }
+}
+
 function serializeFields(flow: Workflow, buttons: Step['buttons']) {
   const fields = flow.ui.fields
   if (!fields) return
@@ -323,6 +335,8 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     }
     forgetFlow(flow)
     delete flow.ui.card
+    delete flow.ui.rolePicker
+    delete flow.ui.accessGroups
     delete flow.ui.fields
     delete flow.ui.yandex
     // The Telegram runtime is optional for API reads and loads only for interactive flows.
@@ -356,6 +370,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     return {
       text,
       card: flow.ui.card,
+      ...serializeAccess(flow.ui, buttons),
       fields: serializeFields(flow, buttons),
       yandex: serializeYandex(flow.ui, buttons),
       pagination: flow.step.pagination,
@@ -373,7 +388,8 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       mode: inputMode(flow),
       media: media?.type,
       spoilers,
-      buttons: buttons.map(({ text, url, callback_data }, index) => ({
+      buttons: buttons.map(({ text, url, callback_data, permission, additionalPermission }, index) => ({
+        permission, additionalPermission,
         kind: callback_data?.startsWith('y360:') && !flow.ui.card
           ? callback_data.split(':')[1]
           : flow.ui.card && callback_data

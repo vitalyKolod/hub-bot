@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { ArrowLeft, Check, House, Plus } from 'lucide-react'
 import { useAction, useHub } from '@/lib/data'
 import { dockLabel, shortcutOptions, shortcuts, type NavItem } from '@/components/menu-items'
-import { crmOptions, crmShortcuts, type CrmItem } from './crm-items'
+import { canOpen, crmOptions, crmShortcuts, type CrmItem } from './crm-items'
 import { UserAvatar } from '@/components/user-avatar'
 import { useToast } from '@/components/toast'
 
@@ -15,9 +15,12 @@ export function MenuEditor({ crm = false }: { crm?: boolean }) {
   const { me } = useHub()
   const router = useRouter()
   const toast = useToast()
-  const options = crm ? crmOptions(me) : shortcutOptions
+  const options = crm ? crmOptions : shortcutOptions
   const parent = crm ? '/admin/admins' : '/profile'
-  const [items, setItems] = useState<Item[]>(() => crm ? crmShortcuts(me) : shortcuts(me))
+  function allowed(item: Item) {
+    return item.length === 3 || canOpen(me, item[0], item[3])
+  }
+  const [items, setItems] = useState<Item[]>(() => crm ? crmShortcuts(me).filter(allowed) : shortcuts(me))
   const save = useAction(() => {
     toast('Меню сохранено')
     router.replace(parent)
@@ -40,12 +43,12 @@ export function MenuEditor({ crm = false }: { crm?: boolean }) {
   }
   function controls(item: Item) {
     return {
-      disabled: save.isPending,
+      disabled: save.isPending || !allowed(item),
       onClick(e: React.MouseEvent) {
         if (!moved.current || e.detail === 0) toggle(item)
       },
       onPointerDown(e: PointerEvent<HTMLButtonElement>) {
-        if (!e.isPrimary || e.button !== 0) return
+        if (!allowed(item) || !e.isPrimary || e.button !== 0) return
         start.current = { x: e.clientX, y: e.clientY }
         moved.current = false
         e.currentTarget.setPointerCapture(e.pointerId)

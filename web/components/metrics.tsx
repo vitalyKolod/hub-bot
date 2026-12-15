@@ -6,6 +6,7 @@ import {
   UsersRound,
   UserRound,
   ReceiptText,
+  LockKeyhole,
   Headphones,
   ClipboardCheck,
   ChevronRight,
@@ -30,7 +31,12 @@ export function Metrics() {
     <div className="metrics">
       <div className="metrics-data">
         {metrics.map(([key, label, href, Icon]) =>
-          d[key] === null ? null : (
+          d[key] === null ? (
+            <button key={key} disabled className="stat card text-left" title="Недостаточно прав">
+              <div className="between"><Icon size={20} /><LockKeyhole size={16} /></div>
+              <strong>—</strong><span>{label}</span>
+            </button>
+          ) : (
             <Link key={key} className="stat card" href={'/admin/' + href}>
               <div className="between">
                 <Icon size={20} />

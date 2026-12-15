@@ -240,12 +240,18 @@ export function formatYandex360EmailRequestNotification(input: {
   ].join('\n')
 }
 
+const adminActions = new Set(['admin', 's', 'members', 'settings', 'statusmenu', 'status', 'm', 'newstream', 'newmember', 'memberconfirm', 'membernoid', 'editstream', 'editmember', 'link', 'adminemail', 'approveemail', 'rejectemail', 'disableemail', 'ap', 're', 'de', 'es', 'decide', 'search', 'queue', 'request', 'adminhome', 'user', 'assign', 'assignconfirm'])
+const editActions = new Set(['status', 'newstream', 'newmember', 'memberconfirm', 'membernoid', 'editstream', 'editmember', 'link', 'adminemail', 'approveemail', 'rejectemail', 'disableemail', 'ap', 're', 'de', 'decide', 'user', 'assign', 'assignconfirm'])
+
+export function yandexPermission(action: string) {
+  if (adminActions.has(action)) return editActions.has(action) ? 'streams.edit' as const : 'streams.view' as const
+}
+
 export async function handleYandex360Callback(ctx: any, data: string): Promise<boolean> {
   if (!data.startsWith('y360:')) return false
   const [, action, id, field] = data.split(':')
-  const adminActions = new Set(['admin', 's', 'members', 'settings', 'statusmenu', 'status', 'm', 'newstream', 'newmember', 'memberconfirm', 'membernoid', 'editstream', 'editmember', 'link', 'adminemail', 'approveemail', 'rejectemail', 'disableemail', 'ap', 're', 'de', 'es', 'decide', 'search', 'queue', 'request', 'adminhome', 'user', 'assign', 'assignconfirm'])
-  const editActions = new Set(['status', 'newstream', 'newmember', 'memberconfirm', 'membernoid', 'editstream', 'editmember', 'link', 'adminemail', 'approveemail', 'rejectemail', 'disableemail', 'ap', 're', 'de', 'decide', 'user', 'assign', 'assignconfirm'])
-  if (adminActions.has(action) && !(await hasAdminPermission(ctx.from.id, editActions.has(action) ? 'streams.edit' : 'streams.view'))) {
+  const permission = yandexPermission(action)
+  if (permission && !(await hasAdminPermission(ctx.from.id, permission))) {
     await ctx.answerCallbackQuery({ text: 'Нет прав', show_alert: true })
     return true
   }

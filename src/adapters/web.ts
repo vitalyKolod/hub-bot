@@ -11,6 +11,9 @@ import type { Review } from '../api/review.js'
 import { ADMIN_GROUP_ID } from '../config/env.js'
 import { handleDeviceCallback } from '../handlers/proPresenterDevice.handlers.js'
 import { handlePropVerifyAccept, handlePropVerifyReject } from '../handlers/propresenter.handlers.js'
+import { callbackPermission } from '../handlers/adminPanel.handlers.js'
+import { yandexPermission } from '../handlers/yandex360.handlers.js'
+import { parseAdminPanelCallback } from '../constants/admin-panel.js'
 import { WebError } from '../api/client.js'
 
 let runtime: Bot<MyContext> | undefined
@@ -160,6 +163,17 @@ export async function runStep(api: Api, user: TelegramWebAppUser, flow: Workflow
     step.notice = prefix
     step.text = prefix + '\n\n' + step.text
     step.spoilers = step.spoilers?.map((e) => ({ ...e, offset: e.offset + prefix.length + 2 }))
+  }
+  for (const button of step.buttons) {
+    const data = button.callback_data
+    if (data?.startsWith('ap:')) {
+      const [scope, ...rest] = parseAdminPanelCallback(data)
+      button.permission = callbackPermission(scope, rest)
+    } else if (data?.startsWith('y360:')) {
+      const action = data.split(':')[1]
+      button.permission = yandexPermission(action)
+      if (action === 'decide') button.additionalPermission = 'requests.edit'
+    }
   }
   return step
 }

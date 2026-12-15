@@ -80,6 +80,7 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
     toast(result, tone)
   })
   const reject = action === 'reject'
+  const { me } = useHub()
   return (
     <AlertDialog
       open={open}
@@ -89,6 +90,7 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
     >
       <AlertDialogTrigger asChild>
         <button
+          disabled={!me.permissions.includes('payments.manage')}
           className={
             action === 'accept'
               ? 'accent-button approve'
@@ -227,19 +229,17 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
       {p.status === 'rejected' && p.rejectionReason && <p>Причина отказа — {p.rejectionReason}</p>}
       {admin ? (
         <div className="actions">
-          {me.permissions.includes('support.reply') && (
-            <Confirm
-              title="Открыть обращение или создать новое по платежу?"
-              run={() => chat.mutate({ path: path + '/contact' })}
-            >
-              <button className="secondary-button" disabled={chat.isPending}>
-                <MessageCircle size={16} /> Написать пользователю
-              </button>
-            </Confirm>
-          )}
+          <Confirm
+            title="Открыть обращение или создать новое по платежу?"
+            run={() => chat.mutate({ path: path + '/contact' })}
+          >
+            <button className="secondary-button" disabled={chat.isPending || !me.permissions.includes('support.reply')}>
+              <MessageCircle size={16} /> Написать пользователю
+            </button>
+          </Confirm>
           {!!p.receipt && (
             <ReceiptActions path={path + '/receipt'} payment={p}>
-              {me.permissions.includes('payments.manage') && p.status === 'pending' && (
+              {p.status === 'pending' && (
                 <div className="receipt-decisions">
                   <Decision p={p} action="accept" />
                   <Decision p={p} action="reject" />
@@ -247,15 +247,14 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
               )}
             </ReceiptActions>
           )}
-          {me.permissions.includes('payments.manage') &&
-            (p.status === 'pending' ? (
-              <>
-                <Decision p={p} action="accept" />
-                <Decision p={p} action="reject" />
-              </>
-            ) : p.status === 'rejected' || (p.status === 'accepted' && p.renewal) ? (
-              <Decision key={p.status} p={p} action={p.status === 'rejected' ? 'retry' : 'undo'} />
-            ) : null)}
+          {p.status === 'pending' ? (
+            <>
+              <Decision p={p} action="accept" />
+              <Decision p={p} action="reject" />
+            </>
+          ) : p.status === 'rejected' || (p.status === 'accepted' && p.renewal) ? (
+            <Decision key={p.status} p={p} action={p.status === 'rejected' ? 'retry' : 'undo'} />
+          ) : null}
         </div>
       ) : (
         p.status === 'rejected' && (

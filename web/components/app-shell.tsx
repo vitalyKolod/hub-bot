@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   LayoutDashboard,
   House,
+  LockKeyhole,
   UsersRound,
   ShoppingCart,
   ChevronRight,
@@ -81,17 +82,20 @@ function CrmNavigation({ close }: { close?: () => void }) {
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
         <Account crm close={close} />
         {crmGroups.map(({ title, items }) => {
-          const visible = items.filter(([href, , , permission]) => canOpen(me, href, permission))
-          if (!visible.length) return null
           return (
             <div className="hub-section" key={title}>
               {title && <div className="hub-section-title">{title}</div>}
-              {visible.map(([key, label, Icon]) => {
+              {items.map(([key, label, Icon, permission]) => {
                 const content = (
                   <>
                     <Icon size={19} />
                     {label}
                   </>
+                )
+                if (!canOpen(me, key, permission)) return (
+                  <button disabled key={key} title="Недостаточно прав">
+                    {content}<LockKeyhole className="ml-auto" size={14} />
+                  </button>
                 )
                 const current = isCrmPage(path, key)
                 return (
@@ -152,7 +156,10 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
         <House size={20} />Главное
       </Link>
       {crmShortcuts(me).map(item => {
-        const [href, , Icon] = item
+        const [href, , Icon, permission] = item
+        if (!canOpen(me, href, permission)) return (
+          <button key={href} disabled title="Недостаточно прав"><Icon size={20} />{dockLabel(item)}</button>
+        )
         return (
           <Link key={href} href={href} onNavigate={() => activate(href)}
             aria-current={isCrmPage(active, href) ? 'page' : undefined}>
@@ -288,6 +295,8 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
   const trigger = useRef<HTMLElement | null>(null)
   const pathname = usePathname(),
     router = useRouter()
+  const restricted = crm && crmGroups.some(group => group.items.some(([href, , , permission]) =>
+    isCrmPage(pathname, href) && !canOpen(user, href, permission)))
   useEffect(() => {
     const tg = telegramWebApp(),
       back = () => menu ? setMenu(false) : router.back()
@@ -344,9 +353,9 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
             teams.isLoading ? <PageSkeleton /> : <main className="page">
               <ErrorState message={teams.error?.message} retry={teams.refetch} />
             </main>
-          ) : crm && !user.permissions.length ? (
+          ) : crm && (!user.permissions.length || restricted) ? (
             <main className="page">
-              <h1 className="title">Нет доступа к CRM</h1>
+              <h1 className="title">{restricted ? 'Нет доступа к разделу' : 'Нет доступа к CRM'}</h1>
               <Link className="textlink" href="/">
                 В кабинет
               </Link>

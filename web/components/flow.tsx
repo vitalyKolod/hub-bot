@@ -57,6 +57,8 @@ function AdminOption({ option, busy, run }: { option: Option; busy: boolean; run
 }
 
 type Step = {
+  rolePicker?: { change: boolean; current?: string }
+  accessGroups?: { label: string; options: { label: string; enabled: boolean; index: number }[] }[]
   yandex?: YandexView
   card?: AdminCard
   fields?: DetailFields
@@ -258,12 +260,11 @@ function AccessOption({
   pending: boolean
   run: () => void
 }) {
-  const { me } = useHub()
   const label = clean(option.text)
   const [role, ...person] = label.split(' · ')
-  const toggle = step.text.includes('Права администратора:') && /^[✅❌]/u.test(option.text)
   const revoke = label === 'Отключить доступ'
-  const roleChange = step.text.includes('ИЗМЕНЕНИЕ РОЛИ') && !option.text.startsWith('←')
+  const roleChange = step.rolePicker?.change
+  const current = step.rolePicker?.current === label
   const button = (
     <button
       className={
@@ -273,9 +274,8 @@ function AccessOption({
             ? 'accent-button'
             : 'secondary-button'
       }
-      disabled={pending || (toggle && !me.permissions.includes('admins.manage'))}
-      role={toggle ? 'switch' : undefined}
-      aria-checked={toggle ? option.text.startsWith('✅') : undefined}
+      disabled={pending || current}
+      aria-pressed={step.rolePicker ? current : undefined}
       onClick={revoke || roleChange ? undefined : run}
     >
       {step.text.includes('Администраторы') && person.length > 0 ? (
@@ -287,7 +287,7 @@ function AccessOption({
       ) : label}
     </button>
   )
-  if (revoke || roleChange)
+  if (revoke || (roleChange && !current))
     return (
       <Confirm
         title={revoke ? 'Отключить доступ к CRM?' : 'Назначить роль «' + label + '»?'}
@@ -372,10 +372,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
     action.mutate({ data: { entry, teamId, product } })
   }
   const access = entry === 'admins'
-  const permissionGroup =
-    access &&
-    step?.text.includes('Права администратора:') &&
-    step.buttons.some((b) => /^[✅❌]/u.test(b.text))
+  const { me } = useHub()
+  const manage = me.permissions.includes('admins.manage')
   const rootAccess = access && step && clean(step.text).trim() === 'Администраторы'
   const mode = step?.mode
   const back = step?.buttons.find(
@@ -392,6 +390,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
   const recordRoot = (entry === 'userCard' || entry === 'teamCard') &&
     (step?.card || (product && back && /к команде/i.test(back.text)))
   const showBack = back && !rootAccess && !recordRoot && !/^[‹←]?\s*(?:меню|к управлению)$/i.test(back.text)
+  const unavailable = (button: Option) => [button.permission, button.additionalPermission]
+    .some(permission => permission && !me.permissions.includes(permission))
   const choose = (button: Option) => action.mutate({ data: { token: step?.token, action: button.index } })
   const Icon =
     entry === 'broadcast'
@@ -476,11 +476,31 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
               </p>
             )}
             {step && (
-              <div key={step.token} className="stack">
+              <div key={step.accessGroups ? 'permissions' : step.token} className="stack">
                 {rootAccess ? (
                   <p className="muted text-sm">Выбери администратора, чтобы посмотреть его права.</p>
-                ) : permissionGroup ? (
-                  <strong>{clean(step.text.split('\n')[0])}</strong>
+                ) : step.accessGroups ? (
+                  <section className="permission-list">
+                    <strong>Права доступа</strong>
+                    <p className="muted text-sm">{step.text}</p>
+                    {step.accessGroups.map(({ label, options }) => (
+                      <details key={label}>
+                        <summary>{label}<small>{options.filter(o => o.enabled).length} из {options.length}</small>
+                          <ChevronRight size={16} />
+                        </summary>
+                        {options.map(o => (
+                          <button key={o.label} role="switch" aria-checked={o.enabled}
+                            aria-label={label + ' · ' + o.label}
+                            disabled={!manage || action.isPending || o.index < 0}
+                            onClick={() => choose(step.buttons[o.index])}>
+                            {o.label}<span aria-hidden />
+                          </button>
+                        ))}
+                      </details>
+                    ))}
+                  </section>
+                ) : step.rolePicker ? (
+                  <strong>{step.rolePicker.current ? 'Изменить роль' : 'Выбери роль'}</strong>
                 ) : step.fields ? (
                   <FieldList data={step.fields} busy={action.isPending}
                     save={(index, value) => action.mutate({ data: { token: step.token, action: index, value } })} />
@@ -559,11 +579,14 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     </button>
                   </form>
                 )}
-                {!step.card && <div
+                {!step.card && !step.accessGroups && <div
                   className="flow-options"
+                  data-compact={step.rolePicker ? 'roles' : access && step.fields ? 'card' : undefined}
                   data-admin-list={rootAccess || undefined}
                   data-access={access || undefined}
                 >
+                  {step.rolePicker && !step.buttons.some(b => clean(b.text) === 'Суперадмин') &&
+                    <button className="secondary-button" disabled>Суперадмин</button>}
                   {step.buttons
                     .filter((b) => !step.fields?.rows.some(row => row.index === b.index) && b !== back && !(inline && /^(?:‹|←)?\s*(?:меню|к управлению)$/i.test(clean(b.text))))
                     .map((b) =>
@@ -572,7 +595,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                           key={b.index}
                           option={b}
                           step={step}
-                          pending={action.isPending}
+                          pending={action.isPending || unavailable(b)}
                           run={() => choose(b)}
                         />
                       ) : b.url?.startsWith('/') ? (
@@ -589,7 +612,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                           {clean(b.text)} <ExternalLink size={15} />
                         </a>
                       ) : inline ? (
-                        <AdminOption key={b.index} option={b} busy={action.isPending} run={() => choose(b)} />
+                        <AdminOption key={b.index} option={b} busy={action.isPending || unavailable(b)} run={() => choose(b)} />
                       ) : (
                         <button
                           className="secondary-button"
@@ -602,6 +625,9 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                         </button>
                       ),
                     )}
+                  {rootAccess && !manage && <button className="accent-button" disabled>Добавить</button>}
+                  {access && step.fields && !manage &&
+                    <button className="secondary-button decline" disabled>Отключить доступ</button>}
                 </div>}
                 {inline && !step.buttons.length && !mode && (
                   <button className="secondary-button" onClick={start}>Вернуться в раздел</button>
@@ -627,7 +653,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
   return (
     <Dialog>
       {trigger ? (
-        <DialogTrigger asChild onClick={start} disabled={action.isPending}>
+        <DialogTrigger asChild onClick={start} disabled={disabled || action.isPending}>
           {trigger}
         </DialogTrigger>
       ) : (

@@ -24,7 +24,7 @@ export default function Profile() {
             <strong>{teams.length}</strong>
           </div>
           <Link className="menu-settings" href="/profile/menu"><PanelsTopLeft size={20} />Настроить меню<ChevronRight size={17} /></Link>
-          {me.browserSession && <Logout/>}
+          <Logout />
         </section>
         <form
           className="card panel stack"

@@ -121,17 +121,17 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
   const owner = get('owner')
   const field = (kind: string, label: string, value?: string) => {
     const button = get('edit:' + kind)
-    return <Editable label={label} value={value} busy={busy}
-      save={edit && button ? next => run(button, next) : undefined} />
+    return <Editable label={label} value={value} busy={busy || !edit}
+      save={button ? next => run(button, next) : undefined} />
   }
   function tool(kind: string, label: string, Icon = Settings, allowed = edit) {
     const button = get(kind)
-    return allowed && button && <button className={'card-tool tool-' + kind} disabled={busy}
+    return button && <button className={'card-tool tool-' + kind} disabled={busy || !allowed}
       title={label} aria-label={label} onClick={() => run(button)}><Icon /></button>
   }
   function command(kind: string, label: string, icon: ReactNode) {
     const button = get(kind)
-    return button && <button className="card-command" disabled={busy} onClick={() => run(button)}>{icon}{label}</button>
+    return button && <button className="card-command" disabled={busy || (!!button.permission && !me.permissions.includes(button.permission))} onClick={() => run(button)}>{icon}{label}</button>
   }
   const link = buttons.find(b => b.url)?.url
   const telegram = link && <a className="card-link" href={link} target="_blank" rel="noreferrer">
@@ -178,10 +178,10 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
       {card.devices.map((d,i) => <div key={i} className="record-row">{d}</div>)}
     </>}
     <div className="record-section"><Users /> {group} · {user ? card.teams.length : card.members.length}
-      {edit && <button className="card-tool" title={'Изменить · ' + group} aria-expanded={expanded}
-        disabled={busy} onClick={() => toggle(!expanded)}>{expanded ? <X /> : <Settings />}</button>}
+      <button className="card-tool" title={'Изменить · ' + group} aria-expanded={expanded}
+        disabled={busy || !edit} onClick={() => toggle(!expanded)}>{expanded ? <X /> : <Settings />}</button>
     </div>
-    {expanded && <div className="record-menu">
+    {edit && expanded && <div className="record-menu">
       {user ? <>
         {command('ct', 'Создать команду', <Plus />)}
         {command('addteam', 'Добавить в команду', <UserPlus />)}
@@ -237,11 +237,11 @@ export function FieldList({ data, busy, save }: {
         return <Fragment key={i}>
           <dt><Icon />{row.label}</dt>
           <dd>{row.menu ? <div className="card-edit"><span>{row.value}</span>
-            {row.index >= 0 && me.permissions.includes(data.permission) &&
-              <button className="card-tool" title={'Изменить ' + row.label.toLowerCase()} disabled={busy}
-                onClick={() => save(row.index)}><Settings /></button>}
+            <button className="card-tool" title={'Изменить ' + row.label.toLowerCase()}
+              disabled={busy || row.index < 0 || !me.permissions.includes(data.permission)}
+              onClick={() => save(row.index)}><Settings /></button>
           </div> : <Editable label={row.label} value={row.value} secret={row.secret} draftValue={row.draft}
-            busy={busy} save={row.index >= 0 && me.permissions.includes(data.permission)
+            busy={busy || !me.permissions.includes(data.permission)} save={row.index >= 0
               ? value => save(row.index, value) : undefined} />}</dd>
         </Fragment>
       })}

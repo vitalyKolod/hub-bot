@@ -213,3 +213,46 @@ test('Yandex web overview preserves stream names, occupancy and actions across s
   assert.equal(create.yandex?.view, 'create')
   assert.equal(create.mode, 'text')
 })
+
+test('CRM permission groups preserve dependencies and give consultants read-only cards', async t => {
+  Object.assign(process.env, {
+    BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
+    PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test',
+  })
+  const manager = { id: 42, first_name: 'Admin' }
+  const record = { telegramId: 99, role: 'admin', active: true, permissions: [] as string[] }
+  t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  t.mock.method(UserModel, 'findOne', async () => ({ fio: 'Участник' }))
+  t.mock.method(AdminAccessModel, 'find', () => ({ sort: async () => [{ ...record, toObject: () => record }] }))
+  t.mock.method(AdminAccessModel, 'findOne', ({ telegramId }: { telegramId: number }) => ({
+    lean: async () => telegramId === actor.id ? { role: 'consultant' } : record,
+  }))
+  const write = t.mock.method(AdminAccessModel, 'findOneAndUpdate', async (_filter: unknown, update: { $set: object }) =>
+    Object.assign(record, update.$set))
+  t.mock.method(auditLogService, 'createLog', async () => ({}))
+  async function rights(user: typeof actor) {
+    const list = await webFlow(api, user, { entry: 'admins' })
+    const card = await webFlow(api, user, { token: list.token, action: list.buttons.find(b => b.personId === 99)!.index })
+    assert.equal(card.fields?.personId, 99)
+    const role = card.fields!.rows.find(r => r.label === 'Роль')!
+    assert.equal(role.index >= 0, user === manager)
+    return webFlow(api, user, { token: card.token, action: card.buttons.find(b => b.text.includes('Права доступа'))!.index })
+  }
+  const initial = await rights(manager)
+  const edit = initial.accessGroups!.find(g => g.label === 'Пользователи')!.options.find(o => o.label === 'Редактирование')!
+  // Opening the list in another tab must not invalidate an existing card.
+  await webFlow(api, manager, { entry: 'admins' })
+  const changed = await webFlow(api, manager, { token: initial.token, action: edit.index })
+  await assert.rejects(webFlow(api, manager, { token: initial.token, action: edit.index }), { status: 409 })
+  assert.deepEqual(record.permissions, ['users.view', 'users.edit'])
+  const group = changed.accessGroups!.find(g => g.label === 'Пользователи')!
+  assert.ok(group.options.every(o => o.enabled))
+  await webFlow(api, manager, { token: changed.token, action: group.options[0].index })
+  assert.deepEqual(record.permissions, [])
+  Object.defineProperty(AdminAccessModel.db, 'readyState', { value: 1, configurable: true })
+  t.after(() => { Reflect.deleteProperty(AdminAccessModel.db, 'readyState') })
+  const read = await rights(actor)
+  assert.ok(read.accessGroups!.every(g => g.options.every(o => o.index === -1)))
+  await assert.rejects(webFlow(api, actor, { token: read.token, action: edit.index }), /Выбери доступное действие/)
+  assert.equal(write.mock.callCount(), 2)
+})

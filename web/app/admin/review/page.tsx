@@ -36,33 +36,31 @@ export default function Review() {
               <p>{item.title}</p>
               {item.blockedReason && <p role="status" className="muted">{item.blockedReason}</p>}
               <small>{date(item.createdAt)}</small>
-              {me.permissions.includes(item.kind === 'device' ? 'requests.edit' : 'streams.edit') && (
-                <div className="actions">
-                  {[true, false].map((accept) => {
-                    if (accept && item.blockedReason) return null
-                    const label = accept ? 'Принять' : 'Отклонить'
-                    return (
-                      <Confirm
-                        key={label}
-                        title={label + ' заявку команды «' + item.team + '»?'}
-                        run={() =>
-                          action.mutate(
-                            { path: '/api/admin/review', body: { id: item.id, kind: item.kind, accept } },
-                            { onError: () => void query.refetch() },
-                          )
-                        }
+              <div className="actions">
+                {[true, false].map((accept) => {
+                  if (accept && item.blockedReason) return null
+                  const label = accept ? 'Принять' : 'Отклонить'
+                  return (
+                    <Confirm
+                      key={label}
+                      title={label + ' заявку команды «' + item.team + '»?'}
+                      run={() =>
+                        action.mutate(
+                          { path: '/api/admin/review', body: { id: item.id, kind: item.kind, accept } },
+                          { onError: () => void query.refetch() },
+                        )
+                      }
+                    >
+                      <button
+                        disabled={action.isPending || !me.permissions.includes(item.kind === 'device' ? 'requests.edit' : 'streams.edit')}
+                        className={accept ? 'accent-button' : 'secondary-button'}
                       >
-                        <button
-                          disabled={action.isPending}
-                          className={accept ? 'accent-button' : 'secondary-button'}
-                        >
-                          {label}
-                        </button>
-                      </Confirm>
-                    )
-                  })}
-                </div>
-              )}
+                        {label}
+                      </button>
+                    </Confirm>
+                  )
+                })}
+              </div>
             </article>
           ))
         )}

@@ -87,6 +87,8 @@ export type UiState = {
     | { view: 'create' }
     | { view: 'queue' }
   card?: AdminCard
+  rolePicker?: { change: boolean; current?: string }
+  accessGroups?: { label: string; options: { label: string; enabled: boolean; callback?: string }[] }[]
   fields?: { title: string; product?: string; permission: string; personId?: number; rows: {
     label: string; value: string; callback?: string; secret?: boolean; draft?: string; menu?: boolean
   }[] }
