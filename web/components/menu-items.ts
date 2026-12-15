@@ -1,5 +1,5 @@
 import { BookOpen, GraduationCap, Headphones, House, LayoutGrid, LibraryBig, ReceiptText, ShoppingCart, UsersRound } from 'lucide-react'
-import type { Team, User } from '@/lib/types'
+import type { User } from '@/lib/types'
 
 export const navGroups = [
   { title: 'Кабинет', items: [
@@ -20,13 +20,10 @@ export const navGroups = [
 ] as const
 export type NavItem = (typeof navGroups)[number]['items'][number]
 export const nav = navGroups.flatMap<NavItem>(group => group.items)
-export function shortcutOptions(team?: Team) {
-  return nav.filter(([href]) => href !== '/' && (href !== '/cart' || team?.viewerRole === 'owner'))
-}
-export function shortcuts(me: User, team?: Team) {
-  const available = shortcutOptions(team)
+export const shortcutOptions = nav.filter(([href]) => href !== '/')
+export function shortcuts(me: User) {
   return (me.shortcuts ?? ['/teams', '/support', '/catalog']).flatMap(path =>
-    available.filter(([href]) => href === path))
+    shortcutOptions.filter(([href]) => href === path))
 }
 export function dockLabel([path, label]: NavItem) {
   return path === '/library' ? 'Контент' : label

@@ -9,10 +9,10 @@ import { UserAvatar } from '@/components/user-avatar'
 import { useToast } from '@/components/toast'
 
 export default function MenuSettings() {
-  const { me, team } = useHub()
+  const { me } = useHub()
   const router = useRouter()
   const toast = useToast()
-  const [items, setItems] = useState(() => shortcuts(me, team))
+  const [items, setItems] = useState(() => shortcuts(me))
   const save = useAction(() => {
     toast('Меню сохранено')
     router.replace('/profile')
@@ -72,7 +72,7 @@ export default function MenuSettings() {
     <h1 className="title">Нижнее меню</h1>
     <p className="muted">Выбери до трёх разделов. Нажми на иконку или перетащи её на панель внизу.</p>
     <div className="choice-grid">
-      {shortcutOptions(team).map(item => {
+      {shortcutOptions.map(item => {
         const [path, label, Icon] = item
         const selected = items.includes(item)
         return <button key={path} aria-pressed={selected} {...controls(item)}>

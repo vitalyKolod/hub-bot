@@ -12,7 +12,6 @@ import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   ArrowLeft,
-  GraduationCap,
   ClipboardCheck,
   History,
   Inbox as InboxIcon,
@@ -26,7 +25,6 @@ import {
   ShieldCheck,
   BookOpen,
   ChevronRight,
-  Menu,
   ReceiptText,
   Radio,
 } from 'lucide-react'
@@ -147,6 +145,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
   return (
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
+        <Account close={close} />
         {crmGroups.map(({ title, items }) => {
           const visible = items.filter(([href, , , permission]) => canOpen(me, href, permission))
           if (!visible.length) return null
@@ -173,6 +172,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
             </div>
           )
         })}
+        {!me.permissions.includes('admins.view') && <AdminAccess />}
       </nav>
       {!close && <div className="crm-return">
         <Link href="/" onClick={close}>
@@ -183,14 +183,6 @@ function CrmNavigation({ close }: { close?: () => void }) {
     </>
   )
 }
-const adminMenu = [
-  ['/admin', 'CRM', LayoutDashboard, ''],
-  ['/admin/subscriptions', 'Подписки контента', Layers3, 'subscriptions.view'],
-  ['/admin/streams', 'ProPresenter и Потоки', ProPresenterMark, 'streams.view'],
-  ['/admin/yandex', 'Яндекс 360', YandexMark, 'streams.view'],
-  ['/admin/lessons', 'Обучение и Туториалы', GraduationCap, 'tutorials.view'],
-] as const
-
 function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?: () => void; open?: () => void }) {
   const { me, team } = useHub(),
     path = usePathname()
@@ -199,7 +191,10 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
     return <CrmNavigation close={close} />
   function renderItem(item: NavItem) {
     const [href, label, Icon] = item
-    if (href === '/cart' && team?.viewerRole !== 'owner') return null
+    if (href === '/cart' && team?.viewerRole !== 'owner')
+      return <button key={href} className="cart-disabled" disabled title="Корзина доступна владельцу команды">
+        <Icon size={20} />{label}
+      </button>
     return (
       <Link
         key={href}
@@ -228,11 +223,11 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
           {href === '/admin/payments' && <PaymentCount />}
         </Link>
       )}
-      <button onClick={open} aria-haspopup="dialog"><Menu size={20} />Меню</button>
+      <button onClick={open} aria-haspopup="dialog" aria-label="Меню профиля"><UserAvatar size="small" />Меню</button>
     </nav>
   if (mobile)
     return <nav className="dock" aria-label="Быстрый доступ">
-      {[nav[0], ...shortcuts(me, team)].map(renderItem)}
+      {[nav[0], ...shortcuts(me)].map(renderItem)}
       <button onClick={open} aria-label="Меню профиля" aria-haspopup="dialog"
         className={active.startsWith('/profile') ? 'profile-active' : undefined}>
         <UserAvatar size="small" />Меню
@@ -255,8 +250,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
       ))}
       {!!me.permissions.length && <div className="hub-section admin-menu">
         <div className="hub-section-title">Админка</div>
-        {adminMenu.map(([href, label, Icon, permission]) => canOpen(me, href, permission) &&
-          <Link href={href} key={href} onClick={close} prefetch={false}><Icon size={20} />{label}</Link>)}
+        <Link href="/admin" onClick={close} prefetch={false}><LayoutDashboard size={20} />CRM</Link>
       </div>}
       <footer>Разработка и сопровождение сервиса<br />
         <strong>Виталий Колодченко</strong> · <a href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">@vitaly_kolodchenko</a>
@@ -265,18 +259,11 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
   )
 }
 
-function AdminAccount({ children, className, close }: { children: React.ReactNode; className?: string; close?: () => void }) {
+function AdminAccess() {
   const { me } = useHub()
-  const trigger = (
-    <button className={className} aria-label="Профиль администратора">
-      {children}
-    </button>
-  )
-  if (me.permissions.includes('admins.view'))
-    return <Link href="/admin/admins" onClick={close} className={className} aria-label="Администраторы">{children}</Link>
   return (
     <Dialog>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogTrigger><ShieldCheck size={19} />Мой доступ в CRM</DialogTrigger>
       <DialogContent aria-describedby={undefined}>
         <DialogTitle>Мой доступ в CRM</DialogTitle>
         <div className="flex items-center gap-2"><UserAvatar /><strong>{me.fio || me.username}</strong></div>
@@ -289,34 +276,28 @@ function AdminAccount({ children, className, close }: { children: React.ReactNod
   )
 }
 function Account({ close }: { close?: () => void }) {
-  const { me } = useHub(),
-    path = usePathname()
+  const { me } = useHub()
   const name = me.fio || me.username || 'Профиль'
-  const content = (
-    <>
+  return (
+    <Link className="account" href="/profile" onClick={close}>
       <UserAvatar />
       <span className="account-name">
         <strong>{name}</strong>
         <small>{me.username ? '@' + me.username : 'Telegram'}</small>
       </span>
       <ChevronRight size={17} />
-    </>
-  )
-  return path.startsWith('/admin') && me.permissions.length ? (
-    <AdminAccount className="account" close={close}>{content}</AdminAccount>
-  ) : (
-    <Link className="account" href="/profile" onClick={close}>
-      {content}
     </Link>
   )
 }
 export function CartLink() {
   const { team, openCart } = useHub()
   const path = usePathname()
-  if (path.startsWith('/admin') || team?.viewerRole !== 'owner') return null
-  const count = team.cart.length
+  if (path.startsWith('/admin')) return null
+  const disabled = team?.viewerRole !== 'owner'
+  const count = disabled ? 0 : team.cart.length
   return (
-    <button onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
+    <button disabled={disabled} title={disabled ? 'Корзина доступна владельцу команды' : undefined}
+      onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
       <ShoppingCart size={21} />
       {!!count && <b>{count}</b>}
     </button>
@@ -420,7 +401,6 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         <aside className="rail">
           <Brand />
           <Navigation />
-          {crm && <Account />}
         </aside>
         <header className="mobile-header">
           {crm ? <Link className="cabinet-return" href="/"><ArrowLeft size={17} />В кабинет</Link> : <Brand />}
@@ -430,13 +410,12 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           </div>
         </header>
         <Sheet open={menu} onOpenChange={setMenu}>
-          <SheetContent side="bottom" className="hub-menu" aria-describedby={undefined}>
+          <SheetContent side="right" className="hub-menu" aria-describedby={undefined}>
             <SheetTitle className="sr-only">{crm ? 'Меню CRM' : 'Меню ХАБ'}</SheetTitle>
             <Navigation close={() => setMenu(false)} />
-            {crm && <Account close={() => setMenu(false)} />}
           </SheetContent>
         </Sheet>
-        <div className="workspace" data-crm={crm || undefined}>
+        <div className="workspace">
           {!crm && !teams.data ? (
             teams.isLoading ? <PageSkeleton /> : <main className="page">
               <ErrorState message={teams.error?.message} retry={teams.refetch} />

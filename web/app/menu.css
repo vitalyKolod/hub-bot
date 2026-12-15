@@ -1,14 +1,14 @@
 .hub-menu[data-slot='sheet-content'] {
-  width: 100%;
+  width: min(86vw, 360px);
   max-width: none;
   height: 100dvh;
   background: #191919;
-  padding: calc(env(safe-area-inset-top) + 32px) 5% max(env(safe-area-inset-bottom), 24px);
+  padding: calc(env(safe-area-inset-top) + 32px) 16px max(env(safe-area-inset-bottom), 24px);
   overscroll-behavior: contain;
 }
-.hub-menu .links.hub-links { margin: 12px auto; width: min(100%, 520px); gap: 23px; }
+.hub-menu .links.hub-links { margin: 12px auto; width: 100%; gap: 20px; grid-template-columns: minmax(0, 1fr); }
 .hub-menu .hub-section-title { font-size: 12px; }
-.hub-menu .hub-section a { min-height: 48px; font-size: 16px; }
+.hub-menu .hub-section :is(a, button) { min-height: 46px; font-size: clamp(14px, 4vw, 16px); }
 .hub-menu .account { padding: 16px; font-size: 16px; background: #212121; }
 .hub-menu .account-name small { font-size: 14px; }
 .cabinet-links .account { margin-top: 0; min-width: 0; }
@@ -16,7 +16,8 @@
 .cabinet-links footer { font-size: 11px; line-height: 1.65; color: #bcbcbc; padding: 5px 12px; }
 .cabinet-links footer a { display: inline; padding: 0; font-style: italic; color: white; font-weight: 500; }
 .cabinet-links footer strong { color: white; }
-.rail .cabinet-links { font-size: 13px; grid-template-columns: minmax(0, 1fr); }
+.rail .hub-links { grid-template-columns: minmax(0, 1fr); }
+.rail .cabinet-links { font-size: 13px; }
 .cabinet-links svg { flex: none; }
 .dock button { min-width: 0; }
 .dock:not(.crm-dock) a { font-size: clamp(8px, 2.45vw, 10px); }
@@ -74,34 +75,32 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
 .feature-poll [aria-pressed=true] { background: #ff812e24; outline: 2px solid var(--accent); }
 .feature-preview small:empty { display: none; }
 
-:root { --admin-red: #ff8585; }
-.admin-menu .hub-section-title, .links .admin-menu a, .feature-preview .admin-totals,
-.crm-links.links a, .crm-links .hub-section-title, .crm-dock.dock :is(a, button),
-.rail:has(.crm-links) .account, .hub-menu:has(.crm-links) .account,
-.workspace[data-crm] h1, .workspace[data-crm] .backlink, .card-tool.card-tool,
-.card-command.card-command, .management .flow-options .admin-option > svg,
-body:has([data-crm]) :is(.icon-btn, .secondary-button, .flow-back, .textlink, .icon-button, .card-tool.save),
-a[href^="/admin/"]:not([aria-current]) { color: var(--admin-red); }
-.crm-links.links [aria-current], .crm-dock.dock [aria-current],
-body:has([data-crm]) .accent-button { color: #210708; background: var(--admin-red); }
-body:has([data-crm]) { --accent: var(--admin-red); }
+.admin-menu .hub-section-title, .links .admin-menu a { color: #ff8585; }
+.cart-link:disabled, .cart-disabled:disabled { opacity: .42; cursor: not-allowed; }
+.links .cart-disabled {
+  display: flex; align-items: center; gap: 12px; padding: 0 14px;
+  min-height: clamp(40px, 5.4dvh, 46px); color: #b5b4b3; font-weight: 625;
+}
+.dock:not(.crm-dock) .cart-disabled { font-size: clamp(8px, 2.45vw, 10px); }
+.crm-links .account { margin-top: 0; background: #212121; }
+.rail .crm-links .account { padding: 12px 10px; }
 .management .flow-options:not([data-access]) { grid-template-columns: 1fr; gap: 0; }
 .admin-option {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   text-align: left; min-height: 52px; border-top: 1px solid var(--line);
   font-size: 14px; font-weight: 600; padding: 6px 4px; overflow-wrap: anywhere;
 }
-.admin-option > svg { box-sizing: content-box; padding: 9px; border-radius: 12px; background: #ff78780e; }
-.admin-option:hover > svg, .card-tool:hover { background: #ff787825; }
+.admin-option > svg { box-sizing: content-box; padding: 9px; border-radius: 12px; background: #ffffff08; }
+.admin-option:hover > svg { background: #ffffff12; color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .hub-menu[data-slot='sheet-content'] { animation: none !important; }
 }
 .admin-option > span { display: flex; align-items: center; gap: 10px; }
-.cabinet-links .account-name strong, .cabinet-links .account-name small {
+.hub-links .account-name strong, .hub-links .account-name small {
   display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.cabinet-links .account-name strong { color: #fff; }
-.cabinet-links .account-name small { color: #aaa; font-weight: 500; }
+.hub-links .account-name strong { color: #fff; }
+.hub-links .account-name small { color: #aaa; font-weight: 500; }
 .rail .cabinet-links .account { padding: 14px 10px; gap: 8px; }
 .preview-bar .drop-hint {
   position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
