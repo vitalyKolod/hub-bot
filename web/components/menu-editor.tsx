@@ -7,6 +7,7 @@ import { useAction, useHub } from '@/lib/data'
 import { dockLabel, shortcutOptions, shortcuts, type NavItem } from '@/components/menu-items'
 import { canOpen, crmOptions, crmShortcuts, type CrmItem } from './crm-items'
 import { UserAvatar } from '@/components/user-avatar'
+import { SidebarEditor } from './sidebar-editor'
 import { useToast } from '@/components/toast'
 
 type Item = NavItem | CrmItem
@@ -78,6 +79,8 @@ export function MenuEditor({ crm = false }: { crm?: boolean }) {
   if (crm && !me.permissions.length) return <main className="page"><Link href="/">На главную</Link></main>
   return <main className="page menu-editor" data-crm={crm || undefined}>
     <Link href={parent} className="backlink"><ArrowLeft size={17} />{crm ? (me.permissions.includes('admins.view') ? 'Администраторы' : 'Мой доступ в CRM') : 'Профиль'}</Link>
+    <SidebarEditor crm={crm} pending={save.isPending} submit={rows =>
+      save.mutate({ path: crm ? '/api/admin/sidebar' : '/api/me/sidebar', body: { rows } })} />
     <h1 className="title">Нижнее меню{crm && ' CRM'}</h1>
     <p className="muted">{crm ? 'Выбери до трёх разделов CRM нажатием или перетащи их вниз.' : 'Выбери до трёх разделов. Нажми на иконку или перетащи её на панель внизу.'}</p>
     <div className="choice-grid">

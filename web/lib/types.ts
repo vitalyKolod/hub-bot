@@ -1,6 +1,9 @@
+export type SidebarRow = { path: string; label: string }
 export type User = {
   browserSession: boolean
   telegramId: number
+  sidebar?: SidebarRow[]
+  crmSidebar?: SidebarRow[]
   shortcuts?: string[]
   crmShortcuts?: string[]
   featureVotes?: { library?: boolean; learning?: boolean }

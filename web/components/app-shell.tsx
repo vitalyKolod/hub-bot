@@ -16,7 +16,6 @@ import {
   UsersRound,
   ShoppingCart,
   ChevronRight,
-  Radio,
 } from 'lucide-react'
 import Image from 'next/image'
 import { Combo } from './controls'
@@ -26,8 +25,9 @@ import { haptic, initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram
 import { productQuery, Workspace, useData, useHub } from '@/lib/data'
 import type { User, Team } from '@/lib/types'
 import { ErrorState, PageSkeleton } from './ui'
-import { navGroups, nav, shortcuts, dockLabel, type NavItem } from './menu-items'
-import { crmGroups, canOpen, crmShortcuts } from './crm-items'
+import { cabinetGroups, sidebarGroups, type CabinetItem } from './sidebar'
+import { nav, shortcuts, dockLabel } from './menu-items'
+import { crmGroups, canOpen, crmShortcuts, type CrmItem } from './crm-items'
 
 function isCrmPage(path: string, href: string) {
   return path === href || (href !== '/admin' && path.startsWith(href + '/'))
@@ -81,11 +81,11 @@ function CrmNavigation({ close }: { close?: () => void }) {
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
         <Account crm close={close} />
-        {crmGroups.map(({ title, items }) => {
+        {sidebarGroups<CrmItem>(crmGroups, close ? undefined : me.crmSidebar).map(({ title, items }) => {
           return (
-            <div className="hub-section" key={title}>
+            <div className="hub-section" key={items[0].item[0]}>
               {title && <div className="hub-section-title">{title}</div>}
-              {items.map(([key, label, Icon, permission]) => {
+              {items.map(({ item: [key, , Icon, permission], label }) => {
                 const content = (
                   <>
                     <Icon size={19} />
@@ -126,8 +126,13 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
   const [active, activate] = useActivePath()
   if (!mobile && path.startsWith('/admin') && me.permissions.length)
     return <CrmNavigation close={close} />
-  function renderItem(item: NavItem) {
-    const [href, label, Icon] = item
+  function renderItem(item: CabinetItem, label: string) {
+    const [href, , Icon] = item
+    if (item[0] === 'community') return (
+      <a key={href} className="hub-community" href={me.communityUrl} target="_blank" rel="noreferrer">
+        <Icon size={20} />{label}
+      </a>
+    )
     if (href === '/cart' && team?.viewerRole !== 'owner')
       return <button key={href} className="cart-disabled" disabled title="Корзина доступна владельцу команды">
         <Icon size={20} />{label}
@@ -173,7 +178,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
     </nav>
   if (mobile)
     return <nav className="dock" aria-label="Быстрый доступ">
-      {[nav[0], ...shortcuts(me)].map(renderItem)}
+      {[nav[0], ...shortcuts(me)].map(item => renderItem(item, item[1]))}
       <button onClick={open} aria-label="Меню профиля" aria-haspopup="dialog"
         className={active.startsWith('/profile') ? 'profile-active' : undefined}>
         <UserAvatar size="small" />Меню
@@ -182,16 +187,10 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
   return (
     <nav className="links hub-links cabinet-links" aria-label="Меню ХАБ">
       <Account close={close} />
-      {navGroups.map((group) => (
-        <div key={group.title} className="hub-section" role="group" aria-label={group.title}>
-          <div className="hub-section-title" aria-hidden="true">{group.title}</div>
-          {group.items.map(renderItem)}
-          {'community' in group && (
-            <a className="hub-community" href={me.communityUrl} target="_blank" rel="noreferrer">
-              <Radio size={20} />
-              ХАБ Комьюнити
-            </a>
-          )}
+      {sidebarGroups<CabinetItem>(cabinetGroups, close ? undefined : me.sidebar).map(({ title, items }) => (
+        <div key={items[0].item[0]} className="hub-section" role="group" aria-label={title || undefined}>
+          {title && <div className="hub-section-title" aria-hidden="true">{title}</div>}
+          {items.map(({ item, label }) => renderItem(item, label))}
         </div>
       ))}
       {!!me.permissions.length && <div className="hub-section admin-menu">

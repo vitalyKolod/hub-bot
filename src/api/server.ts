@@ -1,3 +1,4 @@
+import { parseSidebar } from './sidebar.js'
 import { supportUploads } from './supportUploads.js'
 import { browserRoutes, browserUser } from './auth/browser.js'
 import { overview, directory, paymentRows, peopleMap, supportContext, supportHistory } from './crm.js'
@@ -231,6 +232,16 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             : await reopenSupportTicket(telegram, statusMatch[2], uid)
         if (!ticket) throw new WebError('Статус уже изменился', 409)
         return sendJson(response, 200, { data: serializeSupportTicket(ticket) })
+      }
+      if ((path === '/api/admin/sidebar' || path === '/api/me/sidebar') && request.method === 'POST') {
+        const admin = path === '/api/admin/sidebar'
+        if (admin && !adminRequired()) return
+        const rows = parseSidebar((await readJson(request))?.rows, admin)
+        const result = await UserModel.updateOne({ telegramId: uid }, {
+          $set: admin ? { crmSidebar: rows } : { sidebar: rows },
+        })
+        if (!result.matchedCount) throw new WebError('Пользователь не найден', 404)
+        return sendJson(response, 200, { data: { ok: true } })
       }
       if (path === '/api/admin/shortcuts' && request.method === 'POST') {
         if (!adminRequired() || !access) return
@@ -530,6 +541,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             browserSession: browser,
             telegramId: uid,
             communityUrl,
+            sidebar: user.sidebar,
+            crmSidebar: access?.permissions.length ? user.crmSidebar : undefined,
             shortcuts: user.shortcuts,
             crmShortcuts: access?.permissions.length ? user.crmShortcuts : undefined,
             featureVotes: user.featureVotes,

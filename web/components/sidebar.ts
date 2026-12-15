@@ -1,0 +1,38 @@
+import { Radio } from 'lucide-react'
+import type { SidebarRow } from '@/lib/types'
+import { navGroups, type NavItem } from './menu-items'
+import type { CrmItem } from './crm-items'
+
+const community = ['community', 'ХАБ Комьюнити', Radio] as const
+export type CabinetItem = NavItem | typeof community
+export const cabinetGroups = navGroups.map(group => ({
+  title: group.title,
+  items: 'community' in group ? [...group.items, community] : group.items,
+}))
+
+type Group<T> = { title: string; items: readonly T[] }
+type Entry<T> = { label: string; item: T }
+
+// An empty path denotes a heading. Resolve links and icons only from the built-in menu.
+export function sidebarGroups<T extends CabinetItem | CrmItem>(defaults: readonly Group<T>[], saved?: SidebarRow[]) {
+  const groups: { title: string; items: Entry<T>[] }[] = []
+  const remaining = new Map<string, T>()
+  for (const group of defaults) for (const item of group.items) remaining.set(item[0], item)
+  let current = { title: '', items: [] as Entry<T>[] }
+  function add(item: T, label: string) {
+    if (!current.items.length) groups.push(current)
+    current.items.push({ item, label })
+    remaining.delete(item[0])
+  }
+  for (const { path, label } of saved ?? []) {
+    if (!path) current = { title: label, items: [] }
+    const item = remaining.get(path)
+    if (item) add(item, label)
+  }
+  // Include new sections even when the user saved an older menu.
+  for (const group of defaults) {
+    current = { title: group.title, items: [] }
+    for (const item of group.items) if (remaining.has(item[0])) add(item, item[1])
+  }
+  return groups
+}

@@ -173,3 +173,40 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
   .management [data-compact=roles] button.secondary-button { font-size: 11px; padding-inline: 5px; }
   .management .flow-options[data-compact=roles] { gap: 5px; }
 }
+
+.sidebar-editor { display: none; }
+@media (min-width: 981px) {
+  .page.menu-editor { max-width: 680px; padding: 32px 24px; }
+  .menu-editor > :not(.backlink, .sidebar-editor) { display: none; }
+  .sidebar-editor { display: grid; gap: 12px; }
+  .sidebar-editor ul { padding: 8px; border-radius: 18px; background: #171717; }
+  .sidebar-row {
+    position: relative; display: flex; align-items: center; gap: 8px;
+    min-height: 42px; padding: 2px 6px; border-radius: 10px; color: #ccc;
+  }
+  .sidebar-row:hover, .sidebar-row:focus-within { background: #222; }
+  .sidebar-row svg { flex: none; }
+  .sidebar-row button {
+    display: grid; place-items: center; width: 34px; height: 34px;
+    flex: none; color: var(--muted); border-radius: 8px;
+  }
+  .sidebar-row button:hover { color: white; background: #ffffff10; }
+  .sidebar-row .sidebar-grip { cursor: grab; touch-action: none; }
+  .sidebar-row .sidebar-grip:active { cursor: grabbing; color: var(--accent); }
+  .sidebar-row input { border-color: transparent; padding-inline: 8px; box-shadow: none; font-weight: 600; }
+  .sidebar-row input:hover { background: #ffffff08; }
+  .sidebar-row input:focus { background: #111; border-color: var(--accent); color: white; }
+  .sidebar-row[data-heading] { margin-top: 6px; background: #ffffff06; }
+  .sidebar-row[data-heading] input:not(:focus) {
+    color: #aaa; text-transform: uppercase; letter-spacing: .1em; font-size: 11px; font-weight: 700;
+  }
+  .sidebar-actions {
+    position: sticky; bottom: 10px; z-index: 2; display: flex; flex-wrap: wrap;
+    justify-content: space-between; gap: 10px; margin-top: 12px; padding: 12px;
+    background: #191919; border: 1px solid var(--line); border-radius: 18px;
+  }
+  .sidebar-actions p { width: 100%; color: #ffad76; }
+  .sidebar-actions button:disabled { opacity: .5; cursor: default; }
+  .rail .hub-section { min-width: 0; overflow-wrap: anywhere; }
+  .rail .hub-section svg { flex: none; }
+}
