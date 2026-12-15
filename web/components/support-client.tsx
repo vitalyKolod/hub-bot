@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { supportNavigation } from '@/lib/support-navigation'
 import { ChevronRight, Crown, ExternalLink, History, ReceiptText, UsersRound } from 'lucide-react'
 import { useData, useHub } from '@/lib/data'
 import type { Conversation } from '@/lib/types'
@@ -48,13 +50,13 @@ function ClientName({ name, id, context }: { name: string; id: number; context: 
   </Dialog>
 }
 
-function HistoryList({ path, topic }: { path: string; topic: Topic }) {
+function HistoryList({ path, topic, older }: { path: string; topic: Topic; older: (id: string) => string }) {
   const { data, isLoading, refetch } = useData<Conversation[]>('/api' + path + '/history', 60000)
   if (isLoading) return <div className="skeleton h-24" />
   if (!data) return <button className="textlink" onClick={() => refetch()}>Загрузить историю ещё раз</button>
   return <div className="client-history-list">
-    {data.map(item => <Link key={item.id} className="between" href={'/admin/support/' + item.id}>
-      <div><strong>{topic(item)}</strong>
+    {data.map(item => <Link key={item.id} className="between" href={older(item.id)}>
+      <div><strong title={topic(item)}>{topic(item)}</strong>
         <small>{day(item.createdAt)} · {item.status === 'closed' ? 'Закрыто' : 'Открыто'}</small>
       </div>
       <ChevronRight size={16} />
@@ -66,7 +68,8 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
   const { me } = useHub()
   const person = me.permissions.includes('users.view') ? ticket.person : undefined
   const path = '/admin/support/' + ticket.id
-  const from = '?from=' + encodeURIComponent(path)
+  const { current, older } = supportNavigation(ticket.id, useSearchParams().get('via'))
+  const from = '?from=' + encodeURIComponent(current)
   const { data, isLoading, refetch } = useData<Context>('/api' + path + '/context', 60000)
   const previous = data?.previous
   return (
@@ -93,26 +96,30 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
       {isLoading ? <div className="skeleton h-24" /> : !data ?
         <button className="textlink" onClick={() => refetch()}>Загрузить сводку ещё раз</button> : <>
         <section>
-          {previous ? <Dialog>
-            <DialogTrigger className="client-previous">
-              <span className="history-heading"><History />История обращений <b>{data.historyCount}</b><ChevronRight /></span>
-              <span className="between"><strong>{topic(previous)}</strong><small>{day(previous.createdAt)}</small></span>
+          {previous ? <>
+            <Dialog>
+              <DialogTrigger className="history-heading" aria-label={'Все прошлые обращения · ' + data.historyCount}>
+                <History />История обращений <b>{data.historyCount}</b><ChevronRight />
+              </DialogTrigger>
+              <DialogContent className="client-modal" aria-describedby={undefined}>
+                <DialogTitle>История обращений · {data.historyCount}</DialogTitle>
+                <HistoryList path={path} topic={topic} older={older} />
+              </DialogContent>
+            </Dialog>
+            <Link className="client-previous" href={older(previous.id)}>
+              <span className="between"><strong title={topic(previous)}>{topic(previous)}</strong><small>{day(previous.createdAt)}</small></span>
               {previous.preview && <span className="history-preview">{previous.preview}</span>}
-            </DialogTrigger>
-            <DialogContent className="client-modal" aria-describedby={undefined}>
-              <DialogTitle>История обращений · {data.historyCount}</DialogTitle>
-              <HistoryList path={path} topic={topic} />
-            </DialogContent>
-          </Dialog> : <small>Это первое обращение</small>}
+            </Link>
+          </> : <small>Это первое обращение</small>}
         </section>
         {data.teams && <section>
           <h3><UsersRound />{data.teams.some(t => t.subscriptions) ? 'Команды и подписки' : 'Команды'}{data.teams.length > 1 && <span className="team-total">{data.teams.length}</span>}</h3>
           {!data.teams.length && <small>Нет активных команд</small>}
           {data.teams.map(team => <Link key={team.id} className="client-team"
             href={'/admin/teams/' + team.id + from} aria-label={'Открыть команду «' + team.name + '»'}>
-            <div className="between"><strong>{team.name}</strong><ChevronRight size={16} /></div>
+            <div className="between"><strong title={team.name}>{team.name}</strong><ChevronRight size={16} /></div>
             {team.members ? <ul className="client-members">
-              {team.members.map(m => <li key={m.id}>{m.name}
+              {team.members.map(m => <li key={m.id}><span title={m.name}>{m.name}</span>
                 {m.owner && <Crown size={15} aria-label="Владелец команды" />}
               </li>)}
             </ul> : <small>Участников · {team.count}</small>}

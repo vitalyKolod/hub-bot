@@ -1,11 +1,13 @@
 'use client'
 import { api } from '@/lib/api'
 import { type ClipboardEvent, type PointerEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { supportNavigation } from '@/lib/support-navigation'
 import Link from 'next/link'
 import { AttachmentDialog, MessageMedia } from './chat-media'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  ArrowLeft,
   CreditCard,
   KeyRound,
   UsersRound,
@@ -24,7 +26,7 @@ import {
 import { UserAvatar } from './user-avatar'
 import { useHub, useAction, useData, post, date, useProducts } from '@/lib/data'
 import type { Conversation, SupportMessage } from '@/lib/types'
-import { Heading, BackLink } from './dashboard'
+import { Heading } from './dashboard'
 import { ErrorState, PageSkeleton } from './ui'
 import { encodeFile } from './flow'
 import { Choice, Confirm, SearchBox } from './controls'
@@ -869,13 +871,18 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
     </div>
   )
 }
+function TicketBack({ id }: { id: string }) {
+  const { back: [href, label] } = supportNavigation(id, useSearchParams().get('via'))
+  return <Link className="backlink" href={href}><ArrowLeft size={17} />{label}</Link>
+}
+
 export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
   const [clientTicket, setClientTicket] = useState<string>()
   const showClient = admin && clientTicket === id
   return (
     <main className={admin ? 'page admin-chat' : 'page'} data-show-client={showClient || undefined}>
       {admin ? <div className="between chat-links">
-        <BackLink />
+        <TicketBack id={id} />
         <button className="client-jump" onClick={() => setClientTicket(showClient ? undefined : id)}>
           {showClient ? <><MessageCircle size={16} /> К переписке</> : <><UsersRound size={16} /> Клиент</>}
         </button>

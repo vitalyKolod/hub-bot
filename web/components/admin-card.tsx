@@ -10,6 +10,7 @@ import {
 import { ProductIcon } from './subscription-card'
 import { Secret } from './secret'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { OwnerMark, TeamMark } from './team-mark'
 import { useHub } from '@/lib/data'
 
@@ -108,6 +109,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
 }) {
   const { me } = useHub()
   const [expanded, toggle] = useState(false)
+  const inSupport = usePathname().startsWith('/admin/support/')
   const user = card.kind === 'user'
   const edit = me.permissions.includes(user ? 'users.edit' : 'teams.edit')
   const person = user ? card.person : card.owner
@@ -193,7 +195,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
     {user ? card.teams.length ? card.teams.map(team => {
       const row = <><TeamMark name={team.name} owner={team.owner} /><strong>{team.name}</strong></>
       const params = new URLSearchParams(context)
-      params.set('profile', String(person.id))
+      if (!inSupport) params.set('profile', String(person.id))
       return me.permissions.includes('teams.view')
         ? <Link className="record-row team-target" key={team.id} href={'/admin/teams/' + team.id + '?' + params}>
             {row}<ChevronRight size={16} />

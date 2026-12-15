@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useParams, usePathname, useSearchParams } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
+import { recordParent } from '@/lib/support-navigation'
 import { FlowButton } from './flow'
 import { Inbox } from './inbox'
 
@@ -13,7 +14,7 @@ export function RecordPage() {
   const profile = params.get('profile') || ''
   const team = params.get('team') || ''
   params.delete('team')
-  const parent = origin === '/admin' || /^\/admin\/(logs|payments|support(?:\/[a-f0-9]+)?)$/.test(origin) ? origin : ''
+  const parent = recordParent(origin)
   const context = params.size ? '?' + params.toString() : ''
   const back = product ? '/admin/teams/' + encodeURIComponent(id) + context
     : user && /^[a-f0-9]{24}$/.test(team) ? '/admin/teams/' + team + context
@@ -21,7 +22,7 @@ export function RecordPage() {
     : parent || (user ? '/admin/users' : '/admin/teams')
   const label = back.startsWith('/admin/teams/') ? 'К команде' : back.startsWith('/admin/users/') ? 'К профилю'
     : parent === '/admin' ? 'В CRM' : parent.endsWith('/logs') ? 'К логам' : parent.endsWith('/payments') ? 'К платежам'
-    : parent.includes('/support') ? 'К обращению' : user ? 'К пользователям' : 'К командам'
+    : parent === '/admin/support' ? 'К обращениям' : parent.includes('/support/') ? 'К обращению' : user ? 'К пользователям' : 'К командам'
   const title = user ? 'Профиль' : product ? 'Настройки подписки' : 'Команда'
   return <main className="page record-page">
     <div className="between">

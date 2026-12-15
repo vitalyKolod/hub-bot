@@ -173,7 +173,7 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
   const { me, teams } = useHub()
   const Icon = paymentIcons[p.status]
   const router = useRouter()
-  const chat = useAction<{ id: string }>((result) => router.push('/admin/support/' + result.id))
+  const chat = useAction<{ id: string }>((result) => router.push('/admin/support/' + result.id + '?via=payments'))
   const path = '/api/admin/payments/' + p.id
   return (
     <article className={admin ? 'card panel stack crm-payment' : 'card panel stack'}>
