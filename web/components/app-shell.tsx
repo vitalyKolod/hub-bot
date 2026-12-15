@@ -1,7 +1,5 @@
 'use client'
-import { CopyId } from './flow'
 import { useCartPreview } from '@/lib/cart'
-import { Dialog, DialogTitle, DialogTrigger, DialogContent } from './ui/dialog'
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -22,7 +20,6 @@ import {
   UsersRound,
   Layers3,
   ShoppingCart,
-  ShieldCheck,
   BookOpen,
   ChevronRight,
   ReceiptText,
@@ -78,7 +75,6 @@ const crmGroups = [
       ['/admin/review', 'Проверки', ClipboardCheck, 'requests.view'],
       ['/admin/support', 'Обращения', Headphones, 'support.view'],
       ['/admin/lessons', 'Уроки', BookOpen, 'tutorials.view'],
-      ['/admin/admins', 'Администраторы', ShieldCheck, 'admins.view'],
       ['/admin/logs', 'Логи', History, 'logs'],
     ],
   },
@@ -145,7 +141,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
   return (
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
-        <Account close={close} />
+        <Account crm close={close} />
         {crmGroups.map(({ title, items }) => {
           const visible = items.filter(([href, , , permission]) => canOpen(me, href, permission))
           if (!visible.length) return null
@@ -172,7 +168,6 @@ function CrmNavigation({ close }: { close?: () => void }) {
             </div>
           )
         })}
-        {!me.permissions.includes('admins.view') && <AdminAccess />}
       </nav>
       {!close && <div className="crm-return">
         <Link href="/" onClick={close}>
@@ -259,27 +254,12 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
   )
 }
 
-function AdminAccess() {
-  const { me } = useHub()
-  return (
-    <Dialog>
-      <DialogTrigger><ShieldCheck size={19} />Мой доступ в CRM</DialogTrigger>
-      <DialogContent aria-describedby={undefined}>
-        <DialogTitle>Мой доступ в CRM</DialogTitle>
-        <div className="flex items-center gap-2"><UserAvatar /><strong>{me.fio || me.username}</strong></div>
-        <CopyId value={String(me.telegramId)} />
-        <p className="muted">
-          У тебя нет доступа к списку администраторов. Чтобы изменить права, обратись к суперадмину.
-        </p>
-      </DialogContent>
-    </Dialog>
-  )
-}
-function Account({ close }: { close?: () => void }) {
+function Account({ crm = false, close }: { crm?: boolean; close?: () => void }) {
   const { me } = useHub()
   const name = me.fio || me.username || 'Профиль'
   return (
-    <Link className="account" href="/profile" onClick={close}>
+    <Link className="account" href={crm ? '/admin/admins' : '/profile'} onClick={close}
+      aria-label={crm ? (me.permissions.includes('admins.view') ? 'Администраторы' : 'Мой доступ в CRM') : undefined}>
       <UserAvatar />
       <span className="account-name">
         <strong>{name}</strong>
