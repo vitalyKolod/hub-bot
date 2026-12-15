@@ -197,8 +197,22 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
   throw new WebError('Недостаточно прав', 403)
 }
 
-async function previousTicket(userId: number, before: Date) {
-  const ticket = await SupportTicketModel.findOne({ userId, createdAt: { $lt: before } })
+async function earlierTickets(ticketId: string, permissions: readonly AdminPermission[]) {
+  if (!permissions.includes('support.view')) throw new WebError('Недостаточно прав', 403)
+  const ticket = await SupportTicketModel.findById(ticketId).select('userId createdAt').lean()
+  if (!ticket) throw new WebError('Обращение не найдено', 404)
+  return { userId: ticket.userId, createdAt: { $lt: ticket.createdAt } }
+}
+
+export async function supportHistory(ticketId: string, permissions: readonly AdminPermission[]) {
+  const filter = await earlierTickets(ticketId, permissions)
+  const tickets = await SupportTicketModel.find(filter).sort({ createdAt: -1 })
+    .select('metadata status createdAt updatedAt closedBy closedAt').lean()
+  return tickets.map(serializeSupportTicket)
+}
+
+async function previousTicket(filter: Awaited<ReturnType<typeof earlierTickets>>) {
+  const ticket = await SupportTicketModel.findOne(filter)
     .sort({ createdAt: -1 }).lean()
   if (!ticket) return null
   const first = await SupportMessageModel.findOne({ ticketId: ticket._id, senderType: 'user', text: /\S/ })
@@ -232,12 +246,11 @@ async function supportTeams(userId: number, can: (permission: AdminPermission) =
 
 export async function supportContext(ticketId: string, permissions: readonly AdminPermission[]) {
   const can = (key: AdminPermission) => permissions.includes(key)
-  if (!can('support.view')) throw new WebError('Недостаточно прав', 403)
-  const ticket = await SupportTicketModel.findById(ticketId).select('userId createdAt').lean()
-  if (!ticket) throw new WebError('Обращение не найдено', 404)
-  const { userId } = ticket
-  const [previous, teams, payments] = await Promise.all([
-    previousTicket(userId, ticket.createdAt),
+  const filter = await earlierTickets(ticketId, permissions)
+  const { userId } = filter
+  const [previous, historyCount, teams, payments] = await Promise.all([
+    previousTicket(filter),
+    SupportTicketModel.countDocuments(filter),
     can('teams.view') ? supportTeams(userId, can) : undefined,
     can('payments.view')
       ? PaymentModel.find({ userId, status: 'accepted' }).sort({ acceptedAt: -1 }).limit(3)
@@ -245,7 +258,7 @@ export async function supportContext(ticketId: string, permissions: readonly Adm
       : undefined,
   ])
   return {
-    previous, teams,
+    previous, historyCount, teams,
     purchases: payments?.map(p => ({
       id: String(p._id), productName: getProduct(p.productId)?.name || p.productId,
       amount: p.amount, currency: p.currency, date: p.acceptedAt || p.createdAt, renewal: p.operation === 'renewal',

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { supportContext } from '../src/api/crm.js'
+import { supportContext, supportHistory } from '../src/api/crm.js'
 import { SupportTicketModel } from '../src/models/SupportTicket.js'
 import { SupportMessageModel } from '../src/models/SupportMessage.js'
 import { PaymentModel } from '../src/models/Payment.js'
@@ -13,6 +13,14 @@ const query = (value: unknown) => ({ select: () => ({ lean: async () => value })
 test('support context follows the ticket owner and limits the data to granted permissions', async t => {
   await assert.rejects(supportContext('ticket', []), /Недостаточно прав/)
   t.mock.method(SupportTicketModel, 'findById', () => query({ userId: 7, createdAt }))
+  await assert.rejects(supportHistory('ticket', []), /Недостаточно прав/)
+  t.mock.method(SupportTicketModel, 'countDocuments', async () => 2)
+  t.mock.method(SupportTicketModel, 'find', (filter: unknown) => {
+    assert.deepEqual(filter, { userId: 7, createdAt: { $lt: createdAt } })
+    return { sort: () => query([{ _id: 'older' }, { _id: 'oldest' }]) }
+  })
+  const history = await supportHistory('ticket', ['support.view'])
+  assert.deepEqual(history.map(t => t.id), ['older', 'oldest'])
   t.mock.method(SupportTicketModel, 'findOne', (filter: unknown) => {
     assert.deepEqual(filter, { userId: 7, createdAt: { $lt: createdAt } })
     return { sort: () => ({ lean: async () => ({ _id: 'older', status: 'closed' }) }) }
@@ -23,6 +31,7 @@ test('support context follows the ticket owner and limits the data to granted pe
     return { sort: () => query({ text: 'Как продлить подписку?' }) }
   })
   const limited = await supportContext('ticket', ['support.view'])
+  assert.equal(limited.historyCount, 2)
   assert.equal(limited.previous?.preview, 'Как продлить подписку?')
   assert.equal(limited.purchases, undefined)
   assert.equal(limited.teams, undefined)
