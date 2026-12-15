@@ -923,12 +923,14 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
   )
 }
 export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
+  const [clientTicket, setClientTicket] = useState<string>()
+  const showClient = admin && clientTicket === id
   return (
-    <main className={admin ? 'page admin-chat' : 'page'}>
+    <main className={admin ? 'page admin-chat' : 'page'} data-show-client={showClient || undefined}>
       {admin ? <div className="between chat-links">
         <BackLink />
-        <button className="client-jump" onClick={() => document.getElementById('client-info')?.scrollIntoView()}>
-          <UsersRound size={16} /> Клиент
+        <button className="client-jump" onClick={() => setClientTicket(showClient ? undefined : id)}>
+          {showClient ? <><MessageCircle size={16} /> К переписке</> : <><UsersRound size={16} /> Клиент</>}
         </button>
       </div> : <Heading tools={false} title="Поддержка" />}
       <ConversationView id={id} admin={admin} key={id} />

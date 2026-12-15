@@ -71,24 +71,25 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
   const previous = data?.previous
   return (
     <aside id="client-info" aria-label="Клиент" className="card panel client-info">
-      <div className="between">
-        <h2>Клиент</h2>
-        <CopyId value={String(ticket.userId)} />
-      </div>
-      {person && <>
+      {person ? (
         <div className="client-identity">
           <UserAvatar id={person.telegramId} name={person.fio || person.username} />
-          <div>
-            <ClientName name={person.fio || person.username || 'Пользователь ХАБ'} id={ticket.userId} context={from} />
+          <div className="client-details">
+            <div className="client-title">
+              <ClientName name={person.fio || person.username || 'Пользователь ХАБ'} id={ticket.userId} context={from} />
+              <CopyId value={String(ticket.userId)} />
+            </div>
             <small>{[person.city, person.church].filter(Boolean).join(' · ')}</small>
-            {person.createdAt && <small>В ХАБ с {day(person.createdAt)}</small>}
-          <a className="textlink" target="_blank" rel="noreferrer"
-            href={person.username ? 'https://t.me/' + encodeURIComponent(person.username) : 'tg://user?id=' + ticket.userId}>
-            {person.username ? '@' + person.username : 'Telegram'} <ExternalLink size={13} />
-          </a>
+            <div className="client-meta">
+              {person.createdAt && <small>В ХАБ с {day(person.createdAt)}</small>}
+              <a className="textlink" target="_blank" rel="noreferrer"
+                href={person.username ? 'https://t.me/' + encodeURIComponent(person.username) : 'tg://user?id=' + ticket.userId}>
+                {person.username ? '@' + person.username : 'Telegram'} <ExternalLink size={13} />
+              </a>
+            </div>
           </div>
         </div>
-      </>}
+      ) : <CopyId value={String(ticket.userId)} />}
       {isLoading ? <div className="skeleton h-24" /> : !data ?
         <button className="textlink" onClick={() => refetch()}>Загрузить сводку ещё раз</button> : <>
         <section>
@@ -105,7 +106,7 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
           </Dialog> : <small>Это первое обращение</small>}
         </section>
         {data.teams && <section>
-          <h3><UsersRound />{data.teams.some(t => t.subscriptions) ? 'Команды и подписки' : 'Команды'}</h3>
+          <h3><UsersRound />{data.teams.some(t => t.subscriptions) ? 'Команды и подписки' : 'Команды'}{data.teams.length > 1 && <span className="team-total">{data.teams.length}</span>}</h3>
           {!data.teams.length && <small>Нет активных команд</small>}
           {data.teams.map(team => <div key={team.id} className="client-team">
             <Link className="between" href={'/admin/teams/' + team.id + from}><strong>{team.name}</strong><ChevronRight size={16} /></Link>
@@ -133,7 +134,6 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
           </div>)}
         </section>}
       </>}
-      <button className="client-jump" onClick={() => document.querySelector('.admin-chat')?.scrollIntoView()}>К переписке</button>
     </aside>
   )
 }
