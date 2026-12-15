@@ -2,7 +2,8 @@
 import { UserAvatar } from '@/components/user-avatar'
 import { Logout } from '@/components/login'
 import { Input } from '@/components/ui/input'
-import { UserRound } from 'lucide-react'
+import { UserRound, PanelsTopLeft, ChevronRight } from 'lucide-react'
+import Link from 'next/link'
 import { Heading } from '@/components/dashboard'
 import { useAction, useHub } from '@/lib/data'
 import { useToast } from '@/components/toast'
@@ -18,11 +19,12 @@ export default function Profile() {
           <UserAvatar size="big" />
           <h2 className="justify-center mt-4">{me.fio}</h2>
           <p className="muted mt-2">{me.username ? '@' + me.username : 'Telegram'}</p>
-          <div className="row mt-6 between border-t border-white/10">
+          <div className="row mt-3 between">
             <span>Команды</span>
             <strong>{teams.length}</strong>
           </div>
-          {me.browserSession && <Logout/>}
+          <Link className="menu-settings" href="/profile/menu"><PanelsTopLeft size={20} />Настроить меню<ChevronRight size={17} /></Link>
+          <Logout />
         </section>
         <form
           className="card panel stack"

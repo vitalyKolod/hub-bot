@@ -9,7 +9,7 @@ import { Button } from './ui/button'
 import { REGEXP_ONLY_DIGITS } from 'input-otp'
 import { post } from '@/lib/data'
 import { HubError } from '@/lib/api'
-import { authHeader } from '@/lib/telegram'
+import { authHeader, telegramWebApp } from '@/lib/telegram'
 
 type Challenge = { url: string; expiresAt: string; issued: boolean }
 function refreshAccount(logout = false) {
@@ -23,8 +23,16 @@ function refreshAccount(logout = false) {
 }
 export function Logout() {
   const signOut = useMutation({
-    mutationFn: () => post('/api/auth/logout'),
-    onSuccess: () => refreshAccount(true),
+    mutationFn: async () => {
+      if (authHeader().startsWith('tma ')) {
+        const app = telegramWebApp()
+        if (!app?.close) throw new Error('Закрой ХАБ через меню Telegram.')
+        app.close()
+        return
+      }
+      await post('/api/auth/logout')
+      refreshAccount(true)
+    },
   })
   return (
     <>

@@ -176,3 +176,83 @@ test('web broadcast saves an album with one caption and waits for preview', asyn
   assert.ok(draft.buttons.some((b) => b.text.includes('Предпросмотр')))
   assert.ok(!draft.buttons.some((b) => b.text.includes('Отправить')))
 })
+
+test('Yandex web overview preserves stream names, occupancy and actions across steps', async t => {
+  const { Yandex360StreamModel, Yandex360MemberModel, Yandex360RequestModel } = await import('../src/models/Yandex360.js')
+  Object.assign(process.env, {
+    BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
+    PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test',
+  })
+  const admin = { id: 42, first_name: 'Admin' }
+  const stream = { _id: '507f1f77bcf86cd799439011', name: 'Поток '.repeat(14), status: 'active', capacity: 10 }
+  const members = [{ seats: 2 }, { seats: 3 }]
+  t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  t.mock.method(Yandex360StreamModel, 'find', () => ({ sort: () => ({ limit: async () => [stream] }) }))
+  t.mock.method(Yandex360StreamModel, 'findById', async () => stream)
+  t.mock.method(Yandex360MemberModel, 'find', () => Object.assign([...members], { select: () => ({ lean: async () => members }) }))
+  t.mock.method(Yandex360RequestModel, 'countDocuments', async () => 1)
+  t.mock.method(Yandex360RequestModel, 'find', () => ({ sort: () => ({ limit: async () =>
+    [{ _id: '507f1f77bcf86cd799439012', proposedEmail: 'demo@example.org' }] }) }))
+  await assert.rejects(webFlow(api, actor, { entry: 'yandex' }), { status: 403 })
+  const list = await webFlow(api, admin, { entry: 'yandex' })
+  assert.equal(list.yandex?.view, 'list')
+  const card = list.yandex.streams[0]
+  assert.equal(card.name, stream.name)
+  assert.equal(card.occupied, 5)
+  assert.equal(card.members, 2)
+  assert.equal(list.yandex.pending, 1)
+  assert.ok(!JSON.stringify(list).includes('y360:'))
+  const detail = await webFlow(api, admin, { token: list.token, action: card.index })
+  assert.equal(detail.yandex?.view, 'stream')
+  const click = (step: typeof list, kind: string) =>
+    webFlow(api, admin, { token: step.token, action: step.buttons.find(b => b.kind === kind)!.index })
+  const queue = await click(await click(detail, 'admin'), 'queue')
+  assert.equal(queue.yandex?.view, 'queue')
+  assert.equal(queue.buttons[0].text, 'demo@example.org')
+  const create = await click(await click(queue, 'admin'), 'newstream')
+  assert.equal(create.yandex?.view, 'create')
+  assert.equal(create.mode, 'text')
+})
+
+test('CRM permission groups preserve dependencies and give consultants read-only cards', async t => {
+  Object.assign(process.env, {
+    BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
+    PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test',
+  })
+  const manager = { id: 42, first_name: 'Admin' }
+  const record = { telegramId: 99, role: 'admin', active: true, permissions: [] as string[] }
+  t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  t.mock.method(UserModel, 'findOne', async () => ({ fio: 'Участник' }))
+  t.mock.method(AdminAccessModel, 'find', () => ({ sort: async () => [{ ...record, toObject: () => record }] }))
+  t.mock.method(AdminAccessModel, 'findOne', ({ telegramId }: { telegramId: number }) => ({
+    lean: async () => telegramId === actor.id ? { role: 'consultant' } : record,
+  }))
+  const write = t.mock.method(AdminAccessModel, 'findOneAndUpdate', async (_filter: unknown, update: { $set: object }) =>
+    Object.assign(record, update.$set))
+  t.mock.method(auditLogService, 'createLog', async () => ({}))
+  async function rights(user: typeof actor) {
+    const list = await webFlow(api, user, { entry: 'admins' })
+    const card = await webFlow(api, user, { token: list.token, action: list.buttons.find(b => b.personId === 99)!.index })
+    assert.equal(card.fields?.personId, 99)
+    const role = card.fields!.rows.find(r => r.label === 'Роль')!
+    assert.equal(role.index >= 0, user === manager)
+    return webFlow(api, user, { token: card.token, action: card.buttons.find(b => b.text.includes('Права доступа'))!.index })
+  }
+  const initial = await rights(manager)
+  const edit = initial.accessGroups!.find(g => g.label === 'Пользователи')!.options.find(o => o.label === 'Редактирование')!
+  // Opening the list in another tab must not invalidate an existing card.
+  await webFlow(api, manager, { entry: 'admins' })
+  const changed = await webFlow(api, manager, { token: initial.token, action: edit.index })
+  await assert.rejects(webFlow(api, manager, { token: initial.token, action: edit.index }), { status: 409 })
+  assert.deepEqual(record.permissions, ['users.view', 'users.edit'])
+  const group = changed.accessGroups!.find(g => g.label === 'Пользователи')!
+  assert.ok(group.options.every(o => o.enabled))
+  await webFlow(api, manager, { token: changed.token, action: group.options[0].index })
+  assert.deepEqual(record.permissions, [])
+  Object.defineProperty(AdminAccessModel.db, 'readyState', { value: 1, configurable: true })
+  t.after(() => { Reflect.deleteProperty(AdminAccessModel.db, 'readyState') })
+  const read = await rights(actor)
+  assert.ok(read.accessGroups!.every(g => g.options.every(o => o.index === -1)))
+  await assert.rejects(webFlow(api, actor, { token: read.token, action: edit.index }), /Выбери доступное действие/)
+  assert.equal(write.mock.callCount(), 2)
+})

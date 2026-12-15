@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import './menu.css'
 import { Providers } from '@/components/providers'
 import { AppShell } from '@/components/app-shell'
 

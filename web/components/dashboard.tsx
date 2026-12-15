@@ -48,7 +48,7 @@ export function Heading({
     </header>
   )
 }
-function BackLink() {
+export function BackLink() {
   const path = usePathname()
   const back = path.startsWith('/catalog/')
     ? ['/catalog', 'В каталог']
@@ -60,7 +60,7 @@ function BackLink() {
           ? ['/admin', 'В CRM']
           : path.startsWith('/support/')
             ? ['/support', 'К обращениям']
-            : path === '/guide' || path === '/payments'
+            : ['/guide', '/payments', '/profile', '/library', '/learning'].includes(path)
               ? ['/', 'На главную']
               : null
   return back ? (

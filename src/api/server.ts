@@ -1,6 +1,6 @@
 import { supportUploads } from './supportUploads.js'
 import { browserRoutes, browserUser } from './auth/browser.js'
-import { overview, directory, paymentRows, peopleMap } from './crm.js'
+import { overview, directory, paymentRows, peopleMap, supportContext, supportHistory } from './crm.js'
 import { analytics, reportDetails } from './analytics.js'
 import { markSeen, inbox, publish } from './notifications.js'
 import { getProduct } from '../config/products.js'
@@ -201,7 +201,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       if (
         request.method === 'POST' &&
-        (path === '/api/me' ||
+        (path === '/api/me' || path === '/api/me/shortcuts' || path === '/api/me/vote' ||
           path === '/api/invite' ||
           path === '/api/teams' ||
           path.startsWith('/api/teams/'))
@@ -231,6 +231,30 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             : await reopenSupportTicket(telegram, statusMatch[2], uid)
         if (!ticket) throw new WebError('Статус уже изменился', 409)
         return sendJson(response, 200, { data: serializeSupportTicket(ticket) })
+      }
+      if (path === '/api/admin/shortcuts' && request.method === 'POST') {
+        if (!adminRequired() || !access) return
+        const items = (await readJson(request))?.shortcuts
+        const can = (key: AdminPermission) => access.permissions.includes(key)
+        const allowed = new Set([
+          can('users.view') && '/admin/users',
+          can('teams.view') && '/admin/teams',
+          can('subscriptions.view') && '/admin/subscriptions',
+          can('payments.view') && '/admin/payments',
+          can('streams.view') && '/admin/streams',
+          can('streams.view') && '/admin/yandex',
+          can('requests.view') && '/admin/requests',
+          (can('requests.view') || can('streams.view')) && '/admin/review',
+          can('support.view') && '/admin/support',
+          can('tutorials.view') && '/admin/lessons',
+          access.role === 'superadmin' && '/admin/logs',
+        ])
+        if (!Array.isArray(items) || items.length > 3 || new Set(items).size !== items.length ||
+          !items.every(item => typeof item === 'string' && allowed.has(item)))
+          throw new WebError('Выбери до трёх доступных разделов CRM')
+        const result = await UserModel.updateOne({ telegramId: uid }, { $set: { crmShortcuts: items } })
+        if (!result.matchedCount) throw new WebError('Пользователь не найден', 404)
+        return sendJson(response, 200, { data: { ok: true } })
       }
       if (path === '/api/admin/review') {
         if (!adminRequired() || !access) return
@@ -459,6 +483,12 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           })),
         })
       }
+      const contextMatch = path.match(/^\/api\/admin\/support\/([a-f\d]{24})\/(context|history)$/i)
+      if (contextMatch && request.method === 'GET') {
+        if (!adminRequired('support.view') || !access) return
+        const load = contextMatch[2] === 'history' ? supportHistory : supportContext
+        return sendJson(response, 200, { data: await load(contextMatch[1], access.permissions) })
+      }
       if (adminSupportMatch && request.method === 'GET') {
         if (!adminRequired('support.view')) return
         const result = await getSupportTicketWithMessages(adminSupportMatch[1])
@@ -483,6 +513,16 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       if (request.method !== 'GET') return methodNotAllowed(response, ['GET'])
 
+      if (path === '/api/admin/feature-votes') {
+        if (!adminRequired()) return
+        const [totals] = await UserModel.aggregate([{ $group: {
+          _id: null,
+          ...Object.fromEntries(['library', 'learning'].flatMap(feature =>
+            [true, false].map(vote => [feature + (vote ? 'Yes' : 'No'),
+              { $sum: { $cond: [{ $eq: ['$featureVotes.' + feature, vote] }, 1, 0] } }]))),
+        } }])
+        return sendJson(response, 200, { data: totals || {} })
+      }
       if (path === '/api/me') {
         return sendJson(response, 200, {
           data: {
@@ -490,6 +530,9 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             browserSession: browser,
             telegramId: uid,
             communityUrl,
+            shortcuts: user.shortcuts,
+            crmShortcuts: access?.permissions.length ? user.crmShortcuts : undefined,
+            featureVotes: user.featureVotes,
             permissions: access?.permissions || [],
             canReadLogs: access?.role === 'superadmin',
             pendingInviteCode: user.pendingInviteCode,

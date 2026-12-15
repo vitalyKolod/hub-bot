@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogDescription } 
 import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
 import { useToast } from './toast'
-export function Publish() {
+export function Publish({ disabled = false }: { disabled?: boolean }) {
   const [open, set] = useState(false),
     [preview, show] = useState(false),
     [title, name] = useState(''),
@@ -29,7 +29,7 @@ export function Publish() {
         }
       }}
     >
-      <DialogTrigger className="secondary-button">
+      <DialogTrigger className="secondary-button" disabled={disabled}>
         <Megaphone size={18} />
         Обновление
       </DialogTrigger>
