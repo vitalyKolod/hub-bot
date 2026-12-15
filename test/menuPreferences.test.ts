@@ -43,6 +43,23 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
     assert.deepEqual(admin.shortcuts, ['/catalog'])
     assert.equal(users.get(20202)?.crmShortcuts, undefined)
   }
+  const cabinet = ['/', '/teams', '/library', '/catalog', '/cart', '/payments', '/support', '/guide', '/learning', 'community']
+  const crm = ['/admin/users', '/admin', '/admin/teams', '/admin/subscriptions', '/admin/payments',
+    '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/lessons', '/admin/logs']
+  const rows = (paths: string[]) => [{ path: '', label: 'Работа' }, ...paths.map(path => ({ path, label: 'Раздел ' + path }))]
+  assert.equal((await request('admin/sidebar', { rows: rows(crm) })).status, 403)
+  for (const invalid of [rows(cabinet), rows(crm.slice(1)), rows([...crm, '/admin']), rows(['', ...crm]),
+    rows([...crm, '']), [{ path: '', label: ' ' }, ...rows(crm).slice(1)]])
+    assert.equal((await request('admin/sidebar', { rows: invalid }, 10101)).status, 422)
+  assert.equal((await request('admin/sidebar', { rows: rows(crm), telegramId: 20202 }, 10101)).status, 200)
+  assert.equal((await request('me/sidebar', { rows: rows(cabinet) }, 10101)).status, 200)
+  assert.equal((await adminMenu(['/admin/users'])).status, 200)
+  const saved = (await (await request('me', undefined, 10101)).json()).data
+  assert.deepEqual(saved.crmSidebar, rows(crm))
+  assert.deepEqual(saved.sidebar, rows(cabinet))
+  assert.deepEqual(saved.shortcuts, ['/catalog'])
+  assert.deepEqual(saved.crmShortcuts, ['/admin/users'])
+  assert.equal(users.get(20202)?.crmSidebar, undefined)
   assert.equal((await request('me/vote', { feature: 'x', vote: false })).status, 422)
   for (const vote of [true, true, false]) {
     assert.equal((await request('me/vote', { feature: 'library', vote })).status, 200)
