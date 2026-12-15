@@ -3,7 +3,7 @@ import { api } from '@/lib/api'
 import { type ClipboardEvent, type PointerEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import Image from 'next/image'
+import { AttachmentDialog, MessageMedia } from './chat-media'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CreditCard,
@@ -23,11 +23,10 @@ import {
 } from 'lucide-react'
 import { UserAvatar } from './user-avatar'
 import { useHub, useAction, useData, post, date, useProducts } from '@/lib/data'
-import { authHeader } from '@/lib/telegram'
 import type { Conversation, SupportMessage } from '@/lib/types'
 import { Heading, BackLink } from './dashboard'
 import { ErrorState, PageSkeleton } from './ui'
-import { FileButton, encodeFile } from './flow'
+import { encodeFile } from './flow'
 import { Choice, Confirm, SearchBox } from './controls'
 import { Textarea } from './ui/textarea'
 import { ProductLogo } from './subscription-card'
@@ -175,6 +174,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
     [product, setProduct] = useState('none')
   const [text, setText] = useState(''),
     [file, setFile] = useState<File>(),
+    [pendingFile, preview] = useState<File>(),
     [warning, warn] = useState('')
   const toast = useToast(),
     client = useQueryClient(),
@@ -221,12 +221,18 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
   return (
     <form
       className="ticket-form"
-      onPaste={(e) => { if (!create.isPending) pasteImage(e, setFile, warn) }}
+      onPaste={(e) => { if (!create.isPending && !pendingFile) pasteImage(e, preview, warn) }}
       onSubmit={(e) => {
         e.preventDefault()
         if (subcategory && !create.isPending && !warning && text.length <= limit) create.mutate()
       }}
     >
+      {pendingFile && <AttachmentDialog file={pendingFile} initial={text} busy={false} staging
+        cancel={() => preview(undefined)} confirm={value => {
+          setText(value)
+          setFile(pendingFile)
+          preview(undefined)
+        }} />}
       <h2>Новое обращение</h2>
       <fieldset disabled={create.isPending}>
         <div className="ticket-field">
@@ -286,13 +292,9 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
         </label>
         {file ? (
           <div className="preview" key={file.name + file.lastModified}>
-            <Media
-              path=""
-              name={file.name}
-              file={file}
-              type={file.type === 'video/mp4' ? 'video' : 'image'}
-            />
-            <span className="grow truncate">{file.name}</span>
+            <button type="button" className="staged-file" onClick={() => preview(file)}>
+              <Paperclip size={17} /><span className="truncate">{file.name}</span>
+            </button>
             <button type="button" aria-label="Убрать файл" onClick={() => setFile(undefined)}>
               <X size={17} />
             </button>
@@ -314,7 +316,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
                   warn('Подойдут JPG, PNG, WebP или видео MP4')
                 else {
                   warn('')
-                  setFile(selected)
+                  preview(selected)
                 }
               }}
             />
@@ -427,55 +429,6 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
     </div>
   )
 }
-function Media({ path, type, name, file }: { path: string; type: string; name: string; file?: File }) {
-  const [src, set] = useState('')
-  const placeholder = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    let url = ''
-    async function load() {
-      const blob =
-        file ||
-        (await fetch(path, { signal: controller.signal, headers: { authorization: authHeader() } }).then(
-          (r) => {
-            if (!r.ok) throw Error()
-            return r.blob()
-          },
-        ))
-      if (controller.signal.aborted || !blob) return
-      url = URL.createObjectURL(blob)
-      set(url)
-    }
-    const start = () => void load().catch(() => {
-      if (!controller.signal.aborted) set('error')
-    })
-    let observer: IntersectionObserver | undefined
-    if (file) start()
-    else if (type !== 'document' && placeholder.current) {
-      observer = new IntersectionObserver(([entry]) => {
-        if (!entry.isIntersecting) return
-        observer?.disconnect()
-        start()
-      }, { rootMargin: '200px' })
-      observer.observe(placeholder.current)
-    }
-    return () => {
-      observer?.disconnect()
-      controller.abort()
-      if (url) URL.revokeObjectURL(url)
-    }
-  }, [path, type, file])
-  if (file && type === 'document') return <span>{name}</span>
-  if (type === 'document' || src === 'error') return <FileButton path={path} label={name} />
-  if (!src) return <div ref={placeholder} className="skeleton h-10 w-36" />
-  if (type === 'image')
-    return (
-      <a href={src} target="_blank" rel="noreferrer">
-        <Image unoptimized width={340} height={260} src={src} alt={name} />
-      </a>
-    )
-  return type === 'video' ? <video controls playsInline src={src} /> : <audio controls src={src} />
-}
 function excerpt(m: SupportMessage) {
   return (
     m.text?.slice(0, 120) ||
@@ -571,7 +524,8 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
   const form = useRef<HTMLFormElement>(null),
     list = useRef<HTMLDivElement>(null),
     stick = useRef(true)
-  const [file, setFile] = useState<File | undefined>(draft?.file),
+  const [attachment, setAttachment] = useState(draft?.file ? { file: draft.file, caption: draft.text } : undefined),
+    file = attachment?.file,
     [warning, warn] = useState(
       draft ? 'Обращение создано. Проверь переписку и повтори отправку, если сообщения нет.' : '',
     ),
@@ -586,12 +540,12 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
         file: file ? await prepareAttachment(file) : undefined,
       }),
     onSuccess: (sent) => {
-      const input = form.current?.querySelector('textarea')
-      if (input) input.value = ''
       if (draft) client.removeQueries({ queryKey: ['support-draft', id] })
       warn('')
+      const input = form.current?.querySelector('textarea')
+      if (input) input.value = ''
       setHasText(false)
-      setFile(undefined)
+      setAttachment(undefined)
       reply(undefined)
       stick.current = true
       client.setQueryData<Conversation>([path], (current) => {
@@ -600,6 +554,11 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
       })
     },
   })
+  function attach(file: File) {
+    send.reset()
+    warn('')
+    setAttachment({ file, caption: form.current?.querySelector('textarea')?.value || '' })
+  }
   const messages = query.data?.messages || []
   const own = admin ? 'admin' : 'user'
   const byId = new Map(messages.map((m) => [m.id, m]))
@@ -758,10 +717,12 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                     )}
                     {m.attachments.map((a, i) => (
                       <div className="bubble-media" key={i}>
-                        <Media
+                        <MessageMedia
+                          caption={m.text}
+                          mime={a.mimeType || ''}
                           path={path + '/files/' + m.id + '/' + i}
                           type={a.type}
-                          name={a.fileName || 'Вложение'}
+                          name={a.fileName || (a.type === 'image' ? 'Фото.jpg' : a.type === 'voice' ? 'Голосовое' : 'Вложение')}
                         />
                       </div>
                     ))}
@@ -812,44 +773,30 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
           </div>
         </div>
         {!open && !admin && <Link className="new-chat" href="/support">Новое обращение</Link>}
+        {open && canReply && attachment && <AttachmentDialog file={attachment.file} initial={attachment.caption}
+          busy={send.isPending} error={send.error?.message || warning}
+          cancel={() => {
+            setAttachment(undefined)
+            send.reset()
+            warn('')
+            form.current?.querySelector('textarea')?.focus()
+          }}
+          confirm={caption => {
+            stick.current = true
+            send.mutate(caption)
+          }} />}
         {open && canReply && (
           <form
             className="composer"
-            onPaste={(e) => { if (!locked && !send.isPending) pasteImage(e, setFile, warn) }}
+            onPaste={(e) => { if (!locked && !send.isPending) pasteImage(e, attach, warn) }}
             ref={form}
             onSubmit={(e) => {
               e.preventDefault()
-              if (locked || send.isPending || (!hasText && !file)) return
+              if (locked || send.isPending || file || !hasText) return
               stick.current = true
               send.mutate(String(new FormData(e.currentTarget).get('text') || ''))
             }}
           >
-            {file && (
-              <div className="preview" key={file.name + file.lastModified}>
-                <Media
-                  file={file}
-                  path=""
-                  name={file.name}
-                  type={
-                    file.type.startsWith('image/')
-                      ? 'image'
-                      : file.type.startsWith('audio/')
-                        ? 'voice'
-                        : file.type.startsWith('video/')
-                          ? 'video'
-                          : 'document'
-                  }
-                />
-                <button
-                  type="button"
-                  aria-label="Убрать файл"
-                  disabled={send.isPending}
-                  onClick={() => setFile(undefined)}
-                >
-                  <X />
-                </button>
-              </div>
-            )}
             {answer && (
               <div className="replying" role="status">
                 <Reply size={18} aria-hidden="true" />
@@ -874,8 +821,8 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                     onChange={(e) => {
                       const f = e.target.files?.[0]
                       warn('')
-                      if (f && f.size > 8388608) warn('Максимальный размер файла 8 МБ')
-                      else setFile(f)
+                      if (f && (!f.size || f.size > 8388608)) warn('Выбери непустой файл до 8 МБ')
+                      else if (f) attach(f)
                       e.target.value = ''
                     }}
                   />
@@ -884,7 +831,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                   name="text"
                   defaultValue={draft?.text}
                   aria-label="Сообщение"
-                  maxLength={file ? 1000 : 4000}
+                  maxLength={4000}
                   placeholder="Сообщение"
                   onChange={(e) => setHasText(!!e.target.value.trim())}
                   required={!file}
@@ -903,18 +850,18 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                   }}
                 />
               </div>
-              {!file && !send.isPending && <Voice attach={setFile} fail={warn} lock={lock} />}
+              {!file && !send.isPending && <Voice attach={attach} fail={warn} lock={lock} />}
               {!locked && (
                 <button
                   className="submit"
                   aria-label="Отправить"
-                  disabled={send.isPending || (!hasText && !file)}
+                  disabled={send.isPending || !hasText || !!file}
                 >
                   <Send size={18} />
                 </button>
               )}
             </div>
-            {(warning || send.error) && <p role="alert">{warning || send.error?.message}</p>}
+            {!file && (warning || send.error) && <p role="alert">{warning || send.error?.message}</p>}
           </form>
         )}
       </section>
