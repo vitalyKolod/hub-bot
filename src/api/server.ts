@@ -201,7 +201,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       if (
         request.method === 'POST' &&
-        (path === '/api/me' ||
+        (path === '/api/me' || path === '/api/me/shortcuts' || path === '/api/me/vote' ||
           path === '/api/invite' ||
           path === '/api/teams' ||
           path.startsWith('/api/teams/'))
@@ -483,6 +483,16 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       if (request.method !== 'GET') return methodNotAllowed(response, ['GET'])
 
+      if (path === '/api/admin/feature-votes') {
+        if (!adminRequired()) return
+        const [totals] = await UserModel.aggregate([{ $group: {
+          _id: null,
+          ...Object.fromEntries(['library', 'learning'].flatMap(feature =>
+            [true, false].map(vote => [feature + (vote ? 'Yes' : 'No'),
+              { $sum: { $cond: [{ $eq: ['$featureVotes.' + feature, vote] }, 1, 0] } }]))),
+        } }])
+        return sendJson(response, 200, { data: totals || {} })
+      }
       if (path === '/api/me') {
         return sendJson(response, 200, {
           data: {
@@ -490,6 +500,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             browserSession: browser,
             telegramId: uid,
             communityUrl,
+            shortcuts: user.shortcuts,
+            featureVotes: user.featureVotes,
             permissions: access?.permissions || [],
             canReadLogs: access?.role === 'superadmin',
             pendingInviteCode: user.pendingInviteCode,

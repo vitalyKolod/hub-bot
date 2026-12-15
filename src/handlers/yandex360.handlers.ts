@@ -122,7 +122,7 @@ async function streamSettings(ctx: any, id: string) {
   if (web) web.fields = { title: 'Настройки потока', product: 'yandex_360', permission: 'streams.edit', rows: [
     { label: 'Название', value: stream.name, callback: 'y360:editstream:' + id + ':name' },
     { label: 'Действует до', value: date(stream.endsAt), callback: 'y360:editstream:' + id + ':endsAt' },
-    { label: 'Статус', value: stream.status === 'active' ? 'Активен' : 'Неактивен' },
+    { label: 'Статус', value: stream.status === 'active' ? 'Активен' : 'Неактивен', menu: true, callback: 'y360:statusmenu:' + id },
     { label: 'Количество мест', value: String(stream.capacity || '—'), callback: 'y360:editstream:' + id + ':capacity' },
     { label: 'Ссылка на чат', value: stream.chatLink || '—', callback: 'y360:editstream:' + id + ':chatLink' },
     { label: 'Почта администратора', value: stream.adminEmail || '—', callback: 'y360:editstream:' + id + ':adminEmail' },
@@ -165,6 +165,7 @@ async function adminMember(ctx: any, id: string) {
       { label: 'Имя', value: member.name, callback: 'y360:editmember:' + id + ':name' },
       { label: 'Telegram ID', value: String(member.telegramId || '—'), callback: 'y360:link:' + id },
       { label: 'Username', value: member.username || '—', callback: 'y360:editmember:' + id + ':username' },
+      { label: 'Поток', value: 'Перевести в другой поток', menu: true, callback: 'y360:editmember:' + id + ':streamId' },
       { label: 'Места', value: String(member.seats), callback: 'y360:editmember:' + id + ':seats' },
       { label: 'Сумма', value: String(member.amount ?? '—'), callback: 'y360:editmember:' + id + ':amount' },
       { label: 'Примечание', value: member.note || '—', callback: 'y360:editmember:' + id + ':note' },

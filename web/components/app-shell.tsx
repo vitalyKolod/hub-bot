@@ -12,7 +12,7 @@ import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   ArrowLeft,
-  ChartNoAxesCombined,
+  GraduationCap,
   ClipboardCheck,
   History,
   Inbox as InboxIcon,
@@ -20,7 +20,6 @@ import {
   CircleUserRound,
   Headphones,
   House,
-  LayoutGrid,
   UsersRound,
   Layers3,
   ShoppingCart,
@@ -33,47 +32,13 @@ import {
 } from 'lucide-react'
 import Image from 'next/image'
 import { Combo } from './controls'
-import { Sheet, SheetContent, SheetTitle, SheetTrigger } from './ui/sheet'
+import { Sheet, SheetContent, SheetTitle } from './ui/sheet'
 import { useState, useEffect, useRef } from 'react'
 import { haptic, initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram'
 import { productQuery, Workspace, useData, useHub } from '@/lib/data'
 import type { User, Team } from '@/lib/types'
 import { ErrorState, PageSkeleton } from './ui'
-const navGroups = [
-  {
-    title: 'Кабинет',
-    items: [
-      ['/', 'Главная', House],
-      ['/teams', 'Команды', UsersRound],
-      ['/support', 'Поддержка', Headphones],
-    ],
-  },
-  {
-    title: 'Покупки',
-    items: [
-      ['/catalog', 'Каталог', LayoutGrid],
-      ['/cart', 'Корзина', ShoppingCart],
-      ['/payments', 'Платежи', ReceiptText],
-    ],
-  },
-  {
-    title: 'Помощь и общение',
-    items: [
-      ['/guide', 'Инструкции', BookOpen],
-    ],
-    community: true,
-  },
-  {
-    title: 'Аккаунт',
-    items: [
-      ['/profile', 'Профиль', CircleUserRound],
-      ['/admin', 'Админка', ShieldCheck],
-    ],
-  },
-] as const
-type NavItem = (typeof navGroups)[number]['items'][number]
-const nav = navGroups.flatMap<NavItem>((group) => group.items)
-const dockRoutes = new Set(['/', '/teams', '/support', '/catalog', '/profile'])
+import { navGroups, nav, shortcuts, dockLabel, type NavItem } from './menu-items'
 function ProPresenterMark({ size }: { size: number }) {
   return (
     <svg aria-hidden width={size} height={size} viewBox="0 0 256 256">
@@ -218,20 +183,27 @@ function CrmNavigation({ close }: { close?: () => void }) {
     </>
   )
 }
-function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () => void }) {
+const adminMenu = [
+  ['/admin', 'CRM', LayoutDashboard, ''],
+  ['/admin/subscriptions', 'Подписки контента', Layers3, 'subscriptions.view'],
+  ['/admin/streams', 'ProPresenter и Потоки', ProPresenterMark, 'streams.view'],
+  ['/admin/yandex', 'Яндекс 360', YandexMark, 'streams.view'],
+  ['/admin/lessons', 'Обучение и Туториалы', GraduationCap, 'tutorials.view'],
+] as const
+
+function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?: () => void; open?: () => void }) {
   const { me, team } = useHub(),
     path = usePathname()
   const [active, activate] = useActivePath()
   if (!mobile && path.startsWith('/admin') && me.permissions.length)
     return <CrmNavigation close={close} />
-  function renderItem([href, label, Icon]: NavItem) {
+  function renderItem(item: NavItem) {
+    const [href, label, Icon] = item
     if (href === '/cart' && team?.viewerRole !== 'owner') return null
-    if (href === '/admin' && !me.permissions.length) return null
     return (
       <Link
         key={href}
         href={href}
-        prefetch={href === '/admin' ? false : undefined}
         onNavigate={() => activate(href)}
         aria-current={active === href || active.startsWith(href + '/') ? 'page' : undefined}
         onClick={() => {
@@ -239,13 +211,9 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
           if (!mobile) close?.()
         }}
       >
-        {mobile && href === '/profile' ? (
-          <UserAvatar size="small" />
-        ) : (
-          <Icon size={20} />
-        )}
+        <Icon size={20} />
         <NavigationPending />
-        {label}
+        {mobile ? dockLabel(item) : label}
         {href === '/support' && <SupportCount />}
       </Link>
     )
@@ -260,26 +228,39 @@ function Navigation({ mobile = false, close }: { mobile?: boolean; close?: () =>
           {href === '/admin/payments' && <PaymentCount />}
         </Link>
       )}
-      <AdminAccount className={active === '/admin/admins' ? 'profile-active' : undefined}>
-        <UserAvatar size="small" />Профиль
-      </AdminAccount>
+      <button onClick={open} aria-haspopup="dialog"><Menu size={20} />Меню</button>
     </nav>
   if (mobile)
-    return <nav className="dock">{nav.filter(([href]) => dockRoutes.has(href)).map(renderItem)}</nav>
+    return <nav className="dock" aria-label="Быстрый доступ">
+      {[nav[0], ...shortcuts(me, team)].map(renderItem)}
+      <button onClick={open} aria-label="Меню профиля" aria-haspopup="dialog"
+        className={active.startsWith('/profile') ? 'profile-active' : undefined}>
+        <UserAvatar size="small" />Меню
+      </button>
+    </nav>
   return (
-    <nav className="links hub-links" aria-label="Меню ХАБ">
+    <nav className="links hub-links cabinet-links" aria-label="Меню ХАБ">
+      <Account close={close} />
       {navGroups.map((group) => (
         <div key={group.title} className="hub-section" role="group" aria-label={group.title}>
           <div className="hub-section-title" aria-hidden="true">{group.title}</div>
           {group.items.map(renderItem)}
           {'community' in group && (
-            <a href={me.communityUrl} target="_blank" rel="noreferrer">
+            <a className="hub-community" href={me.communityUrl} target="_blank" rel="noreferrer">
               <Radio size={20} />
               ХАБ Комьюнити
             </a>
           )}
         </div>
       ))}
+      {!!me.permissions.length && <div className="hub-section admin-menu">
+        <div className="hub-section-title">Админка</div>
+        {adminMenu.map(([href, label, Icon, permission]) => canOpen(me, href, permission) &&
+          <Link href={href} key={href} onClick={close} prefetch={false}><Icon size={20} />{label}</Link>)}
+      </div>}
+      <footer>Разработка и сопровождение сервиса<br />
+        <strong>Виталий Колодченко</strong> · <a href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">@vitaly_kolodchenko</a>
+      </footer>
     </nav>
   )
 }
@@ -404,11 +385,11 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
     router = useRouter()
   useEffect(() => {
     const tg = telegramWebApp(),
-      back = () => router.back()
+      back = () => menu ? setMenu(false) : router.back()
     if (!tg) return
     try {
       if (!tg.isVersionAtLeast('6.1')) return
-      if (nav.some(([url]) => pathname === url)) tg.BackButton.hide()
+      if (!menu && nav.some(([url]) => pathname === url)) tg.BackButton.hide()
       else {
         tg.BackButton.show()
         tg.BackButton.onClick(back)
@@ -421,7 +402,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         tg.BackButton.offClick(back)
       } catch {}
     }
-  }, [pathname, router])
+  }, [pathname, router, menu])
   if (cartPath && cartPath !== pathname) setCartPath(null)
   function openCart() {
     trigger.current = document.activeElement as HTMLElement | null
@@ -439,38 +420,23 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         <aside className="rail">
           <Brand />
           <Navigation />
-          <Account />
+          {crm && <Account />}
         </aside>
         <header className="mobile-header">
           {crm ? <Link className="cabinet-return" href="/"><ArrowLeft size={17} />В кабинет</Link> : <Brand />}
           <div className="toolbar">
-            {!crm && user.permissions.length > 0 && (
-              <Link className="icon-btn" href="/admin" aria-label="Открыть CRM" title="Открыть CRM">
-                <ChartNoAxesCombined size={21} />
-              </Link>
-            )}
             <Inbox />
             <CartLink />
-            <Sheet open={menu} onOpenChange={setMenu}>
-              <SheetTrigger className="icon-btn" aria-label="Меню">
-                <Menu size={21} />
-              </SheetTrigger>
-              <SheetContent
-                onOpenAutoFocus={(e) => {
-                  e.preventDefault()
-                  ;(e.target as HTMLElement).focus()
-                }}
-                aria-describedby={undefined}
-                side="right"
-              >
-                <SheetTitle>{pathname.startsWith('/admin') ? 'Меню CRM' : 'Меню ХАБ'}</SheetTitle>
-                <Navigation close={() => setMenu(false)} />
-                <Account close={() => setMenu(false)} />
-              </SheetContent>
-            </Sheet>
           </div>
         </header>
-        <div className="workspace">
+        <Sheet open={menu} onOpenChange={setMenu}>
+          <SheetContent side="bottom" className="hub-menu" aria-describedby={undefined}>
+            <SheetTitle className="sr-only">{crm ? 'Меню CRM' : 'Меню ХАБ'}</SheetTitle>
+            <Navigation close={() => setMenu(false)} />
+            {crm && <Account close={() => setMenu(false)} />}
+          </SheetContent>
+        </Sheet>
+        <div className="workspace" data-crm={crm || undefined}>
           {!crm && !teams.data ? (
             teams.isLoading ? <PageSkeleton /> : <main className="page">
               <ErrorState message={teams.error?.message} retry={teams.refetch} />
@@ -486,7 +452,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
             children
           )}
         </div>
-        <Navigation mobile />
+        <Navigation mobile open={() => setMenu(true)} />
         {!crm && team?.viewerRole === 'owner' && (
           <CartSheet
             key={team.id}

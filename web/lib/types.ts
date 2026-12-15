@@ -1,6 +1,8 @@
 export type User = {
   browserSession: boolean
   telegramId: number
+  shortcuts?: string[]
+  featureVotes?: { library?: boolean; learning?: boolean }
   communityUrl: string
   permissions: string[]
   canReadLogs: boolean

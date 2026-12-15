@@ -57,6 +57,24 @@ export async function clientAction(
       throw error
     }
   }
+  if (path === '/api/me/shortcuts' || path === '/api/me/vote') {
+    let update
+    if (path === '/api/me/shortcuts') {
+      const allowed = ['/teams', '/library', '/catalog', '/cart', '/payments', '/support', '/guide', '/learning']
+      const items = body.shortcuts
+      if (!Array.isArray(items) || items.length > 3 || new Set(items).size !== items.length ||
+        !items.every(item => allowed.includes(item))) throw new WebError('Выбери до трёх разных разделов')
+      update = { shortcuts: items }
+    } else {
+      const { feature, vote } = body
+      if ((feature !== 'library' && feature !== 'learning') || typeof vote !== 'boolean')
+        throw new WebError('Проверь голос')
+      update = { ['featureVotes.' + feature]: vote }
+    }
+    const result = await UserModel.updateOne({ telegramId: userId }, { $set: update })
+    if (!result.matchedCount) throw new WebError('Пользователь не найден', 404)
+    return { ok: true }
+  }
   if (path === '/api/me') {
     const fields: Record<string, string> = {}
     for (const key of ['fio', 'city', 'church']) {

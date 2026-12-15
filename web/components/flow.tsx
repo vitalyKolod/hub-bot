@@ -6,7 +6,7 @@ import { RecordCard, FieldList, type DetailFields, type AdminCard } from './admi
 import { useEffect, useRef, useState, Fragment, useLayoutEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Copy,
+  Copy, Pencil, Settings, Plus, Search, Trash2, Check, UserPlus,
   ExternalLink,
   PlayCircle,
   CircleHelp,
@@ -37,6 +37,24 @@ import { ProductIcon, identify } from './subscription-card'
 import { post, useHub } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import { useToast } from './toast'
+const actionIcons: Record<string, typeof Pencil> = {
+  settings: Settings, search: Search, newstream: Plus, newmember: UserPlus, adminemail: Plus,
+  ap: Check, re: X, de: Trash2, editmember: Pencil, editstream: Pencil,
+}
+function AdminOption({ option, busy, run }: { option: Option; busy: boolean; run: () => void }) {
+  const title = clean(option.text)
+  const Icon = actionIcons[option.kind || ''] ||
+    (/^(✏|Изменить|Редактировать)/iu.test(option.text) ? Pencil :
+      /^(➕|Добавить|Создать)/iu.test(option.text) ? Plus :
+      /^(⚙|Настройки)/iu.test(option.text) ? Settings :
+      /^(Удалить|🗑)/iu.test(option.text) ? Trash2 :
+      /^(✅|Подтвердить)/iu.test(option.text) ? Check :
+      /^(❌|Отклонить)/iu.test(option.text) ? X : ChevronRight)
+  return <button className="admin-option" disabled={busy} onClick={run}>
+    <span>{identify(option.text) && <ProductIcon id={identify(option.text)!} />}{title}</span><Icon size={18} />
+  </button>
+}
+
 type Step = {
   card?: AdminCard
   fields?: DetailFields
@@ -562,6 +580,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                           {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
                           {clean(b.text)} <ExternalLink size={15} />
                         </a>
+                      ) : inline ? (
+                        <AdminOption key={b.index} option={b} busy={action.isPending} run={() => choose(b)} />
                       ) : (
                         <button
                           className="secondary-button"
@@ -571,7 +591,6 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                         >
                           {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
                           {clean(b.text)}
-                          {inline && !/^[‹←]/.test(b.text) && <ChevronRight size={16} className="ml-auto shrink-0" />}
                         </button>
                       ),
                     )}

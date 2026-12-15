@@ -2,7 +2,8 @@
 import { UserAvatar } from '@/components/user-avatar'
 import { Logout } from '@/components/login'
 import { Input } from '@/components/ui/input'
-import { UserRound } from 'lucide-react'
+import { UserRound, PanelsTopLeft, ChevronRight } from 'lucide-react'
+import Link from 'next/link'
 import { Heading } from '@/components/dashboard'
 import { useAction, useHub } from '@/lib/data'
 import { useToast } from '@/components/toast'
@@ -22,6 +23,7 @@ export default function Profile() {
             <span>Команды</span>
             <strong>{teams.length}</strong>
           </div>
+          <Link className="menu-settings" href="/profile/menu"><PanelsTopLeft size={20} />Настроить меню<ChevronRight size={17} /></Link>
           {me.browserSession && <Logout/>}
         </section>
         <form

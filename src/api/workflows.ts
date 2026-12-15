@@ -363,7 +363,9 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       media: media?.type,
       spoilers,
       buttons: buttons.map(({ text, url, callback_data }, index) => ({
-        kind: flow.ui.card && callback_data
+        kind: callback_data?.startsWith('y360:') && !flow.ui.card
+          ? callback_data.split(':')[1]
+          : flow.ui.card && callback_data
           ? callback_data.startsWith('dv:team_devices:') ? 'devices'
             : callback_data.startsWith('y360:user:') ? 'yandex'
             : callback_data.match(/^ap:[ut]:[^:]+:(.+)$/)?.[1] ||
