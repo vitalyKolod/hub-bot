@@ -60,7 +60,7 @@ export function BackLink() {
           ? ['/admin', 'В CRM']
           : path.startsWith('/support/')
             ? ['/support', 'К обращениям']
-            : path === '/guide' || path === '/payments' || path === '/profile'
+            : ['/guide', '/payments', '/profile', '/library', '/learning'].includes(path)
               ? ['/', 'На главную']
               : null
   return back ? (

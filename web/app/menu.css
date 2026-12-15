@@ -73,8 +73,18 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
 .feature-preview li::marker { color: var(--accent); }
 .feature-poll { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 16px; }
 .feature-poll strong { margin-right: auto; }
-.feature-poll button { background: #282828; border-radius: 14px; font-size: 20px; width: 48px; height: 46px; }
-.feature-poll [aria-pressed=true] { background: #ff812e24; outline: 2px solid var(--accent); }
+.poll-actions { display: flex; gap: 8px; }
+.feature-poll button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 44px; padding: 0 13px; border-radius: 22px;
+  background: #282828; color: #eee; font-size: 14px; font-weight: 650;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.feature-poll button span { font-size: 19px; }
+.feature-poll button:hover { background: #343434; }
+.feature-poll [aria-pressed=true] {
+  background: #ff812e24; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+}
 .feature-preview small:empty { display: none; }
 
 .admin-menu .hub-section-title, .links .admin-menu a { color: #ff8585; }

@@ -30,14 +30,23 @@ export function FeaturePreview({ feature }: { feature: 'library' | 'learning' })
       </>}
       <div className="feature-poll">
         <strong>Было бы полезно?</strong>
-        {[true, false].map(value => <button key={String(value)} aria-pressed={vote === value}
-          aria-label={value ? 'Да' : 'Нет'} disabled={action.isPending}
-          onClick={() => vote !== value && action.mutate({ path: '/api/me/vote', body: { feature, vote: value } })}>
-          {value ? '👍' : '👎'}
-        </button>)}
+        <div className="poll-actions">
+          {[true, false].map(value => {
+            const label = value ? 'Да' : 'Нет'
+            const count = me.permissions.length && totals.data
+              ? totals.data[feature + (value ? 'Yes' : 'No')] ?? 0
+              : undefined
+            return <button key={label} aria-pressed={vote === value}
+              aria-label={count === undefined ? label : label + ', голосов ' + count}
+              disabled={action.isPending}
+              onClick={() => vote !== value && action.mutate({ path: '/api/me/vote', body: { feature, vote: value } })}>
+              <span aria-hidden>{value ? '👍' : '👎'}</span>
+              {count !== undefined && count.toLocaleString('ru-RU')}
+            </button>
+          })}
+        </div>
       </div>
       <small aria-live="polite">{action.isPending ? 'Сохраняем…' : vote !== undefined && 'Спасибо! Голос можно изменить.'}</small>
-      {!!me.permissions.length && totals.data && <small className="admin-totals">Все голоса · За {totals.data[feature + 'Yes'] ?? 0} · Против {totals.data[feature + 'No'] ?? 0}</small>}
     </article>
   </main>
 }
