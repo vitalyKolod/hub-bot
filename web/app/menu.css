@@ -54,11 +54,11 @@ body:has(.menu-editor) :is(.dock, .mobile-header) { display: none; }
 .choice-grid button[aria-pressed=true], .preview-bar > span:first-child { color: var(--accent); }
 .choice-grid button[aria-pressed=true] span { background: #ff812e17; box-shadow: inset 0 0 0 1px #ff812e77; }
 .choice-grid svg + svg { position: absolute; right: -4px; top: -4px; color: #161616; background: var(--accent); border-radius: 50%; padding: 2px; width: 18px; height: 18px; stroke-width: 3px; }
-.menu-preview { position: sticky; bottom: 0; background: var(--background, #101010); padding-block: 6px; }
+.menu-preview { padding-block: 6px; }
 .menu-preview .between { font-size: 13px; }
 .menu-preview .between button { color: var(--accent); min-height: 42px; }
 .menu-preview .between button:disabled { opacity: .4; }
-.preview-bar { position: relative; display: flex; border-radius: 18px; background: #1d1d1d; border: 1px solid var(--line); padding-block: 6px; margin-bottom: 16px; }
+.preview-bar { position: relative; display: flex; border-radius: 22px; background: #1a1a1a; padding-block: 7px; margin-bottom: 16px; }
 .preview-bar > * { flex: 1; min-width: 0; font-size: clamp(8px, 2.35vw, 10px); justify-content: center; min-height: 54px; }
 .preview-bar [data-target=true] { border-radius: 12px; background: #ff812e30; }
 .menu-preview .accent-button { width: 100%; }
