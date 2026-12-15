@@ -1,4 +1,5 @@
 import { BookOpen, GraduationCap, Headphones, House, LayoutGrid, LibraryBig, ReceiptText, ShoppingCart, UsersRound } from 'lucide-react'
+import type { CrmItem } from './crm-items'
 import type { User } from '@/lib/types'
 
 export const navGroups = [
@@ -25,6 +26,14 @@ export function shortcuts(me: User) {
   return (me.shortcuts ?? ['/teams', '/support', '/catalog']).flatMap(path =>
     shortcutOptions.filter(([href]) => href === path))
 }
-export function dockLabel([path, label]: NavItem) {
-  return path === '/library' ? 'Контент' : label
+const shortLabels: Record<string, string> = {
+  '/library': 'Контент',
+  '/admin/users': 'Люди',
+  '/admin/subscriptions': 'Подписки',
+  '/admin/streams': 'Потоки',
+  '/admin/requests': 'Заявки',
+  '/admin/yandex': 'Яндекс 360',
+}
+export function dockLabel([path, label]: NavItem | CrmItem) {
+  return shortLabels[path] ?? label
 }

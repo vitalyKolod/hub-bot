@@ -969,8 +969,6 @@ body:has(dialog[open]) {
 }
 .management [data-admin-list] .secondary-button {
   border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
   background: transparent;
   padding: 14px 6px;
   gap: 14px;

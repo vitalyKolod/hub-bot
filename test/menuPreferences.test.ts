@@ -30,6 +30,19 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
     assert.deepEqual((await read()).shortcuts, shortcuts)
   }
   assert.equal(users.get(10101)?.shortcuts, undefined)
+  assert.equal((await request('admin/shortcuts', { shortcuts: [] })).status, 403)
+  const adminMenu = (shortcuts: unknown) => request('admin/shortcuts', { shortcuts, telegramId: 20202 }, 10101)
+  for (const invalid of [['/catalog'], ['/admin'], [false], ['/admin/users', '/admin/users'],
+    ['/admin/users', '/admin/teams', '/admin/support', '/admin/logs']])
+    assert.equal((await adminMenu(invalid)).status, 422)
+  await request('me/shortcuts', { shortcuts: ['/catalog'] }, 10101)
+  for (const shortcuts of [['/admin/yandex', '/admin/support', '/admin/teams'], []]) {
+    assert.equal((await adminMenu(shortcuts)).status, 200)
+    const admin = (await (await request('me', undefined, 10101)).json()).data
+    assert.deepEqual(admin.crmShortcuts, shortcuts)
+    assert.deepEqual(admin.shortcuts, ['/catalog'])
+    assert.equal(users.get(20202)?.crmShortcuts, undefined)
+  }
   assert.equal((await request('me/vote', { feature: 'x', vote: false })).status, 422)
   for (const vote of [true, true, false]) {
     assert.equal((await request('me/vote', { feature: 'library', vote })).status, 200)

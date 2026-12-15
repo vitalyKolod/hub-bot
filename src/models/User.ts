@@ -9,6 +9,7 @@ const userSchema = new mongoose.Schema(
     },
 
     shortcuts: { type: [String], default: undefined },
+    crmShortcuts: { type: [String], default: undefined },
     featureVotes: { library: Boolean, learning: Boolean },
 
     username: String,

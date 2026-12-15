@@ -19,7 +19,7 @@ export default function Profile() {
           <UserAvatar size="big" />
           <h2 className="justify-center mt-4">{me.fio}</h2>
           <p className="muted mt-2">{me.username ? '@' + me.username : 'Telegram'}</p>
-          <div className="row mt-6 between border-t border-white/10">
+          <div className="row mt-3 between">
             <span>Команды</span>
             <strong>{teams.length}</strong>
           </div>

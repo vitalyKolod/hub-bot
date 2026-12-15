@@ -22,9 +22,11 @@
 .dock button { min-width: 0; }
 .dock:not(.crm-dock) a { font-size: clamp(8px, 2.45vw, 10px); }
 .menu-settings {
-  display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--line);
-  padding: 18px 0; font-weight: 650; font-size: 14px;
+  display: flex; align-items: center; gap: 12px; background: #232323; border-radius: 14px;
+  padding: 15px 14px; font-weight: 650; font-size: 14px;
 }
+.admin-settings { max-width: 960px; margin-inline: auto; }
+.menu-settings:hover { background: #2b2b2b; }
 .menu-settings svg:first-child { color: var(--accent); }
 .menu-settings svg:last-child { margin-left: auto; }
 body:has(.menu-editor) :is(.dock, .mobile-header) { display: none; }
@@ -113,4 +115,9 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
   .choice-grid button { gap: 4px; padding: 4px 0; }
   .menu-preview .between button { min-height: 34px; }
   .preview-bar { margin-bottom: 8px; }
+}
+@media (max-height: 740px) {
+  .menu-editor[data-crm] p { font-size: 13px; line-height: 1.4; }
+  .menu-editor[data-crm] .choice-grid button { padding-block: 3px; gap: 4px; }
+  .menu-editor[data-crm] .choice-grid button span { width: 40px; height: 40px; border-radius: 13px; }
 }

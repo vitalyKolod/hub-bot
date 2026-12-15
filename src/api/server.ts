@@ -232,6 +232,30 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (!ticket) throw new WebError('Статус уже изменился', 409)
         return sendJson(response, 200, { data: serializeSupportTicket(ticket) })
       }
+      if (path === '/api/admin/shortcuts' && request.method === 'POST') {
+        if (!adminRequired() || !access) return
+        const items = (await readJson(request))?.shortcuts
+        const can = (key: AdminPermission) => access.permissions.includes(key)
+        const allowed = new Set([
+          can('users.view') && '/admin/users',
+          can('teams.view') && '/admin/teams',
+          can('subscriptions.view') && '/admin/subscriptions',
+          can('payments.view') && '/admin/payments',
+          can('streams.view') && '/admin/streams',
+          can('streams.view') && '/admin/yandex',
+          can('requests.view') && '/admin/requests',
+          (can('requests.view') || can('streams.view')) && '/admin/review',
+          can('support.view') && '/admin/support',
+          can('tutorials.view') && '/admin/lessons',
+          access.role === 'superadmin' && '/admin/logs',
+        ])
+        if (!Array.isArray(items) || items.length > 3 || new Set(items).size !== items.length ||
+          !items.every(item => typeof item === 'string' && allowed.has(item)))
+          throw new WebError('Выбери до трёх доступных разделов CRM')
+        const result = await UserModel.updateOne({ telegramId: uid }, { $set: { crmShortcuts: items } })
+        if (!result.matchedCount) throw new WebError('Пользователь не найден', 404)
+        return sendJson(response, 200, { data: { ok: true } })
+      }
       if (path === '/api/admin/review') {
         if (!adminRequired() || !access) return
         if (request.method === 'GET') return sendJson(response, 200, { data: await reviewQueue(access) })
@@ -507,6 +531,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             telegramId: uid,
             communityUrl,
             shortcuts: user.shortcuts,
+            crmShortcuts: access?.permissions.length ? user.crmShortcuts : undefined,
             featureVotes: user.featureVotes,
             permissions: access?.permissions || [],
             canReadLogs: access?.role === 'superadmin',
