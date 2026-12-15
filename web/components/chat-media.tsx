@@ -6,6 +6,7 @@ import { Download, FileText, Play, Send, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Textarea } from './ui/textarea'
 import { fetchFile, FileButton } from './flow'
+import { ChatVideo } from './chat-video'
 import { VoicePlayer } from './voice'
 
 const titles = { image: 'Фото', video: 'Видео', voice: 'Аудио', document: 'Файл' }
@@ -47,7 +48,7 @@ export function AttachmentDialog({ file, initial, busy, error, cancel, confirm, 
           <span>{failed ? 'Предпросмотр недоступен' : Math.ceil(file.size / 1024) + ' КБ'}</span>
         </div> : src && (kind === 'image'
           ? <Image unoptimized src={src} width={760} height={540} alt={file.name} onError={() => setFailed(true)} />
-          : kind === 'video' ? <video playsInline controls src={src} onError={() => setFailed(true)} />
+          : kind === 'video' ? <ChatVideo src={src} fail={() => setFailed(true)} />
           : <VoicePlayer src={src} blob={file} fail={() => setFailed(true)} />)}
       </div>
       <div className="chat-caption">
@@ -142,7 +143,7 @@ function MediaViewer({ kind, src, name, caption, fail }: {
         onPointerDown={e => {
           e.stopPropagation()
           if (!e.isPrimary) return reset(e.currentTarget)
-          if (e.pointerType === 'mouse' || (e.target as Element).closest('a,button,p')) return
+          if (e.pointerType === 'mouse' || (e.target as Element).closest('a,button,p,.video-controls')) return
           if (e.target instanceof HTMLVideoElement && e.clientY > e.target.getBoundingClientRect().bottom - 60) return
           gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
         }}
@@ -170,11 +171,7 @@ function MediaViewer({ kind, src, name, caption, fail }: {
                 const img = e.currentTarget
                 img.style.setProperty('--ratio', String(img.naturalWidth / img.naturalHeight))
               }} />
-          : <video className="viewer-content" controls autoPlay playsInline src={src} onError={fail}
-              onLoadedMetadata={e => {
-                const video = e.currentTarget
-                video.style.setProperty('--ratio', String(video.videoWidth / video.videoHeight))
-              }} />}
+          : <ChatVideo viewer src={src} fail={fail} />}
         <Viewer.Close className="viewer-control viewer-close" aria-label="Закрыть"><X /></Viewer.Close>
         {caption && <p className="viewer-caption">{caption}</p>}
         <a className="viewer-control viewer-download" href={src} download={name} aria-label="Скачать оригинал">

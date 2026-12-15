@@ -3533,7 +3533,7 @@ a[href="/support"] { --tone: var(--accent); }
   transform: translateY(var(--offset, 0));
   transition: transform 180ms ease-out;
 }
-video.viewer-content { --available: calc(100dvh - 120px - env(safe-area-inset-bottom) - env(safe-area-inset-top)); }
+.chat-video.viewer-content { --available: calc(100dvh - 120px - env(safe-area-inset-bottom) - env(safe-area-inset-top)); }
 .media-viewer[data-dragging] .viewer-content { transition: none; }
 .viewer-control, .viewer-caption {
   position: absolute;
@@ -3572,4 +3572,48 @@ video.viewer-content { --available: calc(100dvh - 120px - env(safe-area-inset-bo
   .viewer-shade { background: #000; }
   .viewer-control { right: calc(8px + env(safe-area-inset-right)); }
   .viewer-caption { font-size: 13px; max-width: calc(100% - 112px); }
+}
+
+.chat-video { position: relative; background: #000; color: white; }
+.chat-stage .chat-video { width: 100%; }
+.chat-video video { display: block; width: 100%; cursor: pointer; object-fit: contain; }
+.chat-video.viewer-content video { max-height: var(--available); }
+.chat-video:fullscreen, .chat-video:fullscreen video { width: 100%; height: 100%; max-height: none; }
+.video-controls {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  padding: 22px 6px 26px;
+  background: linear-gradient(transparent, #000c 60%, #000e);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.video-controls button { display: grid; place-items: center; width: 40px; height: 36px; }
+.video-controls button:hover { color: var(--accent); }
+.video-controls svg { width: 19px; height: 19px; }
+.video-controls span { margin-right: auto; }
+.video-controls input {
+  position: absolute;
+  left: 15px;
+  width: calc(100% - 30px);
+  bottom: 1px;
+  height: 32px;
+  appearance: none;
+  background: transparent center / 100% 5px no-repeat;
+  cursor: pointer;
+  touch-action: none;
+}
+.video-controls input::-webkit-slider-thumb {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.video-controls input::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: none;
+  background: var(--accent);
 }
