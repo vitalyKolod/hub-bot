@@ -1,8 +1,9 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
-import { Download, FileText, Play, Send } from 'lucide-react'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
+import { Dialog as Viewer } from 'radix-ui'
+import { Download, FileText, Play, Send, X } from 'lucide-react'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Textarea } from './ui/textarea'
 import { fetchFile, FileButton } from './flow'
 import { VoicePlayer } from './voice'
@@ -100,22 +101,86 @@ export function MessageMedia({ path, type, name, mime, caption }: {
   if (kind === 'document' || (!media && failed)) return <FileButton path={path} label={name} />
   if (!media) return <div ref={placeholder} className="skeleton h-10 w-36" />
   const { src, blob } = media
-  const download = <a className="media-download" href={src} download={name} aria-label="Скачать оригинал"><Download size={18} /></a>
   if (failed) return <a className="media-download" href={src} download={name}><Download size={18} />Скачать {titles[kind].toLowerCase()}</a>
   if (kind === 'voice') return <VoicePlayer src={src} blob={blob} fail={() => setFailed(true)} />
-  return <Dialog>
-    <DialogTrigger className="media-thumb" aria-label={'Открыть ' + titles[kind].toLowerCase()}>
-      {kind === 'image' ? <Image unoptimized width={340} height={260} src={src} alt={name} onError={() => setFailed(true)} />
-        : <><video muted playsInline preload="metadata" src={src} onError={() => setFailed(true)} /><span><Play size={22} fill="currentColor" /></span></>}
-    </DialogTrigger>
-    <DialogContent className="chat-media-dialog media-viewer" aria-describedby={undefined}>
-      <DialogTitle>{titles[kind]}</DialogTitle>
-      {download}
-      <div className="chat-stage">
-        {kind === 'image' ? <Image unoptimized width={1280} height={960} src={src} alt={name} />
-          : <video controls autoPlay playsInline src={src} onError={() => setFailed(true)} />}
-      </div>
-      {caption && <p className="media-caption">{caption}</p>}
-    </DialogContent>
-  </Dialog>
+  return <MediaViewer kind={kind} src={src} name={name} caption={caption} fail={() => setFailed(true)} />
+}
+
+function MediaViewer({ kind, src, name, caption, fail }: {
+  kind: 'image' | 'video'
+  src: string
+  name: string
+  caption?: string | null
+  fail: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [hidden, setHidden] = useState(false)
+  const gesture = useRef<{ id: number; x: number; y: number } | null>(null)
+
+  function reset(node: HTMLElement) {
+    gesture.current = null
+    node.removeAttribute('data-dragging')
+    node.style.removeProperty('--offset')
+  }
+
+  return <Viewer.Root open={open} onOpenChange={value => {
+    setOpen(value)
+    setHidden(false)
+    gesture.current = null
+  }}>
+    <Viewer.Trigger className="media-thumb" aria-label={'Открыть ' + titles[kind].toLowerCase()}>
+      {kind === 'image' ? <Image unoptimized width={340} height={260} src={src} alt={name} onError={fail} />
+        : <><video muted playsInline preload="metadata" src={src} onError={fail} /><span><Play size={22} fill="currentColor" /></span></>}
+    </Viewer.Trigger>
+    <Viewer.Portal>
+      <Viewer.Overlay className="viewer-shade" />
+      <Viewer.Content className="media-viewer" aria-describedby={undefined} data-hidden={hidden || undefined}
+        onClick={e => {
+          if (e.target === e.currentTarget) setOpen(false)
+          else if ((e.target as Element).tagName === 'IMG') setHidden(value => !value)
+        }}
+        onPointerDown={e => {
+          e.stopPropagation()
+          if (!e.isPrimary) return reset(e.currentTarget)
+          if (e.pointerType === 'mouse' || (e.target as Element).closest('a,button,p')) return
+          if (e.target instanceof HTMLVideoElement && e.clientY > e.target.getBoundingClientRect().bottom - 60) return
+          gesture.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+        }}
+        onPointerMove={e => {
+          const start = gesture.current
+          if (!start || start.id !== e.pointerId) return
+          const dy = e.clientY - start.y
+          if (Math.abs(dy) < 8 && !e.currentTarget.dataset.dragging) return
+          if (Math.abs(dy) < Math.abs(e.clientX - start.x)) return reset(e.currentTarget)
+          e.currentTarget.dataset.dragging = 'true'
+          e.currentTarget.style.setProperty('--offset', dy + 'px')
+        }}
+        onPointerCancel={e => reset(e.currentTarget)}
+        onPointerUp={e => {
+          const start = gesture.current
+          if (!start || start.id !== e.pointerId) return
+          const distance = Math.abs(e.clientY - start.y)
+          if (distance > 68 && distance > Math.abs(e.clientX - start.x)) setOpen(false)
+          reset(e.currentTarget)
+        }}>
+        <Viewer.Title className="sr-only">{titles[kind]}</Viewer.Title>
+        {kind === 'image'
+          ? <Image className="viewer-content" unoptimized width={1280} height={960} src={src} alt={name}
+              draggable={false} onError={fail} onLoad={e => {
+                const img = e.currentTarget
+                img.style.setProperty('--ratio', String(img.naturalWidth / img.naturalHeight))
+              }} />
+          : <video className="viewer-content" controls autoPlay playsInline src={src} onError={fail}
+              onLoadedMetadata={e => {
+                const video = e.currentTarget
+                video.style.setProperty('--ratio', String(video.videoWidth / video.videoHeight))
+              }} />}
+        <Viewer.Close className="viewer-control viewer-close" aria-label="Закрыть"><X /></Viewer.Close>
+        {caption && <p className="viewer-caption">{caption}</p>}
+        <a className="viewer-control viewer-download" href={src} download={name} aria-label="Скачать оригинал">
+          <Download size={21} />
+        </a>
+      </Viewer.Content>
+    </Viewer.Portal>
+  </Viewer.Root>
 }
