@@ -6,7 +6,7 @@ import { useData, useHub } from '@/lib/data'
 import type { Conversation } from '@/lib/types'
 import { CopyId, FlowButton } from './flow'
 import { UserAvatar } from './user-avatar'
-import { ProductLogo } from './subscription-card'
+import { ProductIcon, ProductLogo } from './subscription-card'
 
 type Context = {
   historyCount: number
@@ -18,7 +18,7 @@ type Context = {
     members?: { id: number; name: string; owner: boolean }[]
     subscriptions?: { productId: string; productName: string; expiresAt: string }[]
   }[]
-  purchases?: { id: string; productName: string; date: string; amount: number; currency: string; renewal: boolean }[]
+  purchases?: { id: string; productId: string; productName: string; date: string; amount: number; currency: string; renewal: boolean }[]
 }
 const day = (value: string) => new Date(value).toLocaleDateString('ru-RU')
 
@@ -108,8 +108,9 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
         {data.teams && <section>
           <h3><UsersRound />{data.teams.some(t => t.subscriptions) ? 'Команды и подписки' : 'Команды'}{data.teams.length > 1 && <span className="team-total">{data.teams.length}</span>}</h3>
           {!data.teams.length && <small>Нет активных команд</small>}
-          {data.teams.map(team => <div key={team.id} className="client-team">
-            <Link className="between" href={'/admin/teams/' + team.id + from}><strong>{team.name}</strong><ChevronRight size={16} /></Link>
+          {data.teams.map(team => <Link key={team.id} className="client-team"
+            href={'/admin/teams/' + team.id + from} aria-label={'Открыть команду «' + team.name + '»'}>
+            <div className="between"><strong>{team.name}</strong><ChevronRight size={16} /></div>
             {team.members ? <ul className="client-members">
               {team.members.map(m => <li key={m.id}>{m.name}
                 {m.owner && <Crown size={15} aria-label="Владелец команды" />}
@@ -123,13 +124,14 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
                 <small>до {day(s.expiresAt)}</small>
               </div>)}
             </div>}
-          </div>)}
+          </Link>)}
         </section>}
         {data.purchases && <section>
           <h3><ReceiptText />Последние покупки</h3>
           {!data.purchases.length && <small>Нет подтверждённых покупок</small>}
-          {data.purchases.map(p => <div className="between" key={p.id}>
-            <div>{p.productName}<small>{day(p.date)}{p.renewal && ' · Продление'}</small></div>
+          {data.purchases.map(p => <div className="client-purchase" key={p.id} title={p.productName}>
+            <ProductIcon id={p.productId} />
+            <small><span className="sr-only">{p.productName} · </span>{day(p.date)}{p.renewal && ' · Продление'}</small>
             <strong>{p.amount.toLocaleString('ru-RU')} {p.currency === 'rub' ? '₽' : '$'}</strong>
           </div>)}
         </section>}

@@ -54,6 +54,7 @@ test('support context follows the ticket owner and limits the data to granted pe
   const full = await supportContext('ticket', ['support.view', 'teams.view', 'users.view', 'subscriptions.view', 'payments.view'])
   assert.deepEqual(full.teams?.[0].members, [{ id: 7, name: 'Анна', owner: true }])
   assert.equal(full.teams?.[0].subscriptions?.length, 1)
+  assert.equal(full.purchases?.[0].productId, 'cmg')
   assert.equal(full.purchases?.[0].amount, 500)
   assert.ok(!JSON.stringify(full).includes('secret'))
 })

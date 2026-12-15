@@ -260,7 +260,7 @@ export async function supportContext(ticketId: string, permissions: readonly Adm
   return {
     previous, historyCount, teams,
     purchases: payments?.map(p => ({
-      id: String(p._id), productName: getProduct(p.productId)?.name || p.productId,
+      id: String(p._id), productId: p.productId, productName: getProduct(p.productId)?.name || p.productId,
       amount: p.amount, currency: p.currency, date: p.acceptedAt || p.createdAt, renewal: p.operation === 'renewal',
     })),
   }
