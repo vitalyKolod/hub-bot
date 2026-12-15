@@ -77,7 +77,15 @@ export type AdminCard =
       devices: string[]; products: { id: string; name: string; status: string; days?: number
         expiry?: string; flow?: number; login?: string; password?: string; chat?: boolean }[] }
 
+export type YandexStreamSummary = {
+  name: string; active: boolean; members: number; occupied: number; capacity: number; endsAt: string | null
+}
+
 export type UiState = {
+  yandex?: { view: 'list'; streams: (YandexStreamSummary & { callback: string })[]; pending: number }
+    | { view: 'stream'; stream: YandexStreamSummary; chat: string }
+    | { view: 'create' }
+    | { view: 'queue' }
   card?: AdminCard
   fields?: { title: string; product?: string; permission: string; personId?: number; rows: {
     label: string; value: string; callback?: string; secret?: boolean; draft?: string; menu?: boolean

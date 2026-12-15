@@ -176,3 +176,40 @@ test('web broadcast saves an album with one caption and waits for preview', asyn
   assert.ok(draft.buttons.some((b) => b.text.includes('Предпросмотр')))
   assert.ok(!draft.buttons.some((b) => b.text.includes('Отправить')))
 })
+
+test('Yandex web overview preserves stream names, occupancy and actions across steps', async t => {
+  const { Yandex360StreamModel, Yandex360MemberModel, Yandex360RequestModel } = await import('../src/models/Yandex360.js')
+  Object.assign(process.env, {
+    BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
+    PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test',
+  })
+  const admin = { id: 42, first_name: 'Admin' }
+  const stream = { _id: '507f1f77bcf86cd799439011', name: 'Поток '.repeat(14), status: 'active', capacity: 10 }
+  const members = [{ seats: 2 }, { seats: 3 }]
+  t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  t.mock.method(Yandex360StreamModel, 'find', () => ({ sort: () => ({ limit: async () => [stream] }) }))
+  t.mock.method(Yandex360StreamModel, 'findById', async () => stream)
+  t.mock.method(Yandex360MemberModel, 'find', () => Object.assign([...members], { select: () => ({ lean: async () => members }) }))
+  t.mock.method(Yandex360RequestModel, 'countDocuments', async () => 1)
+  t.mock.method(Yandex360RequestModel, 'find', () => ({ sort: () => ({ limit: async () =>
+    [{ _id: '507f1f77bcf86cd799439012', proposedEmail: 'demo@example.org' }] }) }))
+  await assert.rejects(webFlow(api, actor, { entry: 'yandex' }), { status: 403 })
+  const list = await webFlow(api, admin, { entry: 'yandex' })
+  assert.equal(list.yandex?.view, 'list')
+  const card = list.yandex.streams[0]
+  assert.equal(card.name, stream.name)
+  assert.equal(card.occupied, 5)
+  assert.equal(card.members, 2)
+  assert.equal(list.yandex.pending, 1)
+  assert.ok(!JSON.stringify(list).includes('y360:'))
+  const detail = await webFlow(api, admin, { token: list.token, action: card.index })
+  assert.equal(detail.yandex?.view, 'stream')
+  const click = (step: typeof list, kind: string) =>
+    webFlow(api, admin, { token: step.token, action: step.buttons.find(b => b.kind === kind)!.index })
+  const queue = await click(await click(detail, 'admin'), 'queue')
+  assert.equal(queue.yandex?.view, 'queue')
+  assert.equal(queue.buttons[0].text, 'demo@example.org')
+  const create = await click(await click(queue, 'admin'), 'newstream')
+  assert.equal(create.yandex?.view, 'create')
+  assert.equal(create.mode, 'text')
+})

@@ -25,7 +25,7 @@ import { UserAvatar } from './user-avatar'
 import { useHub, useAction, useData, post, date, useProducts } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import type { Conversation, SupportMessage } from '@/lib/types'
-import { Heading } from './dashboard'
+import { Heading, BackLink } from './dashboard'
 import { ErrorState, PageSkeleton } from './ui'
 import { CopyId, FileButton, encodeFile } from './flow'
 import { Choice, Confirm, SearchBox } from './controls'
@@ -930,8 +930,8 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
 }
 export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
   return (
-    <main className="page">
-      <Heading tools={false} title={admin ? 'Обращение' : 'Поддержка'} />
+    <main className={admin ? 'page admin-chat' : 'page'}>
+      {admin ? <BackLink /> : <Heading tools={false} title="Поддержка" />}
       <ConversationView id={id} admin={admin} key={id} />
     </main>
   )

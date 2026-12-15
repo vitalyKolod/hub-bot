@@ -1,3 +1,4 @@
+import './streams.css'
 import { ManagementPage } from '@/components/management-page'
 
 export default function Page() {

@@ -1,0 +1,41 @@
+.ys { display: grid; gap: 18px; grid-template-columns: minmax(0,1fr); }
+.ys .backlink { margin: 0; justify-self: start; }
+.ys-toolbar, .ys-name, .ys-info, .ys-info > span, .ys-stats, .ys-row, .ys-queue {
+  display: flex; align-items: center; gap: 12px;
+}
+.ys-toolbar, .ys-stats { justify-content: space-between; }
+.ys-toolbar small { color: var(--muted); font: 600 14px Montserrat, sans-serif; }
+.ys .accent-button { gap: 6px; min-height: 42px; padding: 10px 16px; }
+.ys-queue.card { padding: 16px 20px; font-size: 15px; font-weight: 650; border-radius: 17px; }
+.ys-queue > svg:first-child, .ys-row > svg:first-child { color: var(--accent); }
+.ys-queue > span {
+  min-width: 28px; border-radius: 20px; padding: 3px 9px;
+  background: #ff812e1c; color: var(--accent); font-size: 13px;
+}
+.ys-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,340px),1fr)); gap: 16px; }
+.ys-stream.card { display: grid; align-content: start; padding: clamp(18px,2vw,26px); text-align: left; gap: 18px; overflow-wrap: anywhere; min-width: 0; }
+.ys-name strong { font-size: 19px; line-height: 1.3; }
+.ys-name > svg, .ys-row > svg:last-child, .ys-queue > svg:last-child { margin-left: auto; color: var(--muted); flex: none; }
+.ys-info, .ys-stats { font-size: 13px; font-weight: 500; color: #bfbfbf; flex-wrap: wrap; }
+.ys-info > span { gap: 6px; }
+.ys-status { color: #ccc; padding: 5px 10px; background: #ffffff0a; border-radius: 14px; font-size: 12px; }
+.ys-status::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+.ys-status[data-active=true] { color: var(--success); background: #5dde8212; }
+.ys-stats { padding-top: 16px; border-top: 1px solid var(--line); }
+.ys-stats b { color: white; margin-left: 4px; }
+.ys-track { display: block; height: 6px; border-radius: 6px; background: #333; overflow: hidden; margin-top: -6px; }
+.ys-track > span { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.ys-row { width: 100%; min-height: 50px; border-top: 1px solid var(--line); overflow-wrap: anywhere; text-align: left; font-weight: 600; }
+.ys-row svg { flex: none; }
+.ys-create { max-width: 540px; }
+.ys-create .accent-button { justify-self: end; }
+@media (hover: hover) {
+  .ys button.card:hover { background: #1d1d1d; border-color: #555; }
+  .ys button:hover > svg:last-child, .ys-stream:hover .ys-name > svg { color: var(--accent); }
+}
+@media (max-width: 520px) {
+  .ys { gap: 12px; }
+  .ys .accent-button { font-size: 13px; padding-inline: 12px; }
+  .ys-stats { font-size: 12px; gap: 6px; }
+  .ys-queue.card { padding: 14px; font-size: 14px; }
+}

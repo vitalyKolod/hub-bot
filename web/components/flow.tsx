@@ -1,4 +1,5 @@
 'use client'
+import { YandexStreams, type YandexView } from './yandex-streams'
 import { Secret } from './secret'
 import Link from 'next/link'
 import { UserAvatar } from './user-avatar'
@@ -56,6 +57,7 @@ function AdminOption({ option, busy, run }: { option: Option; busy: boolean; run
 }
 
 type Step = {
+  yandex?: YandexView
   card?: AdminCard
   fields?: DetailFields
   token: string
@@ -413,6 +415,12 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
     } as Record<string, typeof Wallet>
   )[entry]
   const id = product || identify(label)
+  if (inline && entry === 'yandex' && step?.yandex)
+    return <section aria-busy={action.isPending}>
+      {action.error && <p role="alert" className="text-orange-300">{action.error.message}</p>}
+      <YandexStreams data={step.yandex} buttons={step.buttons} busy={action.isPending}
+        choose={choose} create={text => action.mutate({ data: { token: step.token, text } })} />
+    </section>
   const content = step?.order ? (
           <Checkout
             order={step.order}

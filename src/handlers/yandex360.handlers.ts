@@ -27,15 +27,24 @@ async function show(ctx: any, message: string, kb: InlineKeyboard) {
   ctx.session.y360MessageId = sent.message_id
 }
 
+function summary(stream: { name: string; status: string; capacity: number; endsAt?: Date | null }, members: number, occupied: number) {
+  return { name: stream.name, active: stream.status === 'active', members, occupied,
+    capacity: stream.capacity, endsAt: stream.endsAt ? date(stream.endsAt) : null }
+}
+
 async function adminStreams(ctx: any) {
   const streams = await Yandex360StreamModel.find().sort({ name: 1 }).limit(50)
   const kb = new InlineKeyboard()
   const counts = await Promise.all(streams.map(stream => Yandex360MemberModel.find({ streamId: stream._id }).select('seats').lean()))
+  const web = webNavigation.getStore()
+  const cards = []
   for (const [index, stream] of streams.entries()) {
     const occupied = counts[index].reduce((sum, member) => sum + member.seats, 0)
+    if (web) cards.push({ ...summary(stream, counts[index].length, occupied), callback: 'y360:s:' + stream._id })
     const label = `${stream.status === 'active' ? '🟢' : '🔴'} Поток ${stream.name} · ${counts[index].length} чел. · ${occupied}${stream.capacity ? `/${stream.capacity}` : ''} мест`
     kb.text(label.slice(0, 64), `y360:s:${stream._id}`).icon(YANDEX_ICON).row()
   }
+  if (web) web.yandex = { view: 'list', streams: cards, pending: await Yandex360RequestModel.countDocuments({ status: 'pending' }) }
   kb.text('➕ Новый поток', 'y360:newstream').row()
   kb.text('📋 Заявки на поток', 'y360:queue').row()
   kb.text('‹ Меню', 'y360:adminhome')
@@ -90,6 +99,8 @@ async function adminStream(ctx: any, id: string) {
   if (!stream) throw new Error('Поток не найден')
   const members = await Yandex360MemberModel.find({ streamId: stream._id })
   const occupied = members.reduce((sum, member) => sum + member.seats, 0)
+  const web = webNavigation.getStore()
+  if (web) web.yandex = { view: 'stream', stream: summary(stream, members.length, occupied), chat: stream.chatLink || '' }
   const kb = new InlineKeyboard()
     .text('👥 Участники потока', `y360:members:${id}`).row()
     .text('➕ Добавить участника', `y360:newmember:${id}`).row()
@@ -299,13 +310,17 @@ export async function handleYandex360Callback(ctx: any, data: string): Promise<b
     } else if (action === 'queue') {
       const requests = await Yandex360RequestModel.find({ status: 'pending' }).sort({ createdAt: 1 }).limit(30)
       const kb = new InlineKeyboard()
-      for (const request of requests) kb.text('Заявка на email', `y360:request:${request._id}`).row()
+      const web = webNavigation.getStore()
+      if (web) web.yandex = { view: 'queue' }
+      for (const request of requests) kb.text(web ? request.proposedEmail : 'Заявка на email', `y360:request:${request._id}`).row()
       kb.text('‹ К потокам', 'y360:admin')
       await show(ctx, `Заявки на поток Яндекс 360: ${requests.length}`, kb)
     } else if (action === 'search') {
       ctx.session.y360Input = { mode: 'search', streamId: id }
       await show(ctx, 'Поиск участника потока\n\nВведите имя, Telegram ID, username или email.', promptKeyboard(`y360:members:${id}`))
     } else if (action === 'newstream') {
+      const web = webNavigation.getStore()
+      if (web) web.yandex = { view: 'create' }
       ctx.session.y360Input = { mode: 'newstream' }
       await show(ctx, 'Новый поток\n\nВведите номер или название потока.', promptKeyboard('y360:admin'))
     } else if (action === 'newmember') {

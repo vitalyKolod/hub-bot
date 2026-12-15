@@ -3336,3 +3336,14 @@ a[href="/support"] { --tone: var(--accent); }
     from { opacity: 0; transform: translateY(5px); }
   }
 }
+
+.page.admin-chat { padding-block: 20px; }
+.admin-chat > .backlink { min-height: 40px; margin-bottom: 10px; }
+.admin-chat .support-layout .messenger { height: max(360px, calc(100dvh - 90px)); }
+@media (max-width: 980px) {
+  .page.admin-chat { padding-block: 6px calc(80px + env(safe-area-inset-bottom)); }
+  .admin-chat > .backlink { margin-bottom: 4px; }
+  .admin-chat .support-layout .messenger {
+    height: max(325px, calc(100dvh - 188px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  }
+}

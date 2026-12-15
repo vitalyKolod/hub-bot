@@ -238,6 +238,15 @@ export function checkBotEnvironment() {
   if (keys.some((key) => !process.env[key])) throw new WebError('Сценарии бота не настроены на сервере', 503)
 }
 
+function serializeYandex({ yandex }: UiState, buttons: Step['buttons']) {
+  if (yandex?.view !== 'list') return yandex
+  const indices = new Map(buttons.map((button, index) => [button.callback_data, index]))
+  return {
+    ...yandex,
+    streams: yandex.streams.map(({ callback, ...stream }) => ({ ...stream, index: indices.get(callback) })),
+  }
+}
+
 function serializeFields(flow: Workflow, buttons: Step['buttons']) {
   const fields = flow.ui.fields
   if (!fields) return
@@ -315,6 +324,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     forgetFlow(flow)
     delete flow.ui.card
     delete flow.ui.fields
+    delete flow.ui.yandex
     // The Telegram runtime is optional for API reads and loads only for interactive flows.
     checkBotEnvironment()
     const adapter: { runStep: Runner } = await import(new URL('../adapters/web.js', import.meta.url).href)
@@ -347,6 +357,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       text,
       card: flow.ui.card,
       fields: serializeFields(flow, buttons),
+      yandex: serializeYandex(flow.ui, buttons),
       pagination: flow.step.pagination,
       order:
         order && (buttons.length || receipt || flow.ui.receiptSubmitted)
