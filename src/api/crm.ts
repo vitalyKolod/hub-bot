@@ -96,8 +96,17 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     return searchPeople(term)
   }
   if (kind === 'users' && access.permissions.includes('users.view')) {
+    const membership = filter === 'with' || filter === 'without'
+      ? await TeamModel.aggregate<{ _id: number }>([
+          { $project: { ids: { $setUnion: [['$ownerId'], { $map: {
+            input: { $filter: { input: '$members', as: 'm', cond: { $eq: [{ $ifNull: ['$$m.status', 'active'] }, 'active'] } } },
+            as: 'm', in: '$$m.telegramId',
+          } }] } } },
+          { $unwind: '$ids' }, { $group: { _id: '$ids' } },
+        ]) : null
     const query = {
       reg: 'done',
+      ...(membership && { telegramId: { [filter === 'with' ? '$in' : '$nin']: membership.map(row => row._id) } }),
       ...(term
         ? {
             $or: [
@@ -116,7 +125,9 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     ])
     return { items, total, size }
   }
-  if (kind === 'teams' && access.permissions.includes('teams.view')) {
+  const streamSearch = kind === 'streamTeams' && access.permissions.includes('streams.edit') &&
+    access.permissions.includes('streams.view')
+  if (streamSearch || (kind === 'teams' && access.permissions.includes('teams.view'))) {
     const search = term
       ? {
           $or: [
@@ -126,6 +137,21 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
           ],
         }
       : {}
+    if (streamSearch) {
+      const teams = await TeamModel.find(search).sort({ name: 1, _id: 1 }).skip(skip).limit(size + 1)
+        .select('name ownerId subscriptions.propresenter.status subscriptions.propresenter.meta.flowNumber')
+      const owners = access.permissions.includes('users.view') ? await peopleMap(teams.map(t => t.ownerId)) : null
+      return {
+        more: teams.length > size,
+        items: teams.slice(0, size).map(team => {
+          const sub = team.subscriptions.get('propresenter')
+          return {
+            id: team.id, name: team.name, owner: owners?.get(team.ownerId)?.fio,
+            flow: sub?.status === 'active' ? Number(sub.meta?.flowNumber) || undefined : undefined,
+          }
+        }),
+      }
+    }
     const now = new Date()
     const active = TEAM_PRODUCT_IDS.map(id => ({
       ['subscriptions.' + id + '.status']: 'active',

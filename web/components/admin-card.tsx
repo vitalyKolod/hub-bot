@@ -221,7 +221,9 @@ const marks: Record<string, typeof Tag> = {
   Места: Users, Вместимость: Users, 'Количество мест': Users, 'Заполнено мест': Users,
   Устройства: Monitor, Команды: Users, Пользователи: Users, Описание: FileText, Примечание: FileText,
 }
-export function FieldList({ data, busy, save }: {
+export function FieldList({ data, busy, save, header, status }: {
+  status?: ReactNode
+  header?: ReactNode
   data: DetailFields; busy: boolean; save: (index: number, value?: string) => void
 }) {
   const { me } = useHub()
@@ -230,7 +232,9 @@ export function FieldList({ data, busy, save }: {
       {data.personId ? <UserAvatar id={data.personId} name={data.product ? data.rows[0]?.value : data.title} /> :
         data.product && <ProductIcon id={data.product} />}
       <strong>{data.title}</strong>
+      {status}
     </div>
+    {header}
     <dl className="record-fields">
       {data.rows.map((row, i) => {
         const Icon = marks[row.label] || Tag

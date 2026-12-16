@@ -136,6 +136,14 @@ export async function saveSupportMessage(input: {
       hasAttachments: Boolean(input.attachments?.length),
     },
   })
+  if (pushKey && input.senderType === 'user') {
+    void listAdminAccess().then(async admins => {
+      for (const id of new Set(admins.map(admin => admin.telegramId))) {
+        if (id === input.senderId || !(await getAdminAccess(id))?.permissions.includes('support.reply')) continue
+        await notifyDevices(id, 'Новое сообщение в поддержке', '/admin/support/' + input.ticketId)
+      }
+    }).catch(() => console.warn('Push unavailable'))
+  }
   if (pushKey && input.senderType === 'admin') {
     void SupportTicketModel.findById(input.ticketId).select('userId').lean().then(ticket =>
       ticket && notifyDevices(ticket.userId, 'Поддержка ответила на обращение', '/support/' + input.ticketId)
@@ -542,15 +550,15 @@ export async function closeSupportTicket(api: Api, ticketId: string, closedBy: '
   return ticket
 }
 
-export async function reopenSupportTicket(api: Api, ticketId: string, adminTelegramId: number) {
+export async function reopenSupportTicket(api: Api, ticketId: string, actorId: number, actor: 'admin' | 'user' = 'admin') {
   const now = new Date()
   const ticket = await SupportTicketModel.findOneAndUpdate(
-    { _id: ticketId, status: 'closed' },
+    { _id: ticketId, status: 'closed', ...(actor === 'user' && { userId: actorId }) },
     {
       $set: {
         status: 'open',
         reopenedAt: now,
-        reopenedBy: adminTelegramId,
+        reopenedBy: actorId,
         lastActivityAt: now,
         lastSender: 'user',
         waitingSince: now,
@@ -581,7 +589,7 @@ export async function reopenSupportTicket(api: Api, ticketId: string, adminTeleg
     })
   await api.sendMessage(
     SUPPORT_GROUP_ID,
-    `🔓 Обращение возобновлено\n\nАдминистратор снова открыл обращение.${
+    `🔓 Обращение возобновлено\n\n${actor === 'user' ? 'Пользователь' : 'Администратор'} снова открыл обращение.${
       userNotified ? '' : '\n\n⚠️ Не удалось доставить уведомление пользователю.'
     }`,
     { message_thread_id: ticket.threadId }

@@ -8,7 +8,7 @@ import { GroupAccessRevocationModel } from '../src/models/GroupAccessRevocation.
 import { AuditLogModel } from '../src/models/AuditLog.js'
 import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../src/models/ProPresenterDevice.js'
 import { acceptPayment, createPayment } from '../src/services/payment.service.js'
-import { eligibleSeats, renewalStats, renewalDecisionsFinal, renewalPollKeyboard, renewalListsText, voteForDevice, declineTeamDevices, reconcileRenewalDevices, completeRenewal, reverseRenewalPayment, setRenewalTargetDate } from '../src/services/proPresenterRenewal.service.js'
+import { eligibleSeats, renewalStats, renewalDecisionsFinal, renewalPollKeyboard, renewalListGroups, renewalListsText, voteForDevice, declineTeamDevices, reconcileRenewalDevices, completeRenewal, reverseRenewalPayment, setRenewalTargetDate } from '../src/services/proPresenterRenewal.service.js'
 import { runReminders } from '../src/services/reminder.service.js'
 import { sendDeviceChoices } from '../src/handlers/proPresenterRenewal.handlers.js'
 
@@ -351,4 +351,20 @@ test('active renewal suppresses generic private expiry reminders', async (t) => 
 
   assert.ok(!sentTo.includes(team.ownerId))
   assert.ok(sentTo.includes(unpaidTeam.ownerId))
+})
+
+test('web renewal groups retain the last device in a long collection, with only active devices and permitted names', () => {
+  const seats = Array.from({ length: 140 }, (_, i) => ({
+    ownerId: i + 1, teamName: 'Команда ' + i, vote: 'none', paymentStatus: 'none',
+    devices: [
+      { name: 'Проектор в зале ' + i, paymentStatus: 'paid' },
+      { name: 'Списан', paymentStatus: 'none', active: false },
+      { name: 'Экран ' + i, vote: 'no', paymentStatus: 'none' },
+    ],
+  }))
+  const groups = renewalListGroups(seats, new Map([[140, 'Иван Иванов']]))
+  assert.deepEqual(groups.map(group => group.rows.length), [140, 0, 0, 140, 0])
+  assert.equal(groups[3].rows.at(-1), 'Экран 139 · Команда 139 · Иван Иванов · ID 140')
+  assert.equal(renewalListGroups(seats)[3].rows.at(-1), 'Экран 139 · Команда 139 · ID 140')
+  assert.equal(renewalListsText({ flowNumber: 1 }, seats).length, 4000)
 })

@@ -1,6 +1,6 @@
 import { Fragment, createElement, type ReactNode } from 'react'
 import Image from 'next/image'
-import { linkAllowed, type MessageNode, type Photo, type Publication } from '@/lib/announcement'
+import { announcementLabel, linkAllowed, type MessageNode, type Photo, type Publication } from '@/lib/announcement'
 
 function Picture({ photo, cover }: { photo: Photo; cover?: boolean }) {
   return <span className={cover ? 'news-cover' : 'news-image'}>
@@ -24,7 +24,7 @@ function render(node: MessageNode, key: number): ReactNode {
 
 export function PublicationBody({ content, title, update }: { content: Publication; title: string; update: boolean }) {
   const blocks = {
-    title: <div><small>{update ? 'Обновление ХАБа' : 'От команды ХАБа'}</small><h2>{title || 'Заголовок'}</h2></div>,
+    title: <div><small>{content.label || announcementLabel(update)}</small><h2>{title || 'Заголовок'}</h2></div>,
     message: <div className="news-text">{content.message.length ? content.message.map(render) : 'Текст сообщения'}</div>,
     cover: content.cover && <Picture photo={content.cover} cover={content.order[0] === 'cover'} />,
     buttons: content.buttons.length > 0 && <div className="news-buttons">

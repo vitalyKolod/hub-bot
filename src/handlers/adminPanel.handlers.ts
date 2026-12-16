@@ -35,7 +35,7 @@ import {
   ADMIN_MANAGEMENT_ICONS,
 } from '../constants/admin-panel.js'
 import * as ap from '../services/adminPanel.service.js'
-import { getActiveRenewalForFlow, getRenewalCampaign, reconcileRenewalDevices, renewalListsText, renewalStats, renewalDecisionsFinal, setRenewalTargetDate, changeCompletedRenewalDate, completeRenewal, reopenRenewal, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
+import { getActiveRenewalForFlow, getRenewalCampaign, reconcileRenewalDevices, renewalListGroups, renewalListsText, renewalStats, renewalDecisionsFinal, setRenewalTargetDate, changeCompletedRenewalDate, completeRenewal, reopenRenewal, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
 import { ProPresenterRenewalCampaignModel, ProPresenterRenewalSeatModel } from '../models/ProPresenterRenewal.js'
 import { listFlowDevices, listTeamDevices, DEVICE_ICON } from '../services/proPresenterDevice.service.js'
 import { SUPPORT_GROUP_ID } from '../config/env.js'
@@ -604,12 +604,16 @@ async function showWaitlistBatch(ctx: Context, flowNumber: number) {
   const title = await ap.adminGetRequestBatchTitle(flowNumber)
   const canEdit = Boolean(ctx.from && await hasAdminPermission(ctx.from.id, 'requests.edit'))
   const kb = new InlineKeyboard()
+  const ui = webNavigation.getStore()
+  if (ui) ui.streamRows = {}
   let position = 0
   for (const entry of entries) {
     position += 1
     const team = await ap.adminGetTeam(entry.teamId)
     const label = team ? `👥 ${position}. ${team.name}` : `⚠️ ${position}. Команда не найдена`
-    kb.text(label.slice(0, 60), apCb('wt', entry.teamId, flowNumber)).row()
+    const callback = apCb('wt', entry.teamId, flowNumber)
+    if (ui?.streamRows && team) ui.streamRows[callback] = { name: team.name, seats: entry.deviceCount || 1 }
+    kb.text(label.slice(0, 60), callback).row()
   }
 
   if (count >= capacity) {
@@ -1439,6 +1443,16 @@ async function showRenewalCollection(ctx: Context, campaignId: string) {
   if (campaign.status === 'active') await reconcileRenewalDevices(campaign)
   const seats = await ProPresenterRenewalSeatModel.find({ campaignId })
   const stats = renewalStats(seats)
+  const web = webNavigation.getStore()
+  if (web) {
+    const owners = new Map<number, string>()
+    if (seats.length && ctx.from && await hasAdminPermission(ctx.from.id, 'users.view')) {
+      const ids = [...new Set(seats.map(seat => seat.ownerId))]
+      const people = await UserModel.find({ telegramId: { $in: ids } }).select('telegramId fio').lean()
+      for (const person of people) if (person.fio) owners.set(person.telegramId, person.fio)
+    }
+    web.renewalGroups = renewalListGroups(seats, owners)
+  }
   const text = [
     `📡 Поток №${campaign.flowNumber} · ${campaign.status === 'completed' ? 'сбор завершён' : 'сбор идёт'}`,
     `Текущая дата потока: ${formatDate((await ap.adminGetStream(campaign.flowNumber))?.expiresAt)}`,
@@ -1450,7 +1464,7 @@ async function showRenewalCollection(ctx: Context, campaignId: string) {
     `👎 Не продлевают: ${stats.no}`,
     `🤷 Без ответа: ${stats.silent}`,
     campaign.status === 'active' && renewalDecisionsFinal(stats) ? '✅ Все решения приняты. Подтверди дату, чтобы завершить сбор.' : '',
-    '', renewalListsText(campaign, seats),
+    ...(web ? [] : ['', renewalListsText(campaign, seats)]),
   ].join('\n').slice(0, 4000)
   const kb = new InlineKeyboard()
   if (campaign.status === 'active' && stats.total > 0) kb.text(renewalDecisionsFinal(stats) ? '✅ Подтвердить дату и завершить' : '✅ Завершить сбор досрочно', apCb('collection', campaignId, 'finish')).row()
@@ -1517,6 +1531,10 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
   const completedRenewal = await ProPresenterRenewalCampaignModel.findOne({ flowNumber, status: 'completed' }).sort({ completedAt: -1 })
   const devices = await listFlowDevices(flowNumber)
   const web = webNavigation.getStore()
+  if (web) web.proStream = {
+    view: 'card', number: flowNumber, active: s.status === 'active',
+    teams: teamCount, users: userCount, devices: devices.length,
+  }
   if (web) web.fields = {
     title: 'Поток №' + flowNumber, product: 'propresenter', permission: 'streams.edit',
     rows: [
@@ -1525,11 +1543,7 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
       { label: 'Ссылка на чат', value: s.chatLink || '—', callback: apCb('stream', flowNumber, 'edit', 'chatLink') },
       { label: 'Вместимость', value: String(s.capacity || 30), callback: apCb('stream', flowNumber, 'edit', 'capacity') },
       { label: 'Действует до', value: formatDate(s.expiresAt), callback: apCb('stream', flowNumber, 'date') },
-      { label: 'Команды', value: String(teamCount) },
-      { label: 'Пользователи', value: String(userCount) },
-      { label: 'Устройства', value: devices.length + (devices.length ? ' · ' + devices.map(d => d.name).join(', ') : '') },
       { label: 'ID чата для опроса', value: String(s.chatId || 'Не привязан') },
-      { label: 'Статус', value: s.status === 'active' ? 'Активен' : 'Закрыт' },
     ],
   }
 
@@ -1612,10 +1626,25 @@ async function showStreamTeamsMenu(ctx: Context, flowNumber: number, campaignId?
   ])
 
   const kb = new InlineKeyboard()
+  const ui = webNavigation.getStore()
+  const showProfiles = ui && ctx.from && await hasAdminPermission(ctx.from.id, 'users.view')
+  if (ui) ui.streamRows = {}
+  if (ui && !campaignId) {
+    const stream = await ap.adminGetStream(flowNumber)
+    if (!stream) throw new Error('Поток не найден')
+    ui.proStream = {
+      view: 'teams', number: flowNumber, active: stream.status === 'active',
+      teams: teams.length, users: userIds.length, capacity: stream.capacity || 30,
+    }
+  }
   for (const t of teams) {
     const owner = await ap.adminGetUser(t.ownerId)
     const label = `👥 ${t.name} (${owner?.fio || t.ownerId})`
-    kb.text(label.slice(0, 60), campaignId ? apCb('ct', campaignId, t._id.toString()) : apCb('stream', flowNumber, 'team', t._id.toString())).row()
+    const callback = campaignId ? apCb('ct', campaignId, t._id.toString()) : apCb('stream', flowNumber, 'team', t._id.toString())
+    if (ui?.streamRows) ui.streamRows[callback] = {
+      name: t.name, ...(showProfiles && { personId: t.ownerId, owner: owner?.fio || 'Владелец' }),
+    }
+    kb.text(label.slice(0, 60), callback).row()
   }
   if (!campaignId) kb.text('➕ Добавить команду в поток', apCb('stream', flowNumber, 'addteam')).row()
   kb.text(campaignId ? '‹ К сбору' : '‹ К потоку', campaignId ? apCb('collection', campaignId) : apCb('stream', flowNumber))

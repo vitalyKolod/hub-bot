@@ -28,8 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body suppressHydrationWarning>
         <Providers>
-          <DeviceProvider />
-          <AppShell>{children}</AppShell>
+          <DeviceProvider><AppShell>{children}</AppShell></DeviceProvider>
         </Providers>
       </body>
     </html>

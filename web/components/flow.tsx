@@ -1,4 +1,7 @@
 'use client'
+import { TeamMark } from './team-mark'
+import { RenewalList, type RenewalGroup } from './renewal-list'
+import { ProStreamPanel, type ProStream } from './pro-stream-panel'
 import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
 import { SubscriptionPrices } from './subscription-prices'
@@ -47,15 +50,32 @@ const actionIcons: Record<string, typeof Pencil> = {
 }
 function AdminOption({ option, busy, run }: { option: Option; busy: boolean; run: () => void }) {
   const title = clean(option.text)
+  const row = option.streamRow
+  if (row) return <button className="admin-option" disabled={busy} onClick={run}>
+    <span>
+      {row.owner ? <UserAvatar id={row.personId} name={row.owner} /> : <TeamMark name={row.name} />}
+      <span className="grid gap-1 text-left"><strong>{row.name}</strong>
+        <small className="muted">{row.owner || (row.seats ? 'Мест · ' + row.seats : 'Команда')}</small>
+      </span>
+    </span>
+    <ChevronRight size={18} />
+  </button>
+  if (option.kind === 'device') return <button className="admin-option" disabled={busy} onClick={run}>
+    <span><Monitor size={18}/><span className="grid gap-1">{title}<small className="muted">{option.subtitle}</small></span></span>
+    <ChevronRight size={17}/>
+  </button>
   const Icon = actionIcons[option.kind || ''] ||
     (/^(✏|Изменить|Редактировать)/iu.test(option.text) ? Pencil :
-      /^(➕|Добавить|Создать)/iu.test(option.text) ? Plus :
+      /^(Добавить|Создать|Новый поток)/iu.test(title) ? Plus :
       /^(⚙|Настройки)/iu.test(option.text) ? Settings :
-      /^(Удалить|🗑)/iu.test(option.text) ? Trash2 :
+      /^(Удалить|Да, удалить)/iu.test(title) ? Trash2 :
       /^(✅|Подтвердить)/iu.test(option.text) ? Check :
       /^(❌|Отклонить)/iu.test(option.text) ? X : ChevronRight)
-  return <button className="admin-option" disabled={busy} onClick={run}>
-    <span>{identify(option.text) && <ProductIcon id={identify(option.text)!} />}{title}</span><Icon size={18} />
+  const product = identify(option.text)
+  const primary = Icon === Plus || Icon === Check
+  return <button className={primary ? 'accent-button' : 'secondary-button' + (Icon === Trash2 ? ' decline' : '')}
+    disabled={busy} onClick={run}>
+    {product ? <ProductIcon id={product}/> : Icon !== ChevronRight && <Icon size={17}/>}{title}
   </button>
 }
 
@@ -63,6 +83,8 @@ type Step = {
   rolePicker?: { change: boolean; current?: string }
   accessGroups?: { label: string; options: { label: string; enabled: boolean; index: number }[] }[]
   yandex?: YandexView
+  proStream?: ProStream
+  renewalGroups?: RenewalGroup[]
   proStreams?: ProStreamList
   deleteUser?: { id: number; name: string; owned: number; memberships: number }
   card?: AdminCard
@@ -238,6 +260,7 @@ function clean(text: string) {
 }
 function deviceLabel(text: string) {
   const label = clean(text).trim()
+  if (/^Все устройства потока/.test(label)) return <><Monitor size={17} />{label}</>
   if (/^устройства$/i.test(label)) return <><Monitor size={17} />Управление устройствами</>
   if (/^Заменить устройство/i.test(label)) return <><RefreshCw size={17} />{label}</>
   if (/^Отказаться от устройства/i.test(label)) return <><MinusCircle size={17} />{label}</>
@@ -387,6 +410,10 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
       })
     },
     onSuccess: (result, { data }) => {
+      if (result.proStream && typeof data.active === 'boolean')
+        toast('Поток №' + result.proStream.number + (result.proStream.active ? ' открыт' : ' закрыт'))
+      if (result.proStream?.view === 'teams' && data.teamId)
+        toast((data.previousFlow ? 'Команда перенесена в поток №' : 'Команда добавлена в поток №') + result.proStream.number)
       if (step?.order && result.order) previousHeight.current = ref.current?.offsetHeight || 0
       setDeletion(result.deleteUser ? result : undefined)
       if (!result.deleteUser) setStep(result)
@@ -418,7 +445,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
     (b) =>
       !b.url &&
       ((entry === 'team_propresenter' && /к устройствам/i.test(b.text)) ||
-        (inline && (b.kind === 'back' || /^[‹←]/.test(b.text))) ||
+        (inline && (b.kind === 'back' || (step.proStream?.view === 'devices'
+          ? /К потоку/i.test(b.text) : /^[‹←]/.test(b.text)))) ||
         (access && b.text.startsWith('←')) ||
         /^(?:назад|вернуться|предыдущая)$/i.test(
           clean(b.text)
@@ -550,6 +578,10 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                   </section>
                 ) : step.rolePicker ? (
                   <strong>{step.rolePicker.current ? 'Изменить роль' : 'Выбери роль'}</strong>
+                ) : step.proStream ? (
+                  <ProStreamPanel stream={step.proStream} fields={step.fields} buttons={step.buttons}
+                    busy={action.isPending} error={action.error?.message}
+                    run={(index, values) => action.mutate({ data: { token: step.token, action: index, ...values } })}/>
                 ) : step.fields ? (
                   <FieldList data={step.fields} busy={action.isPending}
                     save={(index, value) => action.mutate({ data: { token: step.token, action: index, value } })} />
@@ -567,6 +599,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                   <StepText step={access && mode === 'text' ? { ...step,
                     text: step.text.replace('Отправьте Telegram ID пользователя.', 'Найди пользователя по нику, имени или Telegram ID.') } : step} />
                 )}
+                {step.renewalGroups && <RenewalList groups={step.renewalGroups}/>}
                 {step.media === 'video' ? (
                   <LessonMedia key={step.token} token={step.token} />
                 ) : (
@@ -622,7 +655,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     </button>}
                   </form>
                 )}
-                {!step.card && !step.accessGroups && <div
+                {!step.card && !step.accessGroups && step.proStream?.view !== 'card' && <div
                   className="flow-options"
                   data-devices={entry === 'team_propresenter' || undefined}
                   data-compact={step.rolePicker ? 'roles' : access && step.fields ? 'card' : undefined}
@@ -632,6 +665,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                   {step.rolePicker && !step.buttons.some(b => clean(b.text) === 'Суперадмин') &&
                     <button className="secondary-button" disabled>Суперадмин</button>}
                   {step.buttons
+                    .filter(b => !step.proStream || (b.kind !== 'addteam' && b.kind !== 'addDevice'))
                     .filter((b) => !step.fields?.rows.some(row => row.index === b.index) && b !== back && !(inline && /^(?:‹|←)?\s*(?:меню|к управлению)$/i.test(clean(b.text))))
                     .map((b) =>
                       access && !b.url ? (

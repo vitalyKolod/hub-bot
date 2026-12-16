@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dial
 import { ProductLogo } from './subscription-card'
 import { paymentIcons, type PaymentStatus } from './payment-status'
 import { PublicationBody } from './publication'
-import type { Publication } from '@/lib/announcement'
+import { announcementLabel, type Publication } from '@/lib/announcement'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/lib/api'
 import { useHub } from '@/lib/data'
@@ -45,7 +45,7 @@ function AnnouncementBody({ kind, title, text, publicationId }: CardNotice) {
   const update = kind === 'update'
   return <>
     <NoticeCover>{update ? <BellRing /> : <Megaphone />}</NoticeCover>
-    <small>{update ? 'Обновление ХАБа' : 'От команды ХАБа'}</small>
+    <small>{announcementLabel(update)}</small>
     <DialogTitle>{title}</DialogTitle>
     <DialogDescription>{text}</DialogDescription>
   </>

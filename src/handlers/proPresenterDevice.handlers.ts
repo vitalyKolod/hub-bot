@@ -1,7 +1,7 @@
 import { adminReplaceDevice } from '../services/adminDevice.service.js'
 import { recordOperationalEvent } from '../services/auditLog.service.js'
 import { InlineKeyboard } from 'grammy'
-import { goTo } from '../state/ui.js'
+import { goTo, webNavigation } from '../state/ui.js'
 import { renderScreen } from '../core/render.js'
 import { apCb } from '../constants/admin-panel.js'
 import { showAdminTeamCard } from './adminPanel.handlers.js'
@@ -71,11 +71,16 @@ async function showAdminFlow(ctx: any, flowNumber: number, page = 0) {
   const stream = await ProPresenterStreamModel.findOne({ flowNumber })
   if (!stream) throw new Error('Поток не найден')
   const devices = await listFlowDevices(flowNumber)
+  const web = webNavigation.getStore()
   const pages = Math.max(1, Math.ceil(devices.length / 20))
   const safePage = Math.min(Math.max(0, page), pages - 1)
   const visible = devices.slice(safePage * 20, (safePage + 1) * 20)
   const teams = await TeamModel.find({ _id: { $in: visible.map((item) => item.teamId) } })
   const teamNames = new Map(teams.map((team) => [String(team._id), team.name]))
+  if (web) web.proStream = {
+    view: 'devices', number: flowNumber, active: stream.status === 'active', devices: devices.length,
+    names: visible.map(device => teamNames.get(device.teamId) || 'Команда удалена'),
+  }
   const text = [
     `🖥 Устройства · поток №${flowNumber}`,
     `Подтверждено: ${devices.length}`,

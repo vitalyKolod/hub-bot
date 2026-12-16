@@ -1,7 +1,7 @@
 'use client'
 import { type AuditActivity } from './audit-charts'
 import { UserAvatar } from './user-avatar'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -187,6 +187,21 @@ export function Directory({ kind }: { kind: Kind }) {
   const data = query.data,
     pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
   const list = useRef<HTMLElement>(null)
+  const returnKey = 'directory-return:' + me.telegramId + ':' + kind
+  useEffect(() => {
+    if (kind === 'logs' || !data || query.isPlaceholderData) return
+    const id = sessionStorage.getItem(returnKey)
+    if (!id) return
+    const row = Array.from(list.current?.querySelectorAll('article') ?? []).find(el => el.dataset.record === id)
+    if (!row) return
+    const frame = requestAnimationFrame(() => {
+      sessionStorage.removeItem(returnKey)
+      row.scrollIntoView({ block: 'center', behavior: 'instant' })
+      row.querySelector('a')?.focus({ preventScroll: true })
+      row.classList.add('returned-row')
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [kind, returnKey, data, query.isPlaceholderData])
   function changePage(page: number) {
     apply({ page })
     list.current?.scrollIntoView({ block: 'start' })
@@ -207,7 +222,8 @@ export function Directory({ kind }: { kind: Kind }) {
                 : 'Событие или ID'
           }
         />
-        {kind !== 'users' && (
+        {kind === 'users' ? <Choice label="Наличие команды" value={group} change={group => apply({ group })}
+          options={{ all: 'Все пользователи', with: 'С командой', without: 'Без команды' }} /> : (
           <Choice
             icon={kind === 'logs' ? type => <LogIcon type={type} /> : undefined}
             label={kind === 'logs' ? 'Категория события' : 'Подписки команд'}
@@ -236,14 +252,22 @@ export function Directory({ kind }: { kind: Kind }) {
               ? <EmptyState title="Событий пока нет" description="Здесь появятся записи о действиях в ХАБе." />
               : <EmptyState title="Ничего не найдено" />
           ) : (
-            data.items.map((r) => (
-              <article key={'_id' in r ? r._id : 'telegramId' in r ? r.telegramId : r.id}>
+            data.items.map((r) => {
+              const id = String('telegramId' in r ? r.telegramId : 'ownerId' in r ? r.id : r._id)
+              return <article key={id} data-record={id}
+                onAnimationEnd={event => {
+                  if (event.animationName === 'directory-return') event.currentTarget.classList.remove('returned-row')
+                }}
+                onClickCapture={event => {
+                  if (kind !== 'logs' && (event.target as Element).closest('a[href^="/admin/"]') && !event.metaKey && !event.ctrlKey)
+                    sessionStorage.setItem(returnKey, id)
+                }}>
                 <Details row={r} />
                 <time>
                   {new Date(r.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short', ...(kind === 'logs' && { timeZone: 'Europe/Moscow' }) })}
                 </time>
               </article>
-            ))
+            })
           )}
           {(pages > 1 || page > 0) && pagination}
         </section>

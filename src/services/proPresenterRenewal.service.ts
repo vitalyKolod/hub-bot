@@ -337,22 +337,38 @@ export function renewalDecisionsFinal(stats: ReturnType<typeof renewalStats>) {
   return stats.total > 0 && stats.paid + stats.no === stats.total
 }
 
-export function renewalListsText(campaign: { flowNumber: number }, seats: Array<{ teamName: string; ownerId: number; vote: string; paymentStatus: string; devices?: Array<{ name?: string | null; active?: boolean; vote?: string; paymentStatus: string }> }>) {
-  const items = seats.flatMap((seat) => seat.devices ? seat.devices.filter((device) => device.active !== false).map((device) => ({ ownerId: seat.ownerId, vote: device.vote || 'none', paymentStatus: device.paymentStatus, label: `${device.name} · ${seat.teamName}` })) : [{ ownerId: seat.ownerId, vote: seat.vote, paymentStatus: seat.paymentStatus, label: seat.teamName }])
-  const group = (predicate: (seat: typeof items[number]) => boolean) => items.filter(predicate)
-    .map((seat) => `• ${seat.label} · ID ${seat.ownerId}`).join('\n') || '—'
+type RenewalListSeat = {
+  teamName: string; ownerId: number; vote: string; paymentStatus: string
+  devices?: Array<{ name?: string | null; active?: boolean; vote?: string; paymentStatus: string }>
+}
+
+export function renewalListGroups(seats: RenewalListSeat[], owners?: ReadonlyMap<number, string>) {
+  const groups = [
+    { title: '💸 Оплачено', rows: [] as string[] },
+    { title: '🧾 Чек на проверке', rows: [] as string[] },
+    { title: '👍 Продлевают, ждём оплату', rows: [] as string[] },
+    { title: '👎 Не продлевают', rows: [] as string[] },
+    { title: '🤷 Без ответа', rows: [] as string[] },
+  ]
+  for (const seat of seats) {
+    const owner = owners?.get(seat.ownerId)
+    for (const device of seat.devices ?? [seat]) {
+      if ('active' in device && device.active === false) continue
+      const group = device.paymentStatus === 'paid' ? 0 : device.paymentStatus === 'pending' ? 1 :
+        device.vote === 'yes' ? 2 : device.vote === 'no' ? 3 : 4
+      groups[group].rows.push([
+        'name' in device && device.name, seat.teamName, owner !== seat.teamName && owner, 'ID ' + seat.ownerId,
+      ].filter(Boolean).join(' · '))
+    }
+  }
+  return groups
+}
+
+export function renewalListsText(campaign: { flowNumber: number }, seats: RenewalListSeat[]) {
   return [
     `📡 Поток №${campaign.flowNumber} · списки`,
-    '',
-    '💸 Оплачено:', group((seat) => seat.paymentStatus === 'paid'),
-    '',
-    '🧾 Чек на проверке:', group((seat) => seat.paymentStatus === 'pending'),
-    '',
-    '👍 Продлевают, ждём оплату:', group((seat) => seat.paymentStatus === 'none' && seat.vote === 'yes'),
-    '',
-    '👎 Не продлевают:', group((seat) => seat.paymentStatus === 'none' && seat.vote === 'no'),
-    '',
-    '🤷 Без ответа:', group((seat) => seat.paymentStatus === 'none' && seat.vote === 'none'),
+    ...renewalListGroups(seats).flatMap(({ title, rows }) =>
+      ['', title + ':', rows.map(row => '• ' + row).join('\n') || '—']),
   ].join('\n').slice(0, 4000)
 }
 

@@ -2,7 +2,11 @@ export type Photo = { src: string; caption: string }
 export type Part = 'cover' | 'title' | 'message' | 'buttons'
 export type MessageNode = string | ({ tag: 'photo' } & Photo) |
   { tag: 'b' | 'i' | 'u' | 's' | 'code' | 'blockquote' | 'ul' | 'ol' | 'li' | 'div' | 'br' | 'a'; children: MessageNode[]; href?: string }
+export function announcementLabel(update: boolean) {
+  return update ? 'Что нового в ХАБе' : 'Важная информация'
+}
 export type Publication = {
+  label?: string
   order: Part[]
   message: MessageNode[]
   cover?: Photo

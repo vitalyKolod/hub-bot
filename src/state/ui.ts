@@ -82,6 +82,13 @@ export type YandexStreamSummary = {
 }
 
 export type UiState = {
+  streamRows?: Record<string, { name: string; owner?: string; personId?: number; seats?: number }>
+  renewalGroups?: { title: string; rows: string[] }[]
+  proStream?: { number: number; active: boolean } & (
+    | { view: 'card'; teams: number; users: number; devices: number }
+    | { view: 'teams'; teams: number; users: number; capacity: number }
+    | { view: 'devices'; devices: number; names: string[] }
+  )
   proStreams?: { number: number; active: boolean; expires: string | null; capacity: number; teams: number; users: number }[]
   yandex?: { view: 'list'; streams: (YandexStreamSummary & { callback: string })[]; pending: number }
     | { view: 'stream'; stream: YandexStreamSummary; chat: string }

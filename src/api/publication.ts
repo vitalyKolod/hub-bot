@@ -54,7 +54,10 @@ export function parsePublication(value: unknown): { content: Publication; text: 
       return { tag, children, ...(tag === 'a' ? { href: link(item.href) } : {}) } as MessageNode
     })
   }
+  if (value.label !== undefined)
+    check(typeof value.label === 'string' && value.label.trim() && value.label.length <= 60 && !/[\r\n]/.test(value.label), 'Проверь подпись публикации')
   const content: Publication = {
+    ...(typeof value.label === 'string' && { label: value.label.trim() }),
     order: order as Part[], message: parse(message),
     ...(cover ? { cover: photo(cover) } : {}),
     buttons: buttons.map(item => {

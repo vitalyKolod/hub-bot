@@ -3,7 +3,8 @@ import { useState } from 'react'
 import Image from 'next/image'
 import { ArrowDown, ArrowUp, Eye, ImagePlus, Megaphone, Monitor, PencilLine, Plus, Smartphone, SquareMousePointer, Trash2, Type, X } from 'lucide-react'
 import { useAction } from '@/lib/data'
-import { linkAllowed, type Publication } from '@/lib/announcement'
+import { FlowButton } from './flow'
+import { announcementLabel, linkAllowed, type Publication } from '@/lib/announcement'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogDescription } from './ui/dialog'
 import { useToast } from './toast'
 import { PublicationBody } from './publication'
@@ -21,8 +22,13 @@ const parts = {
 function Composer({ close }: { close: () => void }) {
   const toast = useToast()
   const [kind, setKind] = useState<AnnouncementKind>('broadcast')
+  const [labels, rename] = useState({ broadcast: announcementLabel(false), update: announcementLabel(true) })
+  const [telegram, sendToTelegram] = useState(false)
+  const [requestId] = useState(() => crypto.randomUUID())
   const [title, setTitle] = useState('')
   const [content, set] = useState<Publication>({ order:['cover','title','message','buttons'], message:[], buttons:[] })
+  const label = labels[kind].trim()
+  const payload = { kind, title, content: { ...content, label }, telegram, requestId }
   const { order, cover, buttons } = content
   const [mobile, phone] = useState(false)
   const [loading, load] = useState(false)
@@ -30,9 +36,9 @@ function Composer({ close }: { close: () => void }) {
   const [discard, ask] = useState(false)
   const send = useAction(() => {
     close()
-    toast('Публикация отправлена в ХАБ')
+    toast(telegram ? 'Опубликовано в ХАБе. Итог отправки в Telegram появится в логах.' : 'Опубликовано в ХАБе')
   })
-  const dirty = !!(title || content.message.length || cover || buttons.length)
+  const dirty = !!(telegram || label !== announcementLabel(kind === 'update') || title || content.message.length || cover || buttons.length)
   function leave() {
     if (!send.isPending) {
       if (dirty || loading) ask(true)
@@ -54,16 +60,17 @@ function Composer({ close }: { close: () => void }) {
   }
   function check() {
     const editor=document.querySelector<HTMLElement>('.letter-body')!
+    if (!label) return toast('Добавь подпись над заголовком')
     if (!title.trim()) return toast('Добавь заголовок')
     const text=editor.innerText.trim()
     if (!text || text.length>6000) return toast('Добавь текст до 6000 символов')
     if (editor.querySelectorAll('img').length + Number(!!cover)>12) return toast('До 12 изображений вместе с обложкой')
     if (buttons.some(b=>!b.label.trim() || !linkAllowed(b.href.trim()))) return toast('Проверь названия кнопок и адреса ссылок')
-    if (new Blob([JSON.stringify({kind,title,content})]).size>4_000_000)
+    if (new Blob([JSON.stringify(payload)]).size>4_000_000)
       return toast('Публикация больше 4 МБ. Уменьши размер изображений.')
     show(true)
   }
-  const card=<PublicationBody content={content} title={title.trim()} update={kind==='update'}/>
+  const card=<PublicationBody content={payload.content} title={title.trim()} update={kind==='update'}/>
   const fields={
     cover:<>
       <div className="letter-media">
@@ -119,6 +126,13 @@ function Composer({ close }: { close: () => void }) {
         <small>ХАБ · Личный кабинет</small>
       </section>
       <div className="letter-fields">
+        <section className="letter-block">
+          <button type="button" className="letter-telegram" role="switch" aria-checked={telegram}
+            onClick={() => sendToTelegram(!telegram)}>Отправить также в Telegram<span /></button>
+          <label>Подпись над заголовком
+            <input maxLength={60} value={labels[kind]} onChange={event => rename({ ...labels, [kind]: event.target.value })} />
+          </label>
+        </section>
         <p className="letter-hint">До 6 000 символов, 12 изображений и 10 кнопок. Общий размер до 4 МБ.</p>
         {order.map((key,i)=>{
           const [name,Icon]=parts[key]
@@ -132,15 +146,16 @@ function Composer({ close }: { close: () => void }) {
             {fields[key]}
           </section>
         })}
+        {!dirty && <FlowButton entry="broadcast" secondary label="Файлы и рассылка по потокам в Telegram" />}
       </div>
     </div>
     <Dialog open={preview} onOpenChange={v=>{if(!send.isPending)show(v)}}>
       <DialogContent className="letter-mini letter-confirm">
         <DialogTitle>Предпросмотр</DialogTitle>
-        <DialogDescription>Публикацию увидят все пользователи веб-кабинета. В Telegram она не отправится.</DialogDescription>
+        <DialogDescription>{telegram ? 'Публикацию увидят все пользователи ХАБа. Зарегистрированным пользователям бот также отправит текст, ссылки и изображения отдельными сообщениями.' : 'Публикацию увидят все пользователи ХАБа. Отправка в Telegram выключена.'}</DialogDescription>
         <div className="notice-card" data-tone={kind} data-rich>{card}</div>
-        <button className="accent-button" disabled={send.isPending} onClick={()=>send.mutate({path:'/api/admin/announcements',body:{kind,title,content}})}>
-          {send.isPending?'Публикация…':'Опубликовать для всех'}</button>
+        <button className="accent-button" disabled={send.isPending} onClick={()=>send.mutate({path:'/api/admin/announcements',body:payload})}>
+          {send.isPending?'Публикация…':telegram?'Опубликовать и отправить в Telegram':'Опубликовать для всех'}</button>
         <button disabled={send.isPending} onClick={()=>show(false)}>К редактированию</button>
         {send.error && <p role="alert">{send.error.message}</p>}
       </DialogContent>
@@ -159,7 +174,7 @@ function Composer({ close }: { close: () => void }) {
 export function Publish({disabled=false}:{disabled?:boolean}) {
   const [open,set]=useState(false)
   return <Dialog open={open} onOpenChange={v=>{if(v)set(true)}}>
-    <DialogTrigger className="secondary-button" disabled={disabled}><Megaphone size={18}/>Рассылка в ХАБ</DialogTrigger>
+    <DialogTrigger className="secondary-button" disabled={disabled}><Megaphone size={18}/>Рассылка</DialogTrigger>
     {open&&<Composer close={()=>set(false)}/>}
   </Dialog>
 }

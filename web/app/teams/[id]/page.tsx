@@ -48,7 +48,11 @@ export default function TeamPage() {
                 </span>
                 <div className="grow">
                   <strong>
-                    {m.name}
+                    {me.permissions.includes('users.view')
+                      ? <Link className="person-name" href={'/admin/users/' + m.telegramId + '?from=/teams/' + team.id}>{m.name}</Link>
+                      : <a className="person-name" target="_blank" rel="noreferrer"
+                          href={m.username ? 'https://t.me/' + encodeURIComponent(m.username) : 'tg://user?id=' + m.telegramId}>
+                          {m.name}</a>}
                     {m.telegramId === me.telegramId ? ' (вы)' : ''}
                   </strong>
                   <small>

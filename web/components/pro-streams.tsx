@@ -28,7 +28,7 @@ export function ProStreams({ data, buttons, choose, busy, error }: {
   const create = buttons[data.create]
   const collections = buttons[data.collections]
   const canCreate = me.permissions.includes('streams.edit') && create
-  const rows = [...data.rows].sort((a, b) => Number(b.active) - Number(a.active))
+  const rows = data.rows
   return <section className="ys pro-streams" aria-busy={busy}>
     <div className="ys-toolbar flex-wrap">
       <span className="flex items-center gap-2 text-sm text-neutral-300">
@@ -48,12 +48,12 @@ export function ProStreams({ data, buttons, choose, busy, error }: {
     <div className="ys-grid">
       {rows.map(row => {
         const open = buttons[row.index]
-        return <button key={row.number} className="card ys-stream" disabled={busy || !open} onClick={() => choose(open)}>
+        return <button key={row.number} className="card ys-stream" data-active={row.active} disabled={busy || !open} onClick={() => choose(open)}>
           <span className="ys-name"><ProductIcon id="propresenter" />
             <strong>Поток №{row.number}</strong><ChevronRight size={18}/>
           </span>
           <span className="ys-info">
-            <span className="ys-status" data-active={row.active}>{row.active ? 'Активен' : 'Закрыт'}</span>
+            <span className="ys-status" data-active={row.active}>{row.active ? 'Активен' : 'Неактивен'}</span>
             <span><CalendarDays size={15}/>{row.expires ? 'До ' + row.expires : 'Без даты окончания'}</span>
           </span>
           <span className="ys-stats">
