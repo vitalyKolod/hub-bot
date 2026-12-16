@@ -1,4 +1,5 @@
 'use client'
+import { usePagedList } from './paged-list'
 import { useNoticeTarget } from './inbox'
 import { Choice, SearchBox } from './controls'
 import { useEffect, useState } from 'react'
@@ -16,7 +17,7 @@ import {
   AlertDialogCancel,
   AlertDialogTrigger,
 } from './ui/alert-dialog'
-import { date, useAction, useData, useHub } from '@/lib/data'
+import { date, useAction, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { ProductLogo } from './subscription-card'
 import { ReceiptActions } from './receipt-preview'
@@ -268,7 +269,7 @@ function PaymentRow({ p, admin, remember }: { p: Payment; admin: boolean; rememb
     </article>
   )
 }
-type PaymentReturn = { id: string; filter: string; term: string }
+type PaymentReturn = { page?: number; id: string; filter: string; term: string }
 
 function saveReturn(key: string, value: PaymentReturn) {
   try {
@@ -292,14 +293,19 @@ export function Payments({ admin = false }: { admin?: boolean }) {
   const [saved] = useState(() => admin && !target ? readReturn(key) : undefined)
   const [filter, setFilter] = useState(saved?.filter ?? '')
   const [term, setTerm] = useState(saved?.term ?? '')
+  const [focus, setFocus] = useState(target?.id.replace(/^payment-/, '') || '')
   if (target !== previous) {
     setPrevious(target)
     if (target) {
+      setFocus(target.id.replace(/^payment-/, ''))
       setFilter('')
       setTerm('')
     }
   }
-  const query = useData<Payment[]>(admin ? '/api/admin/payments' : '/api/payments')
+  const { query, pagination, top, page } = usePagedList<Payment>(
+    admin ? '/api/admin/payments' : '/api/payments',
+    { status: filter, q: term, focus }, saved?.page,
+  )
   useEffect(() => {
     if (!admin || !query.data) return
     if (target) {
@@ -318,27 +324,17 @@ export function Payments({ admin = false }: { admin?: boolean }) {
     })
     return () => cancelAnimationFrame(frame)
   }, [admin, key, query.data, target])
-  if (query.isLoading) return <PageSkeleton />
-  if (!query.data) return <ErrorState retry={query.refetch} message={query.error?.message} />
-  const needle = term.trim().toLowerCase()
-  const list = query.data
-    .filter(
-      (p) =>
-        (!filter || p.status === filter) &&
-        [p.productName, p.id, p.userId, p.teamId, p.person?.fio, p.person?.username, p.teamName]
-          .join(' ')
-          .toLowerCase()
-          .includes(needle),
-    )
-    .sort((a, b) => (admin ? Number(b.status === 'pending') - Number(a.status === 'pending') : 0))
+  const list = query.data?.items || []
   return (
     <section className="stack">
+      <div ref={top} className="scroll-mt-20">
+      {focus && <button className="textlink" onClick={() => setFocus('')}>Все платежи</button>}
       <div className="filters">
-        <SearchBox label="Найти платёж" value={term} change={setTerm} />
+        <SearchBox key={focus} label="Найти платёж" value={term} change={value => { setFocus(''); setTerm(value) }} />
         <Choice
           label="Статус платежа"
           value={filter || 'all'}
-          change={(v) => setFilter(v === 'all' ? '' : v)}
+          change={(v) => { setFocus(''); setFilter(v === 'all' ? '' : v) }}
           options={{ all: 'Все платежи', ...statuses }}
           icon={id => {
             const Icon = id === 'all' ? ReceiptText : paymentIcons[id as PaymentStatus]
@@ -346,12 +342,16 @@ export function Payments({ admin = false }: { admin?: boolean }) {
           }}
         />
       </div>
-      {list.length ? (
+      </div>
+      {pagination}
+      {query.error ? <ErrorState retry={query.refetch} message={query.error.message} /> :
+        !query.data ? <PageSkeleton /> : list.length ? (
         list.map((p) => <PaymentRow key={p.id} p={p} admin={admin}
-          remember={admin ? () => saveReturn(key, { id: p.id, filter, term }) : undefined} />)
+          remember={admin ? () => saveReturn(key, { id: p.id, filter, term, page }) : undefined} />)
       ) : (
         <EmptyState title="Платежей нет" />
       )}
+      {pagination}
     </section>
   )
 }

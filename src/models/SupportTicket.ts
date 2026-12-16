@@ -36,4 +36,6 @@ supportTicketSchema.index(
   { unique: true, partialFilterExpression: { status: 'open' } }
 )
 
+supportTicketSchema.index({ updatedAt: -1, _id: -1 })
+supportTicketSchema.index({ userId: 1, updatedAt: -1, _id: -1 })
 export const SupportTicketModel = mongoose.model('SupportTicket', supportTicketSchema)

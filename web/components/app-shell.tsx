@@ -1,4 +1,5 @@
 'use client'
+import { useListIntent } from './paged-list'
 import { useCartPreview } from '@/lib/cart'
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
@@ -77,6 +78,7 @@ function useActivePath() {
 function CrmNavigation({ close }: { close?: () => void }) {
   const { me } = useHub()
   const [path, activate] = useActivePath()
+  const intent = useListIntent()
   return (
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
@@ -99,7 +101,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
                 )
                 const current = isCrmPage(path, key)
                 return (
-                  <Link key={key} href={key} onNavigate={() => activate(key)} aria-current={current ? 'page' : undefined} onClick={close}>
+                  <Link key={key} href={key} {...intent(key)} onNavigate={() => activate(key)} aria-current={current ? 'page' : undefined} onClick={close}>
                     {content}
                     <NavigationPending />
                     {key === '/admin/support' && <SupportCount />}
@@ -124,6 +126,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
   const { me, team } = useHub(),
     path = usePathname()
   const [active, activate] = useActivePath()
+  const intent = useListIntent()
   if (!mobile && path.startsWith('/admin') && me.permissions.length)
     return <CrmNavigation close={close} />
   function renderItem(item: CabinetItem, label: string) {
@@ -141,6 +144,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
       <Link
         key={href}
         href={href}
+        {...intent(href)}
         onNavigate={() => activate(href)}
         aria-current={active === href || active.startsWith(href + '/') ? 'page' : undefined}
         onClick={() => {
@@ -166,7 +170,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
           <button key={href} disabled title="Недостаточно прав"><Icon size={20} />{dockLabel(item)}</button>
         )
         return (
-          <Link key={href} href={href} onNavigate={() => activate(href)}
+          <Link key={href} href={href} {...intent(href)} onNavigate={() => activate(href)}
             aria-current={isCrmPage(active, href) ? 'page' : undefined}>
             <Icon size={20} />{dockLabel(item)}
             {href === '/admin/support' && <SupportCount />}
@@ -348,7 +352,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           </SheetContent>
         </Sheet>
         <div className="workspace">
-          {!crm && !teams.data ? (
+          {!crm && !teams.data && !pathname.startsWith('/support') && pathname !== '/payments' ? (
             teams.isLoading ? <PageSkeleton /> : <main className="page">
               <ErrorState message={teams.error?.message} retry={teams.refetch} />
             </main>

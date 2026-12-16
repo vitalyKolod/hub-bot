@@ -40,8 +40,8 @@ const paymentSchema = new mongoose.Schema(
   { timestamps: true }
 )
 
-paymentSchema.index({ status: 1, createdAt: -1 })
-paymentSchema.index({ userId: 1, createdAt: -1 })
+paymentSchema.index({ status: 1, createdAt: -1, _id: -1 })
+paymentSchema.index({ userId: 1, createdAt: -1, _id: -1 })
 paymentSchema.index(
   { userId: 1, teamId: 1, productId: 1, operation: 1, status: 1 },
   { unique: true, partialFilterExpression: { status: 'pending', cartItemId: null } }
@@ -51,4 +51,5 @@ paymentSchema.index(
   { unique: true, partialFilterExpression: { cartItemId: { $type: 'string' } } }
 )
 
+paymentSchema.index({ createdAt: -1, _id: -1 })
 export const PaymentModel = mongoose.model('Payment', paymentSchema)

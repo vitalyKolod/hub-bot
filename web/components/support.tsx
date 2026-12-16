@@ -1,4 +1,5 @@
 'use client'
+import { usePagedList } from './paged-list'
 import { api } from '@/lib/api'
 import { type ClipboardEvent, type PointerEvent, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -24,7 +25,7 @@ import {
   Reply,
 } from 'lucide-react'
 import { UserAvatar } from './user-avatar'
-import { useHub, useAction, useData, post, date, useProducts } from '@/lib/data'
+import { useHub, useAction, post, date, useProducts } from '@/lib/data'
 import type { Conversation, SupportMessage } from '@/lib/types'
 import { Heading } from './dashboard'
 import { ErrorState, PageSkeleton } from './ui'
@@ -351,26 +352,14 @@ function NewTicket({ topics, go, consultation }: { consultation: boolean; topics
   )
 }
 export function Tickets({ admin = false, consultation = false }: { admin?: boolean; consultation?: boolean }) {
-  const tickets = useData<Conversation[]>(base(admin)),
-    topics = useQuery(topicQuery),
-    router = useRouter()
+  const topics = useQuery(topicQuery), router = useRouter()
   const [q, set] = useState(''),
     [category, chooseCategory] = useState('all'),
     [status, filter] = useState('all')
+  const { query: tickets, top, pagination } = usePagedList<Conversation>(base(admin), { q, category, status })
   useSupportSeen(tickets.isSuccess)
-  if (tickets.isLoading) return <PageSkeleton />
-  if (!tickets.data) return <ErrorState message={tickets.error?.message} retry={tickets.refetch} />
-  const open = tickets.data.find((t) => t.status === 'open')
-  const needle = q.trim().replace(/^@/, '').toLowerCase()
-  const list = tickets.data.filter(
-    (t) =>
-      (status === 'all' || status === t.status) &&
-      (category === 'all' || category === (t.category || 'uncategorized')) &&
-      [t.userId, t.person?.fio, t.person?.username, topics.data?.categories[t.category || ''], topic(t, topics.data)]
-        .join(' ')
-        .toLowerCase()
-        .includes(needle),
-  )
+  const open = tickets.data?.openId
+  const list = tickets.data?.items || []
   return (
     <div className={admin ? 'stack' : 'dashboard'}>
       <section className="card panel">
@@ -378,7 +367,7 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
           <MessageCircle />
           Обращения
         </h2>
-        {(admin || tickets.data.length > 0) && (
+        <div ref={top} className="scroll-mt-20">
           <div className="filters ticket-filters mt-5">
             <SearchBox label={admin ? 'Имя, Telegram или тема' : 'Поиск по теме'} value={q} change={set} />
             <Choice label="Тема" value={category} change={chooseCategory}
@@ -390,9 +379,11 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
               options={{ all: 'Все обращения', open: 'Открытые', closed: 'Закрытые' }}
             />
           </div>
-        )}
-        {!list.length ? (
-          <p className="muted mt-4">{tickets.data.length ? 'По этим фильтрам обращений нет.' : 'Обращений пока нет.'}</p>
+        </div>
+        {pagination}
+        {tickets.error ? <ErrorState message={tickets.error.message} retry={tickets.refetch} /> :
+          !tickets.data ? <PageSkeleton /> : !list.length ? (
+          <p className="muted mt-4">{q || category !== 'all' || status !== 'all' ? 'По этим фильтрам обращений нет.' : 'Обращений пока нет.'}</p>
         ) : (
           <div className="rows ticket-list">
             {list.map((t) => (
@@ -416,11 +407,12 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
             ))}
           </div>
         )}
+      {pagination}
       </section>
       {!admin && (
         <div className="card panel stack">
-          {open ? (
-            <Link className="accent-button" href={'/support/' + open.id + (consultation ? '?consultation=1' : '')}>
+          {!tickets.data ? <div className="skeleton h-32" /> : open ? (
+            <Link className="accent-button" href={'/support/' + open + (consultation ? '?consultation=1' : '')}>
               Продолжить диалог
             </Link>
           ) : topics.data ? (
@@ -524,6 +516,32 @@ function useReplySwipe() {
 
 const reactions = ['👍', '❤️', '😂', '🙏', '🔥', '😢']
 const stickers = ['🙌', '🤝', '🫶', '🥳', '👌', '🤗']
+type ChatWindow = Conversation & { cursor?: number; hasOlder?: boolean; partial?: boolean }
+
+function mergeMessages(current: SupportMessage[] = [], changes: SupportMessage[] = []) {
+  if (!changes.length) return current
+  const byId = new Map(current.map(m => [m.id, m]))
+  for (const message of changes) byId.set(message.id, message)
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+}
+
+function useChatWindow(path: string) {
+  const client = useQueryClient()
+  return useQuery<ChatWindow>({
+    queryKey: [path],
+    queryFn: async ({ signal }) => {
+      const cursor = client.getQueryData<ChatWindow>([path])?.cursor
+      const next = await api<ChatWindow>(path + '?window=1' + (cursor ? '&since=' + cursor : ''), { signal })
+      const current = client.getQueryData<ChatWindow>([path])
+      if (!current || !next.partial) return next
+      return { ...current, ...next, hasOlder: current.hasOlder,
+        messages: mergeMessages(current.messages, next.messages) }
+    },
+    refetchInterval: query => query.state.data?.status === 'closed' ? 10000 : 1000,
+    retry: 1,
+  })
+}
+
 function ConversationView({ id, admin = false }: { id: string; admin?: boolean }) {
   const client = useQueryClient()
   const [draft] = useState(() =>
@@ -534,12 +552,26 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
   const [hasText, setHasText] = useState(!!initialText.trim())
   const path = base(admin) + '/' + id
   const { me } = useHub(),
-    query = useData<Conversation>(path, 2000),
+    query = useChatWindow(path),
     change = useAction(),
     topics = useQuery(topicQuery)
   const form = useRef<HTMLFormElement>(null),
     list = useRef<HTMLDivElement>(null),
     stick = useRef(true)
+  const restore = useRef<number | null>(null)
+  const older = useMutation({
+    mutationFn: (before: string) => api<ChatWindow>(path + '?window=1&before=' + before),
+    onSuccess: page => {
+      const box = list.current
+      if (box) {
+        stick.current = false
+        restore.current = box.scrollHeight - box.scrollTop
+      }
+      client.setQueryData<ChatWindow>([path], current => current && ({
+        ...current, hasOlder: page.hasOlder, messages: mergeMessages(current.messages, page.messages),
+      }))
+    },
+  })
   const [attachment, setAttachment] = useState(draft?.file ? { file: draft.file, caption: draft.text } : undefined),
     file = attachment?.file,
     [warning, warn] = useState(
@@ -558,7 +590,13 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
   }
   const react = useMutation({
     mutationFn: (body: { id: string; emoji: string }) => post(path + '/reaction', body),
-    onSuccess: () => { showPanel(''); void query.refetch() },
+    onSuccess: (_, { id, emoji }) => {
+      showPanel('')
+      client.setQueryData<ChatWindow>([path], current => current && ({
+        ...current, messages: current.messages?.map(m => m.id !== id ? m :
+          { ...m, reactions: { ...m.reactions, [admin ? 'admin' : 'user']: emoji } }),
+      }))
+    },
     onError: () => warn('Не удалось сохранить реакцию'),
   })
   const [answer, reply] = useState<SupportMessage>()
@@ -637,12 +675,16 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', mark)
     }
-  }, [query.data?.messages, query.dataUpdatedAt, path, client, admin])
+  }, [query.data?.messages, path, client, admin])
   useLayoutEffect(() => {
     const el = list.current
     if (!el) return
     // Loaded media changes scrollHeight before the previous scroll event fires.
     // Only a move toward older messages should turn off following the bottom.
+    if (restore.current !== null) {
+      el.scrollTop = el.scrollHeight - restore.current
+      restore.current = null
+    }
     let previous = el.scrollTop
     const onScroll = () => {
       if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) stick.current = true
@@ -697,7 +739,12 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
         </div>
         <div ref={list} className="chat" role="log" aria-label="Переписка">
           <div className="message-list">
-            <OpeningNotice ticket={t} topics={topics.data} empty={!messages.length && open} admin={admin} />
+            {query.data.hasOlder && messages[0] ?
+              <button type="button" className="textlink self-center" disabled={older.isPending}
+                onClick={() => older.mutate(messages[0].id)}>
+                {older.isPending ? 'Загрузка…' : older.isError ? 'Повторить загрузку' : 'Загрузить предыдущие сообщения'}
+              </button> :
+              <OpeningNotice ticket={t} topics={topics.data} empty={!messages.length && open} admin={admin} />}
             {messages.map((m, index) => {
               const parent = m.replyTo ? byId.get(m.replyTo) : undefined,
                 mine = m.senderType === own
@@ -774,9 +821,11 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                         <MessageText text={m.text} />
                       </p>
                     )}
+                    <div className="bubble-footer">
                     {m.reactions && (m.reactions.user || m.reactions.admin) &&
                       <span className="chat-reactions" key={m.reactions.user + '/' + m.reactions.admin}>
-                        {m.reactions.user}{m.reactions.admin}
+                        {m.reactions.user === m.reactions.admin ? <>{m.reactions.user} <b>2</b></> :
+                          <>{m.reactions.user}{m.reactions.admin}</>}
                       </span>}
                     <small>
                       {!system && open && canReply &&
@@ -784,7 +833,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                           <PopoverTrigger asChild>
                             <button type="button" className="reply" aria-label="Реакция"><Smile size={17}/></button>
                           </PopoverTrigger>
-                          <PopoverContent side="top" align={mine ? 'end' : 'start'} collisionPadding={10}
+                          <PopoverContent side="bottom" sideOffset={6} align={mine ? 'end' : 'start'} collisionPadding={10}
                             className="chat-picks reaction-picker" aria-label="Выбери реакцию">
                             {reactions.map(emoji => <button key={emoji} aria-pressed={m.reactions?.[own] === emoji}
                               disabled={react.isPending} onClick={() => react.mutate({ id: m.id,
@@ -818,6 +867,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                         </button>
                       )}
                     </small>
+                    </div>
                   </div>
                 </Fragment>
               )

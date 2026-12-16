@@ -67,4 +67,5 @@ const userSchema = new mongoose.Schema(
 
 userSchema.index({ favoritePacks: 1 }, { sparse: true })
 
+userSchema.index({ reg: 1, _id: -1 })
 export const UserModel = mongoose.model('User', userSchema)
