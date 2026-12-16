@@ -1,3 +1,4 @@
+import { notifyDevices, pushKey } from './webPush.js'
 import { isDeepStrictEqual } from 'node:util'
 import { InlineKeyboard, type Api, type Context } from 'grammy'
 import { Types } from 'mongoose'
@@ -134,6 +135,11 @@ export async function saveSupportMessage(input: {
       hasAttachments: Boolean(input.attachments?.length),
     },
   })
+  if (pushKey && input.senderType === 'admin') {
+    void SupportTicketModel.findById(input.ticketId).select('userId').lean().then(ticket =>
+      ticket && notifyDevices(ticket.userId, 'Поддержка ответила на обращение', '/support/' + input.ticketId)
+    ).catch(() => console.warn('Push unavailable'))
+  }
   return message
 }
 

@@ -1,4 +1,4 @@
-import { TEAM_PRODUCT_IDS } from '../constants/admin-panel.js'
+import { apCb, TEAM_PRODUCT_IDS } from '../constants/admin-panel.js'
 import { randomUUID } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
 import { Api, InputFile } from 'grammy'
@@ -6,7 +6,7 @@ import type { TelegramWebAppUser } from './auth/telegramWebAppAuth.js'
 import { CartModel } from '../models/Cart.js'
 import { getProduct } from '../config/products.js'
 import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
-import { refreshProductPrices } from '../services/productPrice.service.js'
+import { refreshProductPrices, validatePriceRub } from '../services/productPrice.service.js'
 import { WebError, requireTeam } from './client.js'
 import { packCb, parseCb } from '../core/callback.js'
 import type { UiState } from '../state/ui.js'
@@ -238,6 +238,18 @@ export function checkBotEnvironment() {
   if (keys.some((key) => !process.env[key])) throw new WebError('Сценарии бота не настроены на сервере', 503)
 }
 
+function serializeStreams({ proStreams }: UiState, buttons: Step['buttons']) {
+  if (!proStreams) return
+  const indices = new Map(buttons.map((button, index) => [button.callback_data, index]))
+  return {
+    rows: proStreams.map(stream => ({
+      ...stream, index: indices.get(apCb('stream', stream.number)) ?? -1,
+    })),
+    collections: indices.get(apCb('collections', 0)) ?? -1,
+    create: indices.get(apCb('stream_new')) ?? -1,
+  }
+}
+
 function serializeYandex({ yandex }: UiState, buttons: Step['buttons']) {
   if (yandex?.view !== 'list') return yandex
   const indices = new Map(buttons.map((button, index) => [button.callback_data, index]))
@@ -320,6 +332,15 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     } else if (field && !field.menu && body.value !== undefined) {
       if (typeof body.value !== 'string' || !body.value.trim() || body.value.length > 4000)
         throw new WebError('Проверь значение поля')
+      const product = flow.ui.fields?.product
+      if (product && input.callback === apCb('sub', product, 'price')) {
+        // The inline checkmark confirms the amount. Use the same permission-checked save action as Telegram.
+        try {
+          input = { callback: apCb('sub', product, 'save', validatePriceRub(body.value)) }
+        } catch {
+          throw new WebError('Введи целую сумму больше нуля')
+        }
+      }
     } else if (body.value !== undefined) {
       const match = input.callback?.match(/^ap:(?:u:([1-9]\d*):edit:(fio|city|church)|t:([a-f0-9]{24}):edit:name)$/)
       if (!match || !flow.ui.card || body.entry !== undefined) throw new WebError('Поле недоступно', 403)
@@ -338,6 +359,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     delete flow.ui.rolePicker
     delete flow.ui.accessGroups
     delete flow.ui.fields
+    delete flow.ui.proStreams
     delete flow.ui.yandex
     // The Telegram runtime is optional for API reads and loads only for interactive flows.
     checkBotEnvironment()
@@ -372,6 +394,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       card: flow.ui.card,
       ...serializeAccess(flow.ui, buttons),
       fields: serializeFields(flow, buttons),
+      proStreams: serializeStreams(flow.ui, buttons),
       yandex: serializeYandex(flow.ui, buttons),
       pagination: flow.step.pagination,
       order:
@@ -438,6 +461,8 @@ function mediaContentType(path: string) {
   return (
     (
       {
+        gif: 'image/gif',
+        webm: 'video/webm',
         jpg: 'image/jpeg',
         jpeg: 'image/jpeg',
         png: 'image/png',

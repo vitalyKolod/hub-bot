@@ -45,7 +45,7 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
   }
   const cabinet = ['/', '/teams', '/library', '/catalog', '/cart', '/payments', '/support', '/guide', '/learning', 'community']
   const crm = ['/admin/users', '/admin', '/admin/teams', '/admin/subscriptions', '/admin/payments',
-    '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/lessons', '/admin/logs']
+    '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/library', '/admin/lessons', '/admin/logs']
   const rows = (paths: string[]) => [{ path: '', label: 'Работа' }, ...paths.map(path => ({ path, label: 'Раздел ' + path }))]
   assert.equal((await request('admin/sidebar', { rows: rows(crm) })).status, 403)
   for (const invalid of [rows(cabinet), rows(crm.slice(1)), rows([...crm, '/admin']), rows(['', ...crm]),

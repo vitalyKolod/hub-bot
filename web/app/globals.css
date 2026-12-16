@@ -3251,7 +3251,14 @@ button.approve:hover {
 }
 
 /* Keep the shell in place while only the workspace changes. */
-@media (min-width: 981px) { html { scrollbar-gutter: stable; } }
+@media (min-width: 981px) {
+  html { scrollbar-gutter: stable; }
+  /* The gutter already reserves the scrollbar width while a menu is open. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+    --removed-body-scroll-bar-size: 0px !important;
+  }
+}
 .rail .hub-section, .rail:has(.crm-links) ~ .workspace > .page { animation: none; }
 a[href="/support"] { --tone: var(--accent); }
 .dock a[href="/support"] { color: var(--accent); }
@@ -3614,4 +3621,34 @@ a[href="/support"] { --tone: var(--accent); }
   height: 13px;
   border: none;
   background: var(--accent);
+}
+
+/* Audit trail */
+.audit-page .directory .between > strong {
+  display: inline-flex; gap: 6px; align-items: center;
+  font-size: 13px; color: #dedfe3; background: #292a2e; border-radius: 9px; padding: 6px 10px;
+}
+.audit-page .directory > .card { background: #1b1c1e; }
+.audit-page .directory > .card > svg { box-sizing: content-box; color: #bfc2c9; padding: 12px; background: #303136; border-radius: 14px; }
+
+.chat-picks {
+  display: flex;
+  flex-wrap: wrap;
+  clear: both;
+  gap: 3px;
+  padding: 6px 0;
+  align-items: center;
+}
+.chat-picks button { width: 35px; height: 36px; font-size: 20px; border-radius: 10px; }
+.chat-picks button:hover, .chat-picks button[aria-pressed=true] { background: #ffffff19; }
+.chat-picks strong { flex-basis: 100%; color: var(--muted); font-size: 12px; }
+.chat-picks strong ~ button { font-size: 29px; width: 40px; height: 44px; }
+.chat-picks button:disabled { opacity: .4; }
+.chat-reactions:not(:empty) { display: inline-block; padding: 2px 6px; background: #0003; border-radius: 10px; }
+.bubble .bubble-text[data-sticker] { font-size: 56px; line-height: 1.35; }
+@media (max-width: 760px) {
+  .user-chat .page-heading .heading { display: none; }
+  .user-chat .page-heading { margin-bottom: 12px; }
+  .user-chat.page .messenger { height: max(325px, calc(100dvh - 211px - env(safe-area-inset-bottom) - env(safe-area-inset-top))); }
+  .user-chat .writing button, .user-chat .writing label { width: 34px; }
 }

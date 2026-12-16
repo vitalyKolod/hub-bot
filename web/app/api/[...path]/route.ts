@@ -28,7 +28,7 @@ async function proxy(req: Request): Promise<Response> {
       method: req.method,
       ca: Buffer.from(ca, 'base64'),
       headers,
-      timeout: 45000,
+      timeout: pathname === '/api/admin/tutorials/analyze' ? 250000 : 45000,
     }, (res) => {
       const out = new Headers({ 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
       for (const key of ['content-type', 'content-disposition', 'x-frame-options', 'referrer-policy']) {

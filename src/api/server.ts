@@ -1,3 +1,7 @@
+import { pushKey, registerDevice } from '../services/webPush.js'
+import { analyzeLesson } from './lessonAnalysis.js'
+import { changeTutorial, tutorialCatalog, tutorialMedia, uploadTutorial } from './tutorials.js'
+import { libraryRoutes } from './library.js'
 import { parseSidebar } from './sidebar.js'
 import { supportUploads } from './supportUploads.js'
 import { browserRoutes, browserUser } from './auth/browser.js'
@@ -69,6 +73,9 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
   auditLogService.setTelegramApi(telegram)
   const auth = browserRoutes(telegram)
   const uploads = supportUploads()
+  const videos = supportUploads(19 * 1024 * 1024, true)
+  const typing = new Map<string, number>()
+  const library = libraryRoutes(telegram)
   const handler: http.RequestListener = async (request, response) => {
     const startedAt = Date.now()
     const authScheme = request.headers.authorization?.split(/\s+/, 1)[0]?.toLowerCase() || 'none'
@@ -124,6 +131,53 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (access?.permissions.length && (!permission || access.permissions.includes(permission))) return true
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
+      }
+      if (path === '/api/push' && request.method === 'GET')
+        return sendJson(response, 200, { data: { publicKey: pushKey || null } })
+      if (path === '/api/push' && request.method === 'POST') {
+        if (!await registerDevice(uid, await readJson(request))) throw new WebError('Не удалось подключить устройство')
+        return sendJson(response, 200, { data: { ok: true } })
+      }
+      if (path === '/api/tutorials/progress' && request.method === 'POST') {
+        const body = await readJson(request)
+        if (typeof body?.id !== 'string' || !/^[a-f0-9]{24}$/.test(body.id) || typeof body.completed !== 'boolean')
+          throw new WebError('Проверь данные урока')
+        await tutorialMedia(body.id, false)
+        const change = { completedLessons: body.id }
+        await UserModel.updateOne({ telegramId: uid }, body.completed ? { $addToSet: change } : { $pull: change })
+        return sendJson(response, 200, { data: { ok: true } })
+      }
+      const tutorials = path.match(/^\/api\/(admin\/)?tutorials(?:\/([a-f0-9]{24})\/media)?$/)
+      if (tutorials && request.method === 'GET') {
+        const admin = !!tutorials[1]
+        if (admin && !adminRequired('tutorials.view')) return
+        if (tutorials[2]) return await streamFile(telegram, await tutorialMedia(tutorials[2], admin), response)
+        return sendJson(response, 200, { data: await tutorialCatalog(admin, admin ? [] : user.completedLessons ?? []) })
+      }
+      if (path === '/api/admin/tutorials/analyze' && request.method === 'POST') {
+        if (!adminRequired('tutorials.edit')) return
+        const { file } = await readJson(request)
+        if (!file) throw new WebError('Выбери видео')
+        const bytes = await videos.take(uid, file, true).toRaw()
+        if (!(bytes instanceof Uint8Array)) throw new WebError('Проверь видео')
+        return sendJson(response, 200, { data: await analyzeLesson(Buffer.from(bytes)) })
+      }
+      if (path === '/api/admin/tutorials/change' && request.method === 'POST') {
+        if (!adminRequired('tutorials.edit')) return
+        return sendJson(response, 200, { data: await changeTutorial(await readJson(request)) })
+      }
+      const videoPart = path.match(/^\/api\/admin\/tutorials\/uploads\/([a-f0-9-]{36})\/([0-6])$/i)
+      if (request.method === 'POST' && (videoPart || path === '/api/admin/tutorials')) {
+        if (!adminRequired('tutorials.edit')) return
+        if (videoPart) {
+          await videos.receive(uid, videoPart[1], Number(videoPart[2]), request)
+          return sendJson(response, 200, { data: { ok: true } })
+        }
+        return sendJson(response, 200, { data: await uploadTutorial(telegram, uid, videos, await readJson(request)) })
+      }
+      if (/^\/api\/(admin\/)?library(\/|$)/.test(path)) {
+        if (path.startsWith('/api/admin/') && !adminRequired('library.manage')) return
+        return await library(request, response, path, uid, user.favoritePacks ?? [])
       }
       const upload = path.match(/^\/api\/support\/uploads\/([a-f0-9-]{36})\/([012])$/i)
       if (upload && request.method === 'POST') {
@@ -257,6 +311,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           can('requests.view') && '/admin/requests',
           (can('requests.view') || can('streams.view')) && '/admin/review',
           can('support.view') && '/admin/support',
+          can('library.manage') && '/admin/library',
           can('tutorials.view') && '/admin/lessons',
           access.role === 'superadmin' && '/admin/logs',
         ])
@@ -328,6 +383,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, {
           data: {
             ...serializeSupportTicket(result.ticket),
+            typing: (typing.get(supportMatch[1] + 'admin') ?? 0) > Date.now(),
             messages: result.messages.map(serializeSupportMessage),
           },
         })
@@ -367,6 +423,33 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           { $set: { readAt: new Date() } },
           { timestamps: false },
         )
+        return sendJson(response, 200, { data: { ok: true } })
+      }
+      const activity = path.match(/^\/api\/(admin\/support|support\/conversations)\/([a-f0-9]{24})\/(typing|reaction)$/)
+      if (activity && request.method === 'POST') {
+        const admin = activity[1] === 'admin/support'
+        if (admin && !adminRequired('support.reply')) return
+        const side = admin ? 'admin' : 'user'
+        const ticketId = activity[2]
+        if (!await SupportTicketModel.exists({ _id: ticketId, status: 'open', ...(admin ? {} : { userId: uid }) }))
+          throw new WebError('Обращение недоступно', 404)
+        const body = await readJson(request)
+        if (activity[3] === 'typing') {
+          const key = ticketId + side
+          if (body?.typing === true) {
+            const until = Date.now() + 5000
+            typing.set(key, until)
+            setTimeout(() => { if (typing.get(key) === until) typing.delete(key) }, 5000).unref()
+          } else typing.delete(key)
+        } else {
+          if (typeof body?.id !== 'string' || !/^[a-f0-9]{24}$/.test(body.id) ||
+              !['', '👍', '❤️', '😂', '🙏', '🔥', '😢'].includes(body.emoji))
+            throw new WebError('Проверь реакцию')
+          const result = await SupportMessageModel.updateOne(
+            { _id: body.id, ticketId, senderType: { $ne: 'system' } },
+            { $set: { ['reactions.' + side]: body.emoji } }, { timestamps: false })
+          if (!result.matchedCount) throw new WebError('Сообщение не найдено', 404)
+        }
         return sendJson(response, 200, { data: { ok: true } })
       }
       const conversation = adminSupportMessagesMatch || supportMessagesMatch
@@ -515,6 +598,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, {
           data: {
             ...serializeSupportTicket(result.ticket),
+            typing: (typing.get(adminSupportMatch[1] + 'user') ?? 0) > Date.now(),
             userId: owner,
             person,
             teams,

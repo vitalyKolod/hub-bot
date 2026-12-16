@@ -1,0 +1,64 @@
+.audit-summary {
+  container-type: inline-size;
+  padding: clamp(16px, 2vw, 24px);
+  margin-bottom: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.audit-summary header, .audit-summary h2, .audit-failed, .audit-selection, .audit-selection button {
+  display: flex; align-items: center; gap: 8px;
+}
+.audit-summary header { justify-content: space-between; flex-wrap: wrap; }
+.audit-summary h2 svg { color: var(--accent); }
+.audit-graphs { margin-top: 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, 36%); align-items: center; gap: 26px; }
+.audit-history, .audit-scale, .audit-bars time, .audit-ring { color: #b7b7ba; font-size: 12px; }
+.audit-failed { padding: 6px 9px; background: #ffffff09; border-radius: 9px; gap: 5px; font-weight: 600; }
+.audit-failed:enabled { color: #ffaba2; background: #ff817716; }
+.audit-failed[aria-pressed=true] { outline: 1px solid currentColor; }
+.audit-plot { display: flex; height: 128px; margin: 15px 0 25px; gap: 10px; }
+.audit-scale { display: flex; flex-direction: column; justify-content: space-between; text-align: right; line-height: 1; margin-block: -6px; }
+.audit-bars { flex: 1; display: flex; min-width: 0; border-block: 1px solid #ffffff14;
+  background: linear-gradient(transparent calc(50% - .5px), #ffffff14 50%, transparent calc(50% + .5px)); }
+.audit-bars button { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+.audit-stack { display: flex; flex-direction: column-reverse; overflow: hidden; width: 72%; max-width: 52px; border-radius: 5px 5px 0 0; }
+.audit-stack:not(:empty) { min-height: 3px; }
+.audit-bars button[aria-pressed=true], .audit-bars button:enabled:hover { background: #ffffff0f; border-radius: 6px; }
+.audit-bars button[aria-pressed=true] .audit-stack { outline: 1px solid #fff; }
+.audit-bars time { position: absolute; top: calc(100% + 9px); font-size: 11px; }
+.audit-bars button:first-child time { left: 0; }
+.audit-tip { display: none; position: absolute; top: -12px; white-space: nowrap; padding: 6px 9px; border-radius: 9px;
+  background: #292929; border: 1px solid #444; color: white; z-index: 1; pointer-events: none; }
+.audit-tip[data-edge=left] { left: 0; }
+.audit-tip[data-edge=right] { right: 0; }
+.audit-bars button:is(:hover,:focus-visible) .audit-tip { display: block; }
+.audit-sources { display: flex; align-items: center; gap: clamp(12px, 2cqi, 25px); }
+.audit-ring { width: clamp(106px, 12cqi, 142px); aspect-ratio: 1; border-radius: 50%; padding: 12px; flex: none; }
+.audit-ring div { height: 100%; background: var(--surface); display: grid; align-content: center; text-align: center; border-radius: 50%; gap: 2px; }
+.audit-ring strong { font-size: clamp(16px, 2cqi, 22px); color: white; overflow-wrap: anywhere; }
+.audit-legend { flex: 1; }
+.audit-legend button { display: flex; width: 100%; align-items: center; gap: 7px; padding: 12px 6px; font-size: 13px; border-radius: 9px; }
+.audit-legend i { width: 9px; height: 9px; flex: none; border-radius: 50%; }
+.audit-legend b { margin-left: auto; }
+.audit-legend button:enabled:hover, .audit-legend button[aria-pressed=true], .audit-selection button { background: #ffffff0c; }
+.audit-selection { flex-wrap: wrap; margin-top: 16px; }
+.audit-selection button { padding: 8px 11px; border-radius: 10px; font-size: 12px; }
+@container (max-width: 720px) {
+  .audit-graphs { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .audit-sources { padding-top: 12px; border-top: 1px solid var(--line); }
+  .audit-plot { height: 106px; }
+}
+@container (max-width: 410px) {
+  .audit-summary .period-trigger { font-size: 12px; gap: 5px; padding-inline: 8px; min-height: 38px; }
+  .audit-summary h2 { font-size: 14px; }
+  .audit-ring { width: 31%; padding: 8px; }
+  .audit-legend button { font-size: 12px; padding: 10px 2px; gap: 5px; }
+  .audit-bars time { font-size: 10px; }
+  .audit-history { font-size: 11px; }
+}
+.audit-bars time, .audit-failed { white-space: nowrap; overflow-wrap: normal; }
+.audit-history .between { flex-wrap: wrap; gap: 5px; }
+.audit-bars button:last-child time { right: 0; }
+@container (max-width: 310px) {
+  .audit-summary .period-trigger { width: 100%; justify-content: space-between; }
+  .audit-history .between { font-size: 10px; }
+  .audit-failed { padding-inline: 5px; }
+}

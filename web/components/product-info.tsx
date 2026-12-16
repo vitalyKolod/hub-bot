@@ -81,7 +81,7 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
               <FlowButton
                 secondary
                 entry={active ? 'renew' : 'propresenter'}
-                label={active ? 'Продлить доступ' : 'Присоединиться к потоку'}
+                label={active ? 'Продлить доступ' : sub?.status === 'expired' ? 'Восстановить' : 'Присоединиться к потоку'}
                 teamId={team.id}
               />
             ) : active && (sub.daysLeft || 0) > 14 ? (

@@ -95,7 +95,7 @@ function DateField({ start, text, today, change }: {
   )
 }
 
-function DateRange({ report, change }: { report: Report; change: (params: string) => void }) {
+function DateRange({ report, change }: { report: Dates & { today: string }; change: (params: string) => void }) {
   const [first, setFirst] = useState(fullDate(report.from))
   const [last, setLast] = useState(fullDate(report.to))
   const from = asDate(first)
@@ -121,13 +121,13 @@ function DateRange({ report, change }: { report: Report; change: (params: string
 
 type PeriodProps = {
   title: string
-  report: Report
+  report: Dates & { today: string }
   params: string
   change: (value: string) => void
   reset?: () => void
 }
 
-function Period({ title, report, params, change, reset }: PeriodProps) {
+export function Period({ title, report, params, change, reset }: PeriodProps) {
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState(false)
   const days = new URLSearchParams(params).get('days')

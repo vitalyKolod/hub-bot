@@ -1,5 +1,5 @@
-import { FeaturePreview } from '@/components/feature-preview'
+import { ContentLibrary } from '@/components/content-library'
 
 export default function Page() {
-  return <FeaturePreview feature="library" />
+  return <ContentLibrary />
 }

@@ -55,6 +55,7 @@ export type Product = {
   active: boolean
 }
 export type SupportMessage = {
+  reactions?: Partial<Record<'admin' | 'user', string>>
   id: string
   conversationId: string
   replyTo?: string
@@ -66,6 +67,7 @@ export type SupportMessage = {
   createdAt: string
 }
 export type Conversation = {
+  typing?: boolean
   person?: import('@/components/contact').Person
   teams?: { name: string; id: string }[]
   productId?: string

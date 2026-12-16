@@ -1,8 +1,9 @@
 'use client'
+import { AuditCharts, type AuditActivity } from './audit-charts'
 import { UserAvatar } from './user-avatar'
 import { useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
 import { count, useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -53,7 +54,7 @@ const groups = {
 }
 const eventIcons: Record<string, typeof History> = {
   user: UserRound, team: UsersRound, payment: ReceiptText, subscription: Layers3,
-  access: KeyRound, support: Headphones, propresenter: MonitorPlay, yandex360: Mail, admin: ShieldCheck,
+  access: KeyRound, support: Headphones, propresenter: MonitorPlay, yandex360: Mail, admin: ShieldCheck, errors: TriangleAlert,
 }
 function LogIcon({ type }: { type: string }) {
   const Icon = type === 'user.registered' ? UserPlus : eventIcons[type.split('.')[0]] ?? History
@@ -157,11 +158,12 @@ export function Directory({ kind }: { kind: Kind }) {
   const { me } = useHub()
   const client = useQueryClient()
   const key = ['directory-filter', me.telegramId, kind]
-  const [state, update] = useState(() => client.getQueryData<{ q: string; group: string; page: number }>(key)
+  const [state, update] = useState(() => client.getQueryData<{ q: string; group: string; page: number; period?: string; slot?: string; actor?: string }>(key)
     ?? { q: '', page: 0, group: 'all' })
-  const { q, page, group } = state
+  const { q, page, group, period = 'days=all', slot = '', actor = '' } = state
   function apply(patch: Partial<typeof state>) {
     const next = { ...state, page: 0, ...patch }
+    if (patch.period !== undefined || patch.q !== undefined || patch.group !== undefined) next.slot = ''
     client.setQueryData(key, next)
     update(next)
   }
@@ -169,12 +171,13 @@ export function Directory({ kind }: { kind: Kind }) {
     '/api/admin/directory?' +
     new URLSearchParams({
       kind, page: String(page),
+      ...(kind === 'logs' && { ...Object.fromEntries(new URLSearchParams(period)), actor, slot }),
       q: kind === 'users' ? q.trim().replace(/^(?:telegram\s+)?id\s*:?\s*(?=\d{1,15}$)/i, '') : q,
       group: group === 'all' ? '' : group,
     })
   const query = useQuery({
     queryKey: [path],
-    queryFn: ({ signal }) => api<{ items: Row[]; size: number; total: number }>(path, { signal }),
+    queryFn: ({ signal }) => api<{ items: Row[]; size: number; total: number; activity?: AuditActivity }>(path, { signal }),
     staleTime: 15000, refetchOnWindowFocus: false,
     placeholderData: keepPreviousData,
     refetchInterval: 30000,
@@ -182,7 +185,7 @@ export function Directory({ kind }: { kind: Kind }) {
   const data = query.data,
     pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
   return (
-    <main className="page">
+    <main className={kind === 'logs' ? 'page audit-page' : 'page'}>
       <Heading tools={false} title={headings[kind]} />
       <div className="filters directory-filters">
         <SearchBox
@@ -193,11 +196,12 @@ export function Directory({ kind }: { kind: Kind }) {
               ? 'Название, ID команды или владельца'
               : kind === 'users'
                 ? 'ID, имя, ник, город или церковь'
-                : 'Событие, ID пользователя, команды или платежа'
+                : 'Событие или ID'
           }
         />
         {kind !== 'users' && (
           <Choice
+            icon={kind === 'logs' ? type => <LogIcon type={type} /> : undefined}
             label={kind === 'logs' ? 'Категория события' : 'Подписки команд'}
             options={kind === 'logs' ? groups : { all: 'Все команды', active: 'С подпиской', empty: 'Без подписок' }}
             value={group}
@@ -205,6 +209,8 @@ export function Directory({ kind }: { kind: Kind }) {
           />
         )}
       </div>
+      {kind === 'logs' && data?.activity && <AuditCharts data={data.activity} period={period} actor={actor}
+        slot={slot} change={apply} group={group} busy={query.isPlaceholderData} />}
       {query.error ? (
         <ErrorState retry={query.refetch} message={query.error.message} />
       ) : !data ? (
@@ -215,7 +221,7 @@ export function Directory({ kind }: { kind: Kind }) {
             <strong>
               {kind === 'users' ? 'Регистрации' : headings[kind]} · <CountUp to={data.total} />
             </strong>
-            <div className="actions">
+            {(kind !== 'logs' || pages > 1 || page > 0) && <div className="actions">
               <button
                 className="icon-btn"
                 aria-label="Предыдущая страница"
@@ -233,16 +239,18 @@ export function Directory({ kind }: { kind: Kind }) {
               >
                 <ChevronRight size={17} />
               </button>
-            </div>
+            </div>}
           </div>
           {!data.items.length ? (
-            <EmptyState title="Ничего не найдено" />
+            kind === 'logs' && !q && group === 'all' && !actor && !slot && period === 'days=all'
+              ? <EmptyState title="Событий пока нет" description="Здесь появятся записи о действиях в ХАБе." />
+              : <EmptyState title="Ничего не найдено" />
           ) : (
             data.items.map((r) => (
               <article key={'_id' in r ? r._id : 'telegramId' in r ? r.telegramId : r.id}>
                 <Details row={r} />
                 <time>
-                  {new Date(r.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}
+                  {new Date(r.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short', ...(kind === 'logs' && { timeZone: 'Europe/Moscow' }) })}
                 </time>
               </article>
             ))

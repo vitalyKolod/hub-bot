@@ -102,7 +102,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
                   <Link key={key} href={key} onNavigate={() => activate(key)} aria-current={current ? 'page' : undefined} onClick={close}>
                     {content}
                     <NavigationPending />
-                    {key === '/admin/support' && <SupportCount admin />}
+                    {key === '/admin/support' && <SupportCount />}
                     {key === '/admin/payments' && <PaymentCount />}
                   </Link>
                 )
@@ -169,7 +169,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
           <Link key={href} href={href} onNavigate={() => activate(href)}
             aria-current={isCrmPage(active, href) ? 'page' : undefined}>
             <Icon size={20} />{dockLabel(item)}
-            {href === '/admin/support' && <SupportCount admin />}
+            {href === '/admin/support' && <SupportCount />}
             {href === '/admin/payments' && <PaymentCount />}
           </Link>
         )

@@ -1,5 +1,5 @@
-import { ManagementPage } from '@/components/management-page'
+import { LessonAdmin } from '@/components/lesson-admin'
 
-export default function Page() {
-  return <ManagementPage entry="lessons" title="Уроки" />
+export default async function Page({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+  return <LessonAdmin initialEdit={(await searchParams).edit} />
 }

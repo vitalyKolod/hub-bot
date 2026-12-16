@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { AttachmentDialog, MessageMedia } from './chat-media'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft,
+  Clock, Smile, ArrowLeft,
   CreditCard,
   KeyRound,
   UsersRound,
@@ -170,11 +170,12 @@ function pasteImage(e: ClipboardEvent, attach: (file: File) => void, warn: (valu
   attach(file)
 }
 
-function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void }) {
-  const [category, choose] = useState(''),
-    [subcategory, setIssue] = useState(''),
+const consultationText = 'Хочу записаться на консультацию по организации медиаслужения в нашей церкви.'
+function NewTicket({ topics, go, consultation }: { consultation: boolean; topics: Topics; go: (id: string) => void }) {
+  const [category, choose] = useState(consultation ? 'other' : ''),
+    [subcategory, setIssue] = useState(consultation ? 'other' : ''),
     [product, setProduct] = useState('none')
-  const [text, setText] = useState(''),
+  const [text, setText] = useState(consultation ? consultationText : ''),
     [file, setFile] = useState<File>(),
     [pendingFile, preview] = useState<File>(),
     [warning, warn] = useState('')
@@ -346,7 +347,7 @@ function NewTicket({ topics, go }: { topics: Topics; go: (id: string) => void })
     </form>
   )
 }
-export function Tickets({ admin = false }: { admin?: boolean }) {
+export function Tickets({ admin = false, consultation = false }: { admin?: boolean; consultation?: boolean }) {
   const tickets = useData<Conversation[]>(base(admin)),
     topics = useQuery(topicQuery),
     router = useRouter()
@@ -410,11 +411,11 @@ export function Tickets({ admin = false }: { admin?: boolean }) {
       {!admin && (
         <div className="card panel stack">
           {open ? (
-            <Link className="accent-button" href={'/support/' + open.id}>
+            <Link className="accent-button" href={'/support/' + open.id + (consultation ? '?consultation=1' : '')}>
               Продолжить диалог
             </Link>
           ) : topics.data ? (
-            <NewTicket topics={topics.data} go={(id) => router.push('/support/' + id)} />
+            <NewTicket key={String(consultation)} consultation={consultation} topics={topics.data} go={(id) => router.push('/support/' + id)} />
           ) : topics.error ? (
             <ErrorState retry={topics.refetch} />
           ) : (
@@ -512,15 +513,19 @@ function useReplySwipe() {
   }
 }
 
+const reactions = ['👍', '❤️', '😂', '🙏', '🔥', '😢']
+const stickers = ['🙌', '🤝', '🫶', '🥳', '👌', '🤗']
 function ConversationView({ id, admin = false }: { id: string; admin?: boolean }) {
   const client = useQueryClient()
   const [draft] = useState(() =>
     admin ? undefined : client.getQueryData<FirstMessage>(['support-draft', id]),
   )
-  const [hasText, setHasText] = useState(!!draft?.text.trim())
+  const consultation = useSearchParams().get('consultation') === '1' && !admin
+  const initialText = draft?.text ?? (consultation ? consultationText : '')
+  const [hasText, setHasText] = useState(!!initialText.trim())
   const path = base(admin) + '/' + id
   const { me } = useHub(),
-    query = useData<Conversation>(path, 5000),
+    query = useData<Conversation>(path, 2000),
     change = useAction(),
     topics = useQuery(topicQuery)
   const form = useRef<HTMLFormElement>(null),
@@ -533,6 +538,20 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
     ),
     [locked, lock] = useState(false)
   const swipe = useReplySwipe()
+  const [panel, showPanel] = useState('')
+  const lastTyped = useRef<ReturnType<typeof setTimeout> | null>(null)
+  function signalTyping(typing: boolean) {
+    if (typing && lastTyped.current) return
+
+    if (lastTyped.current) clearTimeout(lastTyped.current)
+    lastTyped.current = typing ? setTimeout(() => { lastTyped.current = null }, 2000) : null
+    void post(path + '/typing', { typing }).catch(() => {})
+  }
+  const react = useMutation({
+    mutationFn: (body: { id: string; emoji: string }) => post(path + '/reaction', body),
+    onSuccess: () => { showPanel(''); void query.refetch() },
+    onError: () => warn('Не удалось сохранить реакцию'),
+  })
   const [answer, reply] = useState<SupportMessage>()
   const send = useMutation({
     mutationFn: async (text: string) =>
@@ -542,6 +561,8 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
         file: file ? await prepareAttachment(file) : undefined,
       }),
     onSuccess: (sent) => {
+      signalTyping(false)
+      showPanel('')
       if (draft) client.removeQueries({ queryKey: ['support-draft', id] })
       warn('')
       const input = form.current?.querySelector('textarea')
@@ -649,7 +670,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
           <div className="grow">
             <strong>{topic(t, topics.data)}</strong>
             <small className={open ? 'chat-online' : ''}>
-              {open ? 'Диалог открыт' : 'Обращение закрыто'}
+              {!open ? 'Обращение закрыто' : !t.typing ? 'Диалог открыт' : admin ? 'Клиент печатает…' : 'Поддержка печатает…'}
             </small>
           </div>
           {open ? (
@@ -728,11 +749,19 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                       </div>
                     ))}
                     {m.text && (
-                      <p className="bubble-text">
+                      <p className="bubble-text" data-sticker={stickers.includes(m.text) || undefined}>
                         <MessageText text={m.text} />
                       </p>
                     )}
+                    {m.reactions && <span className="chat-reactions">{m.reactions.user}{m.reactions.admin}</span>}
+                    {panel === m.id && open && canReply && <div className="chat-picks">
+                      {reactions.map(emoji => <button key={emoji} aria-pressed={m.reactions?.[own] === emoji}
+                        disabled={react.isPending} onClick={() => react.mutate({ id: m.id,
+                          emoji: m.reactions?.[own] === emoji ? '' : emoji })}>{emoji}</button>)}
+                    </div>}
                     <small>
+                      {!system && open && canReply && <button className="reply" aria-label="Реакция"
+                        aria-expanded={panel === m.id} onClick={() => showPanel(panel === m.id ? '' : m.id)}><Smile size={15}/></button>}
                       <time dateTime={m.createdAt} title={day}>
                         {chatTime.format(date)}
                       </time>
@@ -767,7 +796,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
             {send.isPending && (
               <div className="bubble mine" role="status">
                 {send.variables || file?.name}
-                <small>Отправляем…</small>
+                <small><Clock size={14} aria-label="Отправляется" /></small>
               </div>
             )}
             {!open && <ClosedNotice ticket={t} admin={admin} />}
@@ -811,6 +840,20 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                 </button>
               </div>
             )}
+            {panel === 'emoji' && !locked && !send.isPending && <div className="chat-picks">
+              {[...reactions, '😊', '👋', '✅', '🙂'].map(icon =>
+                <button key={icon} type="button" onClick={() => {
+                  const input = form.current?.querySelector('textarea')
+                  if (!input || input.value.length + icon.length > input.maxLength) return
+                  input.setRangeText(icon, input.selectionStart, input.selectionEnd, 'end')
+                  input.focus()
+                  setHasText(true)
+                  signalTyping(true)
+                }}>{icon}</button>)}
+              <strong>Стикеры</strong>
+              {stickers.map(icon => <button key={icon} aria-label={'Отправить стикер ' + icon}
+                type="button" disabled={hasText || !!file} onClick={() => send.mutate(icon)}>{icon}</button>)}
+            </div>}
             <div className="writing">
               <div className="draft-input" hidden={locked}>
                 <label title="Файл до 8 МБ" aria-label="Прикрепить файл">
@@ -829,13 +872,16 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                     }}
                   />
                 </label>
+                <button type="button" aria-label="Эмодзи и стикеры" aria-expanded={panel === 'emoji'}
+                  onClick={() => showPanel(panel === 'emoji' ? '' : 'emoji')}><Smile size={20}/></button>
                 <Textarea
                   name="text"
-                  defaultValue={draft?.text}
+                  defaultValue={initialText}
                   aria-label="Сообщение"
                   maxLength={4000}
                   placeholder="Сообщение"
-                  onChange={(e) => setHasText(!!e.target.value.trim())}
+                  onChange={(e) => { setHasText(!!e.target.value.trim()); signalTyping(!!e.target.value.trim()) }}
+                  onBlur={() => signalTyping(false)}
                   required={!file}
                   rows={1}
                   disabled={send.isPending}
@@ -880,7 +926,7 @@ export function Chat({ id, admin = false }: { id: string; admin?: boolean }) {
   const [clientTicket, setClientTicket] = useState<string>()
   const showClient = admin && clientTicket === id
   return (
-    <main className={admin ? 'page admin-chat' : 'page'} data-show-client={showClient || undefined}>
+    <main className={admin ? 'page admin-chat' : 'page user-chat'} data-show-client={showClient || undefined}>
       {admin ? <div className="between chat-links">
         <TicketBack id={id} />
         <button className="client-jump" onClick={() => setClientTicket(showClient ? undefined : id)}>
