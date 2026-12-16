@@ -59,9 +59,12 @@ export async function handleAddToCart(
 }
 
 export async function handleRemoveFromCart(ctx: MyContext, userId: number, itemId: string) {
-  const { cart } = await findCartItemByItemId(itemId)
+  const { cart, item } = await findCartItemByItemId(itemId)
   const teamId = cart?.teamId
-
+  if (!teamId || item?.status !== 'pending' || (await getTeamById(teamId))?.ownerId !== userId) {
+    await ctx.answerCallbackQuery({ text: 'Позиция недоступна' })
+    return
+  }
   await removeFromCartByItemId(itemId)
 
   goTo(userId, 'cart')
@@ -69,6 +72,11 @@ export async function handleRemoveFromCart(ctx: MyContext, userId: number, itemI
 }
 
 export async function handleCheckoutCart(ctx: MyContext, userId: number, teamId: string) {
+  const team = await getTeamById(teamId)
+  if (team?.ownerId !== userId) {
+    await ctx.answerCallbackQuery({ text: 'Оплатить может только владелец команды', show_alert: true })
+    return
+  }
   const cart = await getOrCreateCart(teamId)
   const items = getPendingItems(cart)
 
@@ -92,7 +100,6 @@ export async function handleCheckoutCart(ctx: MyContext, userId: number, teamId:
   }
 
   ctx.session.payment = { product: 'cart', teamId, method: null }
-  const team = await getTeamById(teamId)
   for (const item of items) {
     const currentSubscription = team?.subscriptions.get(item.product)
     await auditLogService.createLog({

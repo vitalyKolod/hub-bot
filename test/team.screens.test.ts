@@ -199,9 +199,11 @@ test('chat buttons depend on current subscription and active team membership', a
   product.groupId = -1001234567890
   t.after(() => { product.groupId = oldGroupId })
   assert.ok(buttons(await teamContentScreen(11, teamId, ctx)).some((button: any) => button.text === 'Чат — ProContent'))
-  assert.ok(!buttons(await teamContentScreen(999, teamId, ctx)).some((button: any) => button.text.startsWith('Чат —')))
+  for (const screen of [teamContentScreen, teamMembersScreen, teamScreen])
+    await assert.rejects(() => screen(999, teamId), /только участникам/)
   team.members[1].status = 'pending'
-  assert.ok(!buttons(await teamContentScreen(11, teamId, ctx)).some((button: any) => button.text.startsWith('Чат —')))
+  for (const screen of [teamContentScreen, teamMembersScreen, teamScreen])
+    await assert.rejects(() => screen(11, teamId), /только участникам/)
   team.subscriptions.get('procontent').expiresAt = new Date(0)
   assert.ok(!buttons(await teamContentScreen(10, teamId, ctx)).some((button: any) => button.text.startsWith('Чат —')))
 })

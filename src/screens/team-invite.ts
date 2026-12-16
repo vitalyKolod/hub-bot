@@ -6,7 +6,7 @@ import { UserModel } from '../models/User.js'
 
 export async function teamInviteScreen(userId: number, code: string): Promise<ScreenView> {
   const { validateInvite } = await import('../services/teamInvite.service.js')
-  const check = await validateInvite(code)
+  const check = await validateInvite(code, userId)
 
   const kb = new InlineKeyboard()
 

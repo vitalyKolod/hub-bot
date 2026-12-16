@@ -87,6 +87,7 @@ export type UiState = {
     | { view: 'stream'; stream: YandexStreamSummary; chat: string }
     | { view: 'create' }
     | { view: 'queue' }
+  deleteUser?: { id: number; name: string; owned: number; memberships: number }
   card?: AdminCard
   rolePicker?: { change: boolean; current?: string }
   accessGroups?: { label: string; options: { label: string; enabled: boolean; callback?: string }[] }[]

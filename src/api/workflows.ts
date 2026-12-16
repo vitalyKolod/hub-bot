@@ -7,6 +7,7 @@ import { CartModel } from '../models/Cart.js'
 import { getProduct } from '../config/products.js'
 import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
 import { refreshProductPrices, validatePriceRub } from '../services/productPrice.service.js'
+import { checkRecipient } from './teamInvitations.js'
 import { WebError, requireTeam } from './client.js'
 import { packCb, parseCb } from '../core/callback.js'
 import type { UiState } from '../state/ui.js'
@@ -42,6 +43,7 @@ export type Workflow = {
     tutorialAdminInput?: { kind: string }
     y360Input?: unknown
   }
+  recipient?: Awaited<ReturnType<typeof checkRecipient>>
   checkout?: string
   step: Step
   expires: number
@@ -314,6 +316,18 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       await entryCallback(uid, flow.start)
       if (flow.checkout && flow.checkout !== (await cartSignature(flow)))
         throw new WebError('Состав или стоимость корзины изменились. Открой заказ заново.', 409)
+      if (flow.session.payment?.product === 'add_member') {
+        const callback = typeof body.action === 'number' ? flow.step.buttons[body.action]?.callback_data : undefined
+        const selecting = needsRecipient(callback)
+        if (selecting || (callback && paymentOption(callback) === 'paid') || (!callback && inputMode(flow) === 'receipt')) {
+          const team = await requireTeam(flow.session.payment.teamId!, uid, true)
+          flow.recipient = await checkRecipient(team, selecting ? body.recipient : flow.session.webInviteRecipient, true)
+          flow.session.webInviteRecipient = flow.recipient.telegramId
+        } else if (inputMode(flow) !== 'receipt') {
+          delete flow.recipient
+          delete flow.session.webInviteRecipient
+        }
+      }
       input = await nextInput(api, flow, body)
     }
     // Only the current server-issued edit button can submit an inline value.
@@ -355,6 +369,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       input = { callback: match[1] ? 'ap:u:' + match[1] : 'ap:t:' + match[3] }
     }
     forgetFlow(flow)
+    delete flow.ui.deleteUser
     delete flow.ui.card
     delete flow.ui.rolePicker
     delete flow.ui.accessGroups
@@ -392,6 +407,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     return {
       text,
       card: flow.ui.card,
+      deleteUser: flow.ui.deleteUser,
       ...serializeAccess(flow.ui, buttons),
       fields: serializeFields(flow, buttons),
       proStreams: serializeStreams(flow.ui, buttons),
@@ -401,6 +417,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
         order && (buttons.length || receipt || flow.ui.receiptSubmitted)
           ? {
               ...order,
+              recipient: flow.recipient,
               screen: flow.ui.receiptSubmitted ? 'submitted' : receipt ? 'receipt' : flow.ui.current,
               notice: flow.step.notice || (receipt && input.message ? text : undefined),
               bank: flow.session.payment?.rubBank,
@@ -412,8 +429,11 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       media: media?.type,
       spoilers,
       buttons: buttons.map(({ text, url, callback_data, permission, additionalPermission }, index) => ({
+        pickRecipient: order?.product === 'add_member' && needsRecipient(callback_data),
         permission, additionalPermission,
-        kind: callback_data?.startsWith('y360:') && !flow.ui.card
+        kind: flow.ui.deleteUser && callback_data
+          ? callback_data.endsWith(':del:yes') ? 'confirmDelete' : 'cancelDelete'
+          : callback_data?.startsWith('y360:') && !flow.ui.card
           ? callback_data.split(':')[1]
           : flow.ui.card && callback_data
           ? callback_data.startsWith('dv:team_devices:') ? 'devices'
@@ -431,6 +451,12 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
   } finally {
     busy.delete(uid)
   }
+}
+
+function needsRecipient(callback?: string) {
+  const cb = callback && parseCb(callback)
+  return !!cb && (cb.a === 'rub_bank' || cb.a === 'crypto_selected' ||
+    (cb.a === 'rub_card_type' && cb.m === 'mastercard'))
 }
 
 function paymentOption(raw: string) {

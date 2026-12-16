@@ -48,7 +48,7 @@ test('product and catalog keep cart navigation; cart uses product icon and safe 
   const originalFindOne = CartModel.findOne
   const originalTeamFindById = TeamModel.findById
   CartModel.findOne = (async () => cart) as any
-  TeamModel.findById = (async () => null) as any
+  TeamModel.findById = (async () => ({ ownerId: 1, subscriptions: new Map() })) as any
   try {
     const product = await buildProductPurchaseKeyboard('team', 'procontent')
     assert.ok(buttons(product).includes('✅ Уже в корзине'))
@@ -59,6 +59,9 @@ test('product and catalog keep cart navigation; cart uses product icon and safe 
     assert.ok(buttons(available).includes('🛒 Перейти в корзину · 2'))
     const menu = await contentMenuScreen(1, 'team')
     assert.deepEqual(buttons(menu.keyboard).slice(-2), ['🛒 Перейти в корзину · 2', '◀️ НАЗАД'])
+    const denied = await cartScreen(2, 'team')
+    assert.match(denied.caption, /только владельцу/)
+    assert.equal(buttons(denied.keyboard).length, 1)
     const screen = await cartScreen(1, 'team')
     assert.ok(screen.caption_entities?.some((entity: any) => entity.type === 'custom_emoji' && entity.custom_emoji_id === '5251299351375937406'))
     assert.ok(screen.caption.includes('legacy'))
@@ -74,7 +77,7 @@ test('empty cart shows add actions and paid subscription takes priority over car
   const originalFindOne = CartModel.findOne
   const originalTeamFindById = TeamModel.findById
   CartModel.findOne = (async () => cart) as any
-  TeamModel.findById = (async () => null) as any
+  TeamModel.findById = (async () => ({ ownerId: 1, subscriptions: new Map() })) as any
   try {
     const available = await buildProductPurchaseKeyboard('team', 'cmg')
     assert.ok(buttons(available).includes('🛒 В корзину'))

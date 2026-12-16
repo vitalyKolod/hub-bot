@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import type { ReceiptPayment } from '@/lib/receipt-file'
 import { ReceiptViewer } from './receipt-preview'
+import { ListPagination } from './list-pagination'
 import { CountUp } from './count-up'
 import { useReducedMotion } from 'motion/react'
 import { UserAvatar } from './user-avatar'
@@ -9,7 +10,7 @@ import { UserAvatar } from './user-avatar'
 import { useId, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowLeft, ReceiptText, CalendarDays, Check, ChevronDown, ChartNoAxesCombined, ChevronLeft, ChevronRight, Wallet } from 'lucide-react'
+import { ArrowLeft, ReceiptText, CalendarDays, Check, ChevronDown, ChartNoAxesCombined, ChevronRight, Wallet } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useData, useHub } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
@@ -300,6 +301,9 @@ function Details({ selection, dates }: { selection: Selection; dates: Dates }) {
   )
   const data = query.data
   const pages = data ? Math.ceil(data.total / data.size) : 0
+  const pagination = (pages > 1 || page > 0) && (
+    <ListPagination page={page} pages={pages} onChange={setPage} />
+  )
   if (payment) return (
     <DialogContent className="receipt-preview" aria-describedby={undefined}>
       <DialogTitle>
@@ -319,12 +323,13 @@ function Details({ selection, dates }: { selection: Selection; dates: Dates }) {
         </button>}
         <DialogTitle>{payer?.name || method || labels[kind]}{data && ' · ' + data.total}</DialogTitle>
         <small>{fullDate(dates.from)} – {fullDate(dates.to)} · МСК</small>
+        {pagination}
       </div>
       {query.error ? <ErrorState retry={query.refetch} message={query.error.message} />
         : !data ? <div className="skeleton h-32" />
         : !data.items.length ? <p className="muted">За выбранный период записей нет.</p>
         : (
-          <ul className="report-rows">
+          <ul key={page} className="report-rows">
             {data.items.map((row, i) => {
               const name = row.name || (row.username ? '@' + row.username : 'ID ' + row.userId)
               const info = <>
@@ -372,15 +377,7 @@ function Details({ selection, dates }: { selection: Selection; dates: Dates }) {
             })}
           </ul>
         )}
-      {(pages > 1 || page > 0) && (
-        <div className="actions justify-end">
-          <button className="icon-btn" aria-label="Предыдущая страница" disabled={!page}
-            onClick={() => setPage(page - 1)}><ChevronLeft size={17} /></button>
-          {page + 1} / {pages}
-          <button className="icon-btn" aria-label="Следующая страница" disabled={page + 1 >= pages}
-            onClick={() => setPage(page + 1)}><ChevronRight size={17} /></button>
-        </div>
-      )}
+      {pagination}
     </DialogContent>
   )
 }

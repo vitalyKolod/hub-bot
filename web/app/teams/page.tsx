@@ -31,7 +31,7 @@ export default function Teams() {
           </div>
         </section>
         <div className="stack">
-          <form
+          <form id="team-create"
             className="card panel stack"
             onSubmit={(e) => {
               e.preventDefault()
@@ -48,7 +48,7 @@ export default function Teams() {
               Создать команду
             </button>
           </form>
-          <form
+          <form id="team-join"
             className="card panel stack"
             onSubmit={(e) => {
               e.preventDefault()

@@ -62,7 +62,7 @@ export function BackLink({ custom }: { custom?: [string, string] } = {}) {
           ? ['/admin', 'В CRM']
           : path.startsWith('/support/')
             ? ['/support', 'К обращениям']
-            : ['/guide', '/payments', '/profile', '/library', '/learning'].includes(path)
+            : ['/guide', '/payments', '/profile', '/library', '/learning', '/subscriptions', '/teams', '/catalog', '/support'].includes(path)
               ? ['/', 'На главную']
               : null)
   return back ? (
@@ -130,7 +130,7 @@ function SubscriptionCard({ subscription: s, label }: { subscription: Subscripti
   const { team } = useHub()
   return (
     <Dialog key={team?.id}>
-      <DialogTrigger className={label ? 'secondary-button' : 'row subscription-row'}>
+      <DialogTrigger id={label ? undefined : 'subscription-' + s.productId} className={label ? 'secondary-button' : 'row subscription-row'}>
         {label || (
           <>
             <ProductIcon id={s.productId} />
@@ -142,7 +142,7 @@ function SubscriptionCard({ subscription: s, label }: { subscription: Subscripti
                 s.productId === 'propresenter' && <small>Потоки и устройства</small>
               )}
             </span>
-            {s.status !== 'none' && <StatusBadge subscription={s} />}
+            <StatusBadge subscription={s} />
             <ChevronRight className="end" size={18} />
           </>
         )}

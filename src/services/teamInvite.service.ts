@@ -10,11 +10,12 @@ function generateCode(): string {
  * Создать новое приглашение для команды.
  * createdBy — обычно владелец, который только что оплатил слот.
  */
-export async function createTeamInvite(teamId: string, createdBy: number, paymentId?: string) {
+export async function createTeamInvite(teamId: string, createdBy: number, paymentId?: string, recipient?: number) {
   if (paymentId) {
     return TeamInviteModel.findOneAndUpdate(
       { paymentId },
-      { $setOnInsert: { teamId, code: generateCode(), status: 'active', createdBy, usedBy: null, paymentId } },
+      { $setOnInsert: { teamId, code: generateCode(), status: 'active', createdBy, usedBy: null, paymentId,
+        ...(recipient && { recipient, invitedBy: createdBy }) } },
       { upsert: true, new: true, runValidators: true }
     )
   }
@@ -42,10 +43,10 @@ export async function getInviteByCode(code: string) {
  * Проверить приглашение перед показом экрана "принять/отклонить".
  * Возвращает причину отказа, если что-то не так, либо ok: true + сам invite и team.
  */
-export async function validateInvite(code: string) {
+export async function validateInvite(code: string, userId?: number) {
   const invite = await getInviteByCode(code)
 
-  if (!invite) {
+  if (!invite || (invite.recipient && invite.recipient !== userId)) {
     return { ok: false, reason: 'not_found' as const }
   }
 
@@ -77,7 +78,8 @@ export async function validateInvite(code: string) {
  */
 export async function consumeInvite(code: string, usedBy: number) {
   return TeamInviteModel.findOneAndUpdate(
-    { code, status: 'active' },
+    { code, status: 'active', recipient: { $in: [null, usedBy] },
+      $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] },
     { $set: { status: 'used', usedBy } },
     { new: true }
   )
@@ -96,4 +98,12 @@ export async function restoreInvite(code: string, usedBy: number) {
  */
 export async function getTeamInvites(teamId: string) {
   return TeamInviteModel.find({ teamId }).sort({ createdAt: -1 })
+}
+
+export async function releaseTargetedInvite(code: string, recipient: number, reason?: string) {
+  const result = await TeamInviteModel.updateOne({ code, recipient, status: 'active' }, {
+    $set: { code: generateCode(), recipient: null, declinedReason: reason || null },
+    ...(!reason && { $unset: { invitedBy: 1 } }),
+  })
+  return !!result.modifiedCount
 }

@@ -41,9 +41,9 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
   lock: (busy: boolean) => void; close: () => void
 }) {
   const [initial] = useState(item)
-  const [service, setService] = useState(initial?.product ?? (product && product !== 'all' ? product :
-    data.products.length === 1 ? data.products[0].id : ''))
-  const choices = data.topics[service] ?? []
+  const service = initial?.product ?? (product !== 'all' ? product : undefined)
+  const choices = admin && service && data.topics[service]
+    ? data.topics[service] : [...new Set(Object.values(data.topics).flat())]
   const [kind, select] = useState(initial?.topic ?? (topic && topic !== 'all' ? topic : choices.length === 1 ? choices[0] : ''))
   const [text, change] = useState(initial?.links.join('\n') ?? '')
   const [note, comment] = useState((admin ? initial?.reply : initial?.note) ?? '')
@@ -73,17 +73,10 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
   })
   return <>
     <DialogTitle>{admin ? 'Обработка запроса' : initial ? 'Изменить запрос' : 'Запрос на загрузку'}</DialogTitle>
-    <div className="request-selects">
-      {admin ? <div className="request-service">{packProductIcon(service)}{data.products.find(p => p.id === service)?.name}</div>
-        : <Choice label="Выбери подписку" options={Object.fromEntries(data.products.map(p => [p.id,p.name]))}
-          icon={packProductIcon} value={service} change={id => {
-            setService(id)
-            const options = data.topics[id]
-            if (!options.includes(kind)) select(options.length === 1 ? options[0] : '')
-          }}/>}
-      {service ? <Choice label="Выбери тему" value={kind} change={select} icon={packTopicIcon} options={labels(choices)}/>
-        : <span className="muted text-sm">Сначала выбери подписку</span>}
-    </div>
+    {admin && service && <div className="request-service">
+      {packProductIcon(service)}{data.products.find(p => p.id === service)?.name ?? 'Без привязки'}
+    </div>}
+    <Choice label="Выбери тему" value={kind} change={select} icon={packTopicIcon} options={labels(choices)}/>
     {admin && initial ? <>
       <small>{initial.author}</small>
       <RequestLinks links={initial.links}/>
@@ -126,6 +119,7 @@ export function RequestList({ admin, data, rows }: { admin: boolean; data: Libra
   const [topic, select] = useState('all')
   const [q, search] = useState('')
   const products = Object.fromEntries(data.products.map(p => [p.id,p.name]))
+  if (rows.some(row => row.product === 'unassigned')) products.unassigned = 'Без привязки'
   const items = rows.filter(r => (status === 'all' || status === r.status) && (product === 'all' || product === r.product) &&
     (topic === 'all' || topic === r.topic) && [r.author,r.note,r.reply,r.topic,...r.links].join(' ').toLowerCase().includes(q.toLowerCase().trim()))
   return <>

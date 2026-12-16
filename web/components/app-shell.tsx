@@ -329,7 +329,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
   const { team, busy: busyProducts } = useCartPreview(selected)
   return (
     <Workspace.Provider value={{ me: user, teams: teams.data || [], team, select, openCart, busyProducts }}>
-      <InboxProvider>
+      <InboxProvider ready={!!teams.data}>
         <aside className="rail">
           <Brand />
           <Navigation />

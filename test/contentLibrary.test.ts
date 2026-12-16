@@ -55,3 +55,14 @@ test('imports the catalog categories in order and keeps both countdown labels di
   assert.deepEqual(parsePack({ ...post, caption: ['Pack', ...names, 'Social Media', 'Elements'].join('\n'),
     caption_entities: [] })?.categories, names)
 })
+
+test('download requests resolve a service without requiring the subscription picker', async () => {
+  const { requestProduct } = await import('../src/api/libraryRequests.js')
+  const topics = { cmg: ['Футажи'], storyloops: ['Футажи'] }
+  const resolve = (url: string) => requestProduct([url], topics, 'Футажи')
+  assert.equal(resolve('https://www.storyloop.com/a'), 'storyloops')
+  assert.equal(resolve('https://storyloop.com.example.org/a'), 'unassigned')
+  assert.equal(requestProduct(['https://example.org/a'], { cmg: ['Футажи'] }, 'Футажи'), 'cmg')
+  assert.throws(() => resolve('https://procontent.com/a'), /подписки/)
+  assert.throws(() => requestProduct(['https://example.org'], {}, 'Футажи'), /подписка/)
+})

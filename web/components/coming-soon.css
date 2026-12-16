@@ -1,0 +1,6 @@
+[data-slot='dialog-overlay']:has(+ .coming-soon) {
+  background: rgb(5 5 7 / 54%);
+  backdrop-filter: blur(3px);
+}
+.coming-soon[data-section='library'] { --glow: #c6a0fa; }
+.coming-soon[data-section='learning'] { --glow: #ff994f; }

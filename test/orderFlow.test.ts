@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Api } from 'grammy'
+import { UserModel } from '../src/models/User.js'
+import { PaymentModel } from '../src/models/Payment.js'
+import { TeamInviteModel } from '../src/models/TeamInvite.js'
 import { TeamModel } from '../src/models/Team.js'
 import { ProductPriceModel } from '../src/models/ProductPrice.js'
 import { auditLogService } from '../src/services/auditLog.service.js'
@@ -44,6 +47,12 @@ test('checkout follows the bot buttons, keeps the selected rail and returns from
   }
   t.mock.method(TeamModel, 'findById', async () => team)
   t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  const recipient = { telegramId: 8, fio: 'Volunteer' }
+  t.mock.method(UserModel, 'findOne', ({ telegramId }: { telegramId: number }) => ({
+    select: () => ({ lean: async () => telegramId === recipient.telegramId ? recipient : null }),
+  }))
+  t.mock.method(TeamInviteModel, 'exists', async () => null)
+  t.mock.method(PaymentModel, 'exists', async () => null)
   const audit = t.mock.method(auditLogService, 'createLog', async () => {})
   const begin = { entry: 'add_volunteer', teamId }
   await assert.rejects(webFlow(api, { ...owner, id: 7 }, begin), { status: 403 })
@@ -51,7 +60,11 @@ test('checkout follows the bot buttons, keeps the selected rail and returns from
   const advance = async (kind: string, screen: string) => {
     const button = state.buttons.find((b) => b.kind === kind)
     assert.ok(button, kind)
-    state = await webFlow(api, owner, { token: state.token, action: button.index })
+    const step = { token: state.token, action: button.index }
+    if (button.pickRecipient) {
+      await assert.rejects(webFlow(api, owner, step), /Выбери участника/)
+    }
+    state = await webFlow(api, owner, { ...step, recipient: button.pickRecipient ? recipient.telegramId : undefined })
     assert.equal(state.order?.screen, screen)
   }
   assert.equal(state.order?.screen, 'add_volunteer')

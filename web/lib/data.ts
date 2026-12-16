@@ -38,7 +38,12 @@ export function useAction<T = unknown>(done?: (result: T) => void) {
       await client.invalidateQueries()
       done?.(result)
     },
-    onError: (error) => toast(error.message),
+    onError: (error, { path }) => {
+      // A decision may already be committed when Telegram delivery fails.
+      if (path.startsWith('/api/admin/payments/') || path.endsWith('/invites') || path === '/api/invite')
+        void client.invalidateQueries()
+      toast(error.message)
+    },
   })
 }
 export function date(value: string | null) {

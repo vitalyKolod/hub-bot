@@ -24,7 +24,9 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
       <div className="card panel stack product-detail" style={tint(id)}>
         <div className="between">
           <ProductIcon id={id} />
-          {sub && <StatusBadge subscription={sub} />}
+          {(sub || (team && id === 'propresenter')) && (
+            <StatusBadge subscription={sub ?? { status: 'none', daysLeft: null }} />
+          )}
         </div>
         <p>
           {id === 'yandex_360' ? 'Управляй адресами и проверяй срок доступа к Яндекс 360.' : p.description}

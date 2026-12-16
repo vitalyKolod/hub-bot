@@ -1,7 +1,8 @@
 'use client'
+import { useNoticeTarget } from './inbox'
 import { Choice, SearchBox } from './controls'
-import { useState } from 'react'
-import { MessageCircle, ChevronDown } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { MessageCircle, ChevronDown, ReceiptText } from 'lucide-react'
 import { paymentIcons, type PaymentStatus } from './payment-status'
 import { useToast } from './toast'
 import { Button } from './ui/button'
@@ -112,7 +113,7 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
           </AlertDialogTitle>
           <AlertDialogDescription>
             {action === 'accept' && p.productId === 'add_member'
-              ? 'После подтверждения бот пришлёт ссылку для приглашения участника.'
+              ? 'В составе команды появится свободное место. Бот отправит владельцу ссылку на это же место.'
               : action === 'accept' && p.operation === 'renewal'
                 ? 'После подтверждения срок доступа команды продлится.'
                 : description}
@@ -171,14 +172,14 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
     </AlertDialog>
   )
 }
-function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
+function PaymentRow({ p, admin, remember }: { p: Payment; admin: boolean; remember?: () => void }) {
   const { me, teams } = useHub()
   const Icon = paymentIcons[p.status]
   const router = useRouter()
   const chat = useAction<{ id: string }>((result) => router.push('/admin/support/' + result.id + '?via=payments'))
   const path = '/api/admin/payments/' + p.id
   return (
-    <article className={admin ? 'card panel stack crm-payment' : 'card panel stack'}>
+    <article id={'payment-' + p.id} className={admin ? 'card panel stack crm-payment' : 'card panel stack'}>
       <div className={admin ? 'payment-head' : 'row flex-wrap'}>
         <ProductLogo id={p.productId} />
         <div className="grow">
@@ -211,6 +212,7 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
             {(!p.person || !me.permissions.includes('users.view')) && <strong>Telegram ID {p.userId}</strong>}
             <Contact
               payment
+              onNavigate={remember}
               person={p.person}
               teams={p.teamName ? [{ id: p.teamId, name: p.teamName }] : []}
             />
@@ -266,10 +268,56 @@ function PaymentRow({ p, admin }: { p: Payment; admin: boolean }) {
     </article>
   )
 }
+type PaymentReturn = { id: string; filter: string; term: string }
+
+function saveReturn(key: string, value: PaymentReturn) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value))
+  } catch { /* Navigation still works without storage. */ }
+}
+
+function readReturn(key: string): PaymentReturn | undefined {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) || 'null')
+    if (typeof saved?.id === 'string' && typeof saved.term === 'string' &&
+        typeof saved.filter === 'string') return saved
+  } catch { /* Storage can be disabled in private browsing. */ }
+}
+
 export function Payments({ admin = false }: { admin?: boolean }) {
-  const query = useData<Payment[]>(admin ? '/api/admin/payments' : '/api/payments'),
-    [filter, setFilter] = useState('')
-  const [term, setTerm] = useState('')
+  const target = useNoticeTarget()
+  const [previous, setPrevious] = useState(target)
+  const { me } = useHub()
+  const key = 'hub.payment-return.' + me.telegramId
+  const [saved] = useState(() => admin && !target ? readReturn(key) : undefined)
+  const [filter, setFilter] = useState(saved?.filter ?? '')
+  const [term, setTerm] = useState(saved?.term ?? '')
+  if (target !== previous) {
+    setPrevious(target)
+    if (target) {
+      setFilter('')
+      setTerm('')
+    }
+  }
+  const query = useData<Payment[]>(admin ? '/api/admin/payments' : '/api/payments')
+  useEffect(() => {
+    if (!admin || !query.data) return
+    if (target) {
+      sessionStorage.removeItem(key)
+      return
+    }
+    const savedRow = readReturn(key)
+    if (!savedRow) return
+    const frame = requestAnimationFrame(() => {
+      sessionStorage.removeItem(key)
+      const row = document.getElementById('payment-' + savedRow.id)
+      if (!row) return
+      row.scrollIntoView({ block: 'center', behavior: 'instant' })
+      row.classList.add('payment-return')
+      window.setTimeout(() => row.classList.remove('payment-return'), 1800)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [admin, key, query.data, target])
   if (query.isLoading) return <PageSkeleton />
   if (!query.data) return <ErrorState retry={query.refetch} message={query.error?.message} />
   const needle = term.trim().toLowerCase()
@@ -292,10 +340,15 @@ export function Payments({ admin = false }: { admin?: boolean }) {
           value={filter || 'all'}
           change={(v) => setFilter(v === 'all' ? '' : v)}
           options={{ all: 'Все платежи', ...statuses }}
+          icon={id => {
+            const Icon = id === 'all' ? ReceiptText : paymentIcons[id as PaymentStatus]
+            return <Icon size={16} aria-hidden />
+          }}
         />
       </div>
       {list.length ? (
-        list.map((p) => <PaymentRow key={p.id} p={p} admin={admin} />)
+        list.map((p) => <PaymentRow key={p.id} p={p} admin={admin}
+          remember={admin ? () => saveReturn(key, { id: p.id, filter, term }) : undefined} />)
       ) : (
         <EmptyState title="Платежей нет" />
       )}

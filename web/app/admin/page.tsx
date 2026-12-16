@@ -17,11 +17,11 @@ export default function Admin() {
           <FlowButton
             disabled={!me.permissions.includes('broadcasts.send')}
             entry="broadcast"
-            label="Рассылки"
+            label="Рассылка в Telegram"
             trigger={
               <button className="secondary-button">
                 <Send size={18} />
-                Рассылки
+                Рассылка в Telegram
               </button>
             }
           />

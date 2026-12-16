@@ -1,28 +1,28 @@
 'use client'
+import { InvitationDialog, type Invitation } from './team-invitations'
 import { DeviceNotices } from './device-notices'
 import Link from 'next/link'
-import { Headphones, UserRoundPlus, Bell, CheckCheck, Megaphone, ArrowUpRight } from 'lucide-react'
+import { Headphones, UserRoundPlus, PartyPopper, Bell, CheckCheck, Megaphone, ReceiptText } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { usePathname } from 'next/navigation'
+import { ProductLogo } from './subscription-card'
+import { NoticeDialog, type CardNotice } from './notice-card'
+import { usePathname, useRouter } from 'next/navigation'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from './toast'
-import { post, useData } from '@/lib/data'
+import { post, useData, useHub } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
-import { ProductLogo } from './subscription-card'
-import { paymentIcons, type PaymentStatus } from './payment-status'
+import { UserAvatar } from './user-avatar'
+import { paymentIcons } from './payment-status'
 import { ErrorState } from './ui'
-type Notice = {
-  title: string
-  text: string
-  href?: string
-  admin?: boolean
-  product?: string
-  paymentStatus?: PaymentStatus
+type Notice = Partial<Invitation> & CardNotice & {
+  id: string
+  senderId?: number
+  senderName?: string
   time: string
   unread: boolean
 }
 type Feed = {
-  unreadSupport: number
+  newSupport: number
   pendingPayments: number
   items: Notice[]
   at: string
@@ -30,18 +30,150 @@ type Feed = {
 function useFeedPath() {
   return usePathname().startsWith('/admin') ? '/api/admin/inbox' : '/api/inbox'
 }
+const OpenInvitation = createContext<(code: string) => void>(() => {})
 const InboxContext = createContext<ReturnType<typeof useData<Feed>> | null>(null)
-export function InboxProvider({ children }: { children: ReactNode }) {
-  const feed = useData<Feed>(useFeedPath(), 30000)
-  return <InboxContext.Provider value={feed}>{children}</InboxContext.Provider>
+function useDismissNotice() {
+  const client = useQueryClient()
+  const toast = useToast()
+  return useMutation({
+    mutationFn: ({ id, path }: { id: string; path: string }) => post(path + '/read', { dismiss: id }),
+    onSuccess: (_, { id, path }) => {
+      client.setQueryData<Feed>([path], old => old && { ...old, items: old.items.filter(item => item.id !== id) })
+    },
+    onError: () => toast('Не удалось убрать уведомление'),
+  })
 }
+const OpenCard = createContext<(notice: Notice) => void>(() => {})
+type NoticeTarget = { path: string; id: string }
+const Target = createContext<NoticeTarget | undefined>(undefined)
+export function useNoticeTarget() {
+  return useContext(Target)
+}
+export function InboxProvider({ children, ready }: { children: ReactNode; ready: boolean }) {
+  const path = useFeedPath()
+  const pathname = usePathname()
+  const feed = useData<Feed>(path, 15000)
+  const { me, teams } = useHub()
+  const router = useRouter()
+  const dismissNotice = useDismissNotice()
+  const [chosen, choose] = useState('')
+  const [dismissed, dismiss] = useState<string[]>([])
+  const [card, show] = useState<Notice | 'welcome' | null>(null)
+  const [target, setTarget] = useState<NoticeTarget>()
+  const [lastPath, setLastPath] = useState(pathname)
+  if (lastPath !== pathname) {
+    setLastPath(pathname)
+    if (target && target.path !== pathname) setTarget(undefined)
+  }
+  const invites = feed.data?.items.filter((n): n is Notice & Invitation => !!n.inviteCode) || []
+  const current = invites.find(n => n.inviteCode === chosen) ||
+    invites.find(n => !dismissed.includes(n.inviteCode))
+  const newest = feed.data?.items.find(i => i.unread && (i.kind || i.paymentStatus === 'accepted' || i.paymentStatus === 'rejected'))
+  const welcome = !teams.length && !invites.length && !me.pendingInviteCode && !feed.data?.items.some(i => i.paymentStatus)
+  const storageKey = 'hub.notice.' + me.telegramId
+  function openCard(item: Notice) {
+    try {
+      const key = storageKey + '.latest'
+      localStorage.setItem(key, String(Math.max(Number(localStorage.getItem(key)), Date.parse(item.time))))
+    } catch { /* Manual access also works without storage. */ }
+    show(item)
+  }
+  useEffect(() => {
+    if (!ready || pathname !== '/' || !feed.data || current || card || (!welcome && !newest)) return
+    const timer = window.setTimeout(() => {
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]') || document.hidden) return
+      try {
+        const key = storageKey + '.latest'
+        if (welcome && !localStorage.getItem(storageKey + '.welcome')) {
+          localStorage.setItem(storageKey + '.welcome', '1')
+          if (newest) localStorage.setItem(key, String(Date.parse(newest.time)))
+          show('welcome')
+        } else if (newest && Date.parse(newest.time) > Number(localStorage.getItem(key))) {
+          localStorage.setItem(key, String(Date.parse(newest.time)))
+          show(newest)
+        }
+      } catch { /* Without storage keep notifications in the inbox. */ }
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [storageKey, welcome, newest, card, current, feed.data, pathname, ready])
+
+  useEffect(() => {
+    if (!target || target.path !== pathname) return
+    const { id } = target
+    let timer: number
+    let row: HTMLElement | null
+    function focus() {
+      row = document.getElementById(id)
+      if (!row) return
+      observer.disconnect()
+      window.clearTimeout(timer)
+      row.scrollIntoView({ block: 'center', behavior: 'instant' })
+      row.classList.add('notice-target')
+      timer = window.setTimeout(() => setTarget(undefined), 2000)
+    }
+    const observer = new MutationObserver(focus)
+    const frame = requestAnimationFrame(() => {
+      observer.observe(document.body, { childList: true, subtree: true })
+      timer = window.setTimeout(() => setTarget(undefined), 10000)
+      focus()
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+      observer.disconnect()
+      row?.classList.remove('notice-target')
+    }
+  }, [target, pathname])
+
+  function close(read: boolean) {
+    if (read && card && card !== 'welcome') dismissNotice.mutate({ id: card.id, path: card.admin ? '/api/admin/inbox' : '/api/inbox' })
+    show(null)
+  }
+  function go(path: string, id?: string) {
+    close(true)
+    setTarget(id ? { path, id } : undefined)
+    router.push(path, { scroll: !id })
+  }
+  return <InboxContext.Provider value={feed}>
+    <Target.Provider value={target?.path === pathname ? target : undefined}>
+      <OpenCard.Provider value={openCard}>
+        <OpenInvitation.Provider value={choose}>{children}</OpenInvitation.Provider>
+      </OpenCard.Provider>
+    </Target.Provider>
+    {card ? <NoticeDialog item={card === 'welcome' ? undefined : card} close={close} go={go} /> :
+      current && <InvitationDialog key={current.inviteCode} invitation={current} close={() => {
+        dismiss(list => [...list, current.inviteCode])
+        choose('')
+      }} />}
+  </InboxContext.Provider>
+}
+export function useSupportSeen(loaded: boolean) {
+  const feed = useContext(InboxContext)?.data
+  const path = useFeedPath()
+  const client = useQueryClient()
+  const at = loaded && feed?.newSupport ? feed.at : undefined
+  useEffect(() => {
+    if (!at) return
+    const acknowledge = () => {
+      if (document.visibilityState !== 'visible') return
+      void post(path + '/read', { at, section: 'support' }).then(() => {
+        client.setQueryData<Feed>([path], old => old?.at === at ? { ...old, newSupport: 0 } : old)
+      }).catch(() => { /* The next inbox refresh retries while the list is visible. */ })
+    }
+    acknowledge()
+    document.addEventListener('visibilitychange', acknowledge)
+    return () => document.removeEventListener('visibilitychange', acknowledge)
+  }, [at, client, path])
+}
+
 export function SupportCount() {
   const feed = useContext(InboxContext)?.data
-  const n = feed?.unreadSupport
+  const path = usePathname()
+  const n = path === '/support' || path === '/admin/support' ? 0 : feed?.newSupport
   return n ? (
     <span
       className="payment-count"
-      aria-label={'Непрочитанных сообщений: ' + n}
+      aria-label={'Обращений с новыми сообщениями: ' + n}
     >
       {n}
     </span>
@@ -55,7 +187,44 @@ export function PaymentCount() {
     </span>
   ) : null
 }
+function noticeDay(time: string) {
+  const date = new Date(time)
+  const today = new Date()
+  if (date.toDateString() === today.toDateString()) return 'Сегодня'
+  const yesterday = new Date(today)
+  yesterday.setDate(today.getDate() - 1)
+  if (date.toDateString() === yesterday.toDateString()) return 'Вчера'
+  return date.toLocaleDateString('ru-RU', {
+    day: 'numeric', month: 'long', year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+  })
+}
+
+function NoticeContent({ item }: { item: Notice }) {
+  const support = item.href?.includes('/support/')
+  const registration = item.href?.includes('/users/')
+  const Icon = item.paymentStatus ? item.admin ? ReceiptText : paymentIcons[item.paymentStatus]
+    : item.inviteCode ? PartyPopper : registration ? UserRoundPlus : support ? Headphones : item.href ? Bell : Megaphone
+  return <>
+    {item.senderId ? <span className="notice-person">
+      <UserAvatar id={item.senderId} name={item.senderName || item.title}
+        scope={'/api' + item.href + '/avatars/' + item.senderId} />
+      <span><Headphones size={13} /></span>
+    </span> : <span className="notice-symbol" data-kind={registration ? 'user' : item.paymentStatus}>
+      <ProductLogo id={item.product} fallback={<Icon size={21} />} />
+    </span>}
+    <span className="notice-copy">
+      <strong>{item.senderName || item.title}</strong>
+      <span>{item.text}</span>
+    </span>
+    <span className="notice-stamp">
+      {item.unread && <i aria-label="Не прочитано" />}
+      <time dateTime={item.time}>{new Date(item.time).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</time>
+    </span>
+  </>
+}
+
 export function Inbox() {
+  const [unreadOnly, filter] = useState(false)
   const [open, set] = useState(false)
   useEffect(() => {
     if (window.location.search === "?inbox=1") {
@@ -66,6 +235,7 @@ export function Inbox() {
       return () => clearTimeout(timer)
     }
   }, [])
+  const showInvitation = useContext(OpenInvitation)
   const feed = useContext(InboxContext)!
   const path = useFeedPath()
   const client = useQueryClient()
@@ -75,8 +245,18 @@ export function Inbox() {
     onSuccess: (_, feedPath) => client.invalidateQueries({ queryKey: [feedPath] }),
     onError: (e) => toast(e.message),
   })
+  const dismiss = useDismissNotice()
+  const showCard = useContext(OpenCard)
   const rows = feed.data?.items || [],
     n = rows.filter((i) => i.unread).length
+  const groups = new Map<string, Notice[]>()
+  for (const item of rows) {
+    if (unreadOnly && !item.unread) continue
+    const day = noticeDay(item.time)
+    if (!groups.has(day)) groups.set(day, [])
+    groups.get(day)!.push(item)
+  }
+  const readable = rows.some(i => i.unread && !i.inviteCode)
   return (
     <Dialog open={open} onOpenChange={set}>
       <DialogTrigger className="cart-link" aria-label="Уведомления">
@@ -90,84 +270,38 @@ export function Inbox() {
           </span>
           Уведомления{n > 0 && <span className="notice-count">{n}</span>}
         </DialogTitle>
-        {open && <DeviceNotices />}
-        {feed.error ? (
-          <ErrorState retry={feed.refetch} />
-        ) : !rows.length ? (
-          <p className="notice-empty">
-            <CheckCheck />
-            {feed.isLoading ? 'Загрузка…' : 'Пока нет уведомлений'}
+        <div className="notice-tabs">
+          <button aria-pressed={!unreadOnly} onClick={() => filter(false)}>Все</button>
+          <button aria-pressed={unreadOnly} onClick={() => filter(true)}>Непрочитанные</button>
+          <button className="notice-read" aria-label="Прочитать все" disabled={!readable || seen.isPending}
+            onClick={() => seen.mutate(path)}>
+            <CheckCheck size={18} /><span>Прочитать все</span>
+          </button>
+        </div>
+        {feed.error ? <ErrorState retry={feed.refetch} /> : !groups.size ? (
+          <p className="notice-empty"><CheckCheck />
+            {feed.isLoading ? 'Загрузка…' : unreadOnly ? 'Нет непрочитанных уведомлений' : 'Пока нет уведомлений'}
           </p>
         ) : (
-          <>
-            <button
-              className="textlink notice-read"
-              disabled={!n || seen.isPending}
-              onClick={() => seen.mutate(path)}
-            >
-              <CheckCheck size={17} />
-              {n ? 'Прочитать все' : 'Все прочитаны'}
-            </button>
-            <div className="notice-list">
-              {rows.map((n, i) => {
-                const Icon = n.paymentStatus && paymentIcons[n.paymentStatus]
-                const body = (
-                  <>
-                    {n.product ? (
-                      <ProductLogo id={n.product} />
-                    ) : (
-                      <span className="notice-icon">
-                        {n.href?.includes('support') ? (
-                          <Headphones size={18} />
-                        ) : n.href?.includes('users') ? (
-                          <UserRoundPlus size={18} />
-                        ) : n.href ? (
-                          <Bell size={18} />
-                        ) : (
-                          <Megaphone size={18} />
-                        )}
-                      </span>
-                    )}
-                    <div className="grow">
-                      <small>
-                        {n.admin ? 'CRM · ' : ''}
-                        {new Date(n.time).toLocaleString('ru-RU', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </small>
-                      <strong>
-                        {Icon && <Icon size={15} />}
-                        {n.title}
-                      </strong>
-                      <p className="whitespace-pre-wrap">{n.text}</p>
-                    </div>
-                    {n.unread && <i aria-label="Не прочитано" />}
-                    {n.href && <ArrowUpRight size={17} />}
-                  </>
-                )
-                return n.href ? (
-                  <Link
-                    data-payment={n.paymentStatus}
-                    data-unread={n.unread}
-                    className="row"
-                    key={i}
-                    href={n.href}
-                    onClick={() => set(false)}
-                  >
-                    {body}
-                  </Link>
-                ) : (
-                  <div data-unread={n.unread} key={i} className="row announcement">
-                    {body}
-                  </div>
+          <div className="notice-list" key={String(unreadOnly)}>
+            {Array.from(groups, ([day, items]) => <section key={day}>
+              <h3>{day}</h3>
+              {items.map(item => {
+                const hide = () => dismiss.mutate({ id: item.id, path })
+                const body = <NoticeContent item={item} />
+                if (item.inviteCode) return <button key={item.id} className="notice-entry"
+                  onClick={() => { set(false); showInvitation(item.inviteCode!) }}>{body}</button>
+                if (item.paymentStatus || !item.href) return <button key={item.id} className="notice-entry"
+                  data-payment={item.paymentStatus} onClick={() => { set(false); showCard(item) }}>{body}</button>
+                return (
+                  <Link key={item.id} href={item.href} className="notice-entry" data-payment={item.paymentStatus}
+                    onClick={() => { hide(); set(false) }}>{body}</Link>
                 )
               })}
-            </div>
-          </>
+            </section>)}
+          </div>
         )}
+        {open && <DeviceNotices />}
       </DialogContent>
     </Dialog>
   )

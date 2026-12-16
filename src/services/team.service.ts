@@ -3,6 +3,7 @@ import { UserModel } from '../models/User.js'
 import { getProduct } from '../config/products.js'
 import {
   auditLogService,
+  recordOperationalEvent,
   buildSubscriptionTargetId,
   type AuditActor,
 } from './auditLog.service.js'
@@ -176,7 +177,7 @@ export async function getUserTeams(userId: number) {
         ownerId: userId,
       },
       {
-        'members.telegramId': userId,
+        members: { $elemMatch: { telegramId: userId, status: { $ne: 'pending' } } },
       },
     ],
   })
@@ -356,22 +357,13 @@ export async function addMemberToTeam(
   telegramId: number,
   actor: AuditActor = { actorType: 'user', actorTelegramId: telegramId }
 ) {
-  const team = await TeamModel.findById(teamId)
-  if (!team) throw new Error('Team not found')
-
-  const alreadyMember = team.members.some((m: any) => m.telegramId === telegramId)
-  if (alreadyMember) {
-    return team
-  }
-
-  team.members.push({
-    telegramId,
-    role: 'member',
-    status: 'active',
-  } as any)
-
-  await team.save()
-  await auditLogService.createLog({
+  const team = await TeamModel.findOneAndUpdate(
+    { _id: teamId, ownerId: { $ne: telegramId }, 'members.telegramId': { $ne: telegramId } },
+    { $push: { members: { telegramId, role: 'member', status: 'active' } } },
+    { returnDocument: 'after', runValidators: true },
+  )
+  if (!team) throw new Error('Участник уже в команде или команда недоступна')
+  await recordOperationalEvent({
     type: 'team.member_added',
     ...actor,
     targetUserId: telegramId,

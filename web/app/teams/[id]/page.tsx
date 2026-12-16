@@ -10,13 +10,12 @@ import { Heading, Subscriptions } from '@/components/dashboard'
 import { useHub, useAction } from '@/lib/data'
 import { useToast } from '@/components/toast'
 import { PageSkeleton, EmptyState } from '@/components/ui'
-import { FlowButton } from '@/components/flow'
+import { TeamInvitations } from '@/components/team-invitations'
 export default function TeamPage() {
   const { id } = useParams<{ id: string }>(),
     { teams, team, select, me } = useHub(),
     toast = useToast()
   const owner = useAction(() => toast('Владение передано'))
-  const invites = useAction<string[]>()
   useEffect(() => {
     select(id)
   }, [id, select])
@@ -78,41 +77,7 @@ export default function TeamPage() {
               </div>
             ))}
           </div>
-          {mine && (
-            <div className="actions team-controls mt-5">
-              {active ? (
-                <FlowButton label="Добавить участника" entry="add_volunteer" teamId={id} />
-              ) : (
-                <p className="muted">Для приглашения участников нужна активная подписка.</p>
-              )}
-              <button
-                className="secondary-button"
-                disabled={invites.isPending}
-                onClick={() => invites.mutate({ path: '/api/teams/' + id + '/invites' })}
-              >
-                Оплаченные приглашения
-              </button>
-              {invites.data &&
-                (invites.data.length ? (
-                  invites.data.map((code) => (
-                    <div key={code} className="between">
-                      <code>{code}</code>
-                      <button
-                        className="textlink"
-                        onClick={async () => {
-                          await navigator.clipboard.writeText(code)
-                          toast('Код скопирован')
-                        }}
-                      >
-                        Скопировать код
-                      </button>
-                    </div>
-                  ))
-                ) : (
-                  <p className="muted">Неиспользованных приглашений нет</p>
-                ))}
-            </div>
-          )}
+          {mine && <TeamInvitations id={id} active={active} />}
         </section>
         <div className="stack">
           <Subscriptions />

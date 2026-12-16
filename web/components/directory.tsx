@@ -1,9 +1,9 @@
 'use client'
 import { AuditCharts, type AuditActivity } from './audit-charts'
 import { UserAvatar } from './user-avatar'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
+import { ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
 import { count, useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -11,6 +11,7 @@ import { SearchBox, Choice } from './controls'
 import { ErrorState, EmptyState } from './ui'
 import Link from 'next/link'
 import { TeamMark } from './team-mark'
+import { ListPagination } from './list-pagination'
 import { CountUp } from './count-up'
 import { ProductIcon } from './subscription-card'
 import type { Person } from './contact'
@@ -184,6 +185,12 @@ export function Directory({ kind }: { kind: Kind }) {
   })
   const data = query.data,
     pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
+  const list = useRef<HTMLElement>(null)
+  function changePage(page: number) {
+    apply({ page })
+    list.current?.scrollIntoView({ block: 'start' })
+  }
+  const pagination = <ListPagination page={page} pages={pages} onChange={changePage} />
   return (
     <main className={kind === 'logs' ? 'page audit-page' : 'page'}>
       <Heading tools={false} title={headings[kind]} />
@@ -216,30 +223,12 @@ export function Directory({ kind }: { kind: Kind }) {
       ) : !data ? (
         <div className="skeleton h-60" />
       ) : (
-        <section className="card panel directory" data-kind={kind} aria-busy={query.isPlaceholderData}>
+        <section ref={list} className="card panel directory" data-kind={kind} aria-busy={query.isPlaceholderData}>
           <div className="between">
             <strong>
               {kind === 'users' ? 'Регистрации' : headings[kind]} · <CountUp to={data.total} />
             </strong>
-            {(kind !== 'logs' || pages > 1 || page > 0) && <div className="actions">
-              <button
-                className="icon-btn"
-                aria-label="Предыдущая страница"
-                disabled={!page}
-                onClick={() => apply({ page: page - 1 })}
-              >
-                <ChevronLeft size={17} />
-              </button>
-              {page + 1} / {pages}
-              <button
-                className="icon-btn"
-                aria-label="Следующая страница"
-                disabled={page + 1 >= pages}
-                onClick={() => apply({ page: page + 1 })}
-              >
-                <ChevronRight size={17} />
-              </button>
-            </div>}
+            {(kind !== 'logs' || pages > 1 || page > 0) && pagination}
           </div>
           {!data.items.length ? (
             kind === 'logs' && !q && group === 'all' && !actor && !slot && period === 'days=all'
@@ -255,6 +244,7 @@ export function Directory({ kind }: { kind: Kind }) {
               </article>
             ))
           )}
+          {(pages > 1 || page > 0) && pagination}
         </section>
       )}
     </main>

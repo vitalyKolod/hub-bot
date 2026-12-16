@@ -15,6 +15,7 @@ export type SessionData = {
     rubCardType?: 'mir' | 'mastercard'
     rubBank?: 'tbank' | 'ozon' | 'alfa'
   }
+  webInviteRecipient?: number
   waitingForReceipt?: boolean
   volunteerId?: number
   waitingForVolunteer?: boolean

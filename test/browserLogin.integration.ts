@@ -128,6 +128,11 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   for (const answer of ['Тестовый участник', 'Тверь', 'Новая жизнь'])
     await handleRegistrationText(ctx, id, answer)
   await start(id, 'confirm_registration', true)
+  const { packCb } = await import('../src/core/callback.js')
+  const beforeDeniedAction = messages.length
+  await start(id, packCb({ a: 'cart_accept', p: '507f1f77bcf86cd799439011' }), true)
+  assert.ok(messages.slice(beforeDeniedAction).some(m =>
+    m.method === 'answerCallbackQuery' && m.text === 'Недостаточно прав'))
   const code = lastCode()
   assert.ok(code)
   assert.equal((await call('/auth/verify', '', { code })).status, 410)
@@ -185,9 +190,13 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const price = product.fields.rows[0]
   assert.equal(price.label, 'Цена, ₽')
   assert.ok(price.index >= 0)
-  const preview = (await flow({ token: product.token, action: price.index, value: '730' })).data
-  assert.match(preview.text, /Новая цена/)
-  assert.ok(preview.buttons.some((b: any) => b.text.includes('Всё верно')))
+  // The web editor's checkmark saves immediately. Verify the persisted price and a fresh read.
+  const saved = await flow({ token: product.token, action: price.index, value: '730' })
+  assert.equal(saved.status, 200)
+  assert.equal(saved.data.fields.rows[0].draft, '730')
+  const { ProductPriceModel } = await import('../src/models/ProductPrice.js')
+  assert.equal((await ProductPriceModel.findOne({ productId: product.fields.product }))?.priceRub, 730)
+  assert.equal((await call('/products', session)).data.find((p: any) => p.id === product.fields.product).priceRub, 730)
   await AdminAccessModel.updateOne({ telegramId: id }, { active: false })
   assert.equal((await call('/admin/overview', session)).status, 403)
   await call('/me', session, { fio: 'Тестовый участник', city: 'Москва', church: 'Новая жизнь' })
