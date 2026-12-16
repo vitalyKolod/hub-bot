@@ -1,6 +1,8 @@
 name: Deploy production
 
 on:
+  # Manual runs only verify and recover the npm metadata left by release #76.
+  workflow_dispatch:
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -11,7 +13,7 @@ permissions:
 
 jobs:
   deploy:
-    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')) }}
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -27,7 +29,38 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$HOST_KEY" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+      - name: Recover generated npm metadata from release 76
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          ssh -o BatchMode=yes root@186.246.7.84 'bash -se' <<'REMOTE'
+          set -euo pipefail
+          cd /opt/hub-bot
+          test "$(git branch --show-current)" = main
+          test "$(git rev-parse HEAD)" = 705e17eaed9206e67ca53d7271ca68cecfebf5f2
+          lock=node_modules/.package-lock.json
+          verify_status() {
+            if [[ "$(git status --porcelain --untracked-files=normal)" != " M $lock" ]]; then
+              echo "Unexpected working tree. No recovery performed."
+              git status --porcelain --untracked-files=normal | cut -c1-2 | sort | uniq -c
+              exit 1
+            fi
+          }
+          verify_status
+          test -f "$lock" && ! test -L "$lock"
+          backup=$(mktemp -d /opt/hub-npm-backup.XXXXXXXX)
+          cp -p "$lock" "$backup/generated.json"
+          echo "Saved generated metadata in $backup"
+          git archive HEAD package.json package-lock.json | tar -x -C "$backup"
+          (cd "$backup" && npm ci --ignore-scripts --no-audit --no-fund)
+          cmp "$backup/generated.json" "$backup/$lock"
+          verify_status
+          cmp "$lock" "$backup/generated.json"
+          git restore --worktree -- "$lock"
+          test -z "$(git status --porcelain --untracked-files=normal)"
+          echo "Verified npm output and restored clean working tree. Deployment requires CI."
+          REMOTE
       - name: Deploy tested main commit
+        if: github.event_name == 'workflow_run'
         env:
           TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
