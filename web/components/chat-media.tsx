@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { Dialog as Viewer } from 'radix-ui'
-import { Download, FileText, Play, Send, X } from 'lucide-react'
+import { Clock, Download, FileText, Play, Send, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { Textarea } from './ui/textarea'
 import { fetchFile, FileButton } from './flow'
@@ -61,7 +61,7 @@ export function AttachmentDialog({ file, initial, busy, error, cancel, confirm, 
             }
           }} />
         <button type="button" className="accent-button" disabled={busy || over} onClick={submit}>
-          {!staging && <Send size={17} />}{busy ? 'Отправляем…' : staging ? 'Добавить' : 'Отправить'}
+          {busy ? <Clock size={17} aria-label="Отправляется" /> : staging ? 'Добавить' : <><Send size={17} />Отправить</>}
         </button>
       </div>
       {(over || error) && <p role="alert">{over ? 'Сократи подпись до 1 000 символов' : error}</p>}

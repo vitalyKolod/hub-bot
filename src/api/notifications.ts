@@ -1,3 +1,4 @@
+import { notifyDevices } from '../services/webPush.js'
 import mongoose from 'mongoose'
 import { SupportTicketModel } from '../models/SupportTicket.js'
 import { SupportMessageModel } from '../models/SupportMessage.js'
@@ -27,6 +28,7 @@ export async function publish(uid: number, body: { title?: unknown; text?: unkno
   if (!title || title.length > 90 || !text || text.length > 1500)
     throw new WebError('Проверь заголовок и текст')
   await Announcement.create({ title, text, author: uid })
+  void notifyDevices(null, title, '/?inbox=1').catch(() => console.warn('Push unavailable'))
   return { ok: true }
 }
 export async function markSeen(uid: number, at: unknown, crm = false) {
@@ -38,7 +40,8 @@ export async function markSeen(uid: number, at: unknown, crm = false) {
 export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm = false) {
   const at = new Date()
   const permissions = crm ? access?.permissions || [] : []
-  const mine = crm ? [] : (await SupportTicketModel.find({ userId: uid }).select('_id').lean()).map((r) => r._id)
+  const mine = crm && !permissions.includes('support.view') ? [] :
+    (await SupportTicketModel.find(crm ? { status: 'open' } : { userId: uid }).select('_id').lean()).map(ticket => ticket._id)
   const [
     read,
     news,
@@ -49,7 +52,6 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
     users,
     pendingPayments,
     unreadSupport,
-    openTickets,
   ] = await Promise.all([
     Read.findOne({ uid }).lean(),
     crm ? [] : Announcement.find().sort({ _id: -1 }).limit(8).lean(),
@@ -71,7 +73,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
       .select('createdAt ticketId readAt')
       .lean(),
     permissions.includes('support.view')
-      ? SupportMessageModel.find({ senderType: 'user' })
+      ? SupportMessageModel.find({ ticketId: { $in: mine }, senderType: 'user' })
           .sort({ _id: -1 })
           .limit(8)
           .select('createdAt ticketId readAt')
@@ -81,8 +83,9 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
       ? UserModel.find({ reg: 'done' }).select('createdAt fio').sort({ _id: -1 }).limit(4).lean()
       : [],
     permissions.includes('payments.view') ? PaymentModel.countDocuments({ status: 'pending' }) : 0,
-    crm ? 0 : SupportMessageModel.countDocuments({ ticketId: { $in: mine }, senderType: 'admin', readAt: null }),
-    permissions.includes('support.view') ? SupportTicketModel.countDocuments({ status: 'open' }) : 0,
+    mine.length ? SupportMessageModel.countDocuments({
+      ticketId: { $in: mine }, senderType: crm ? 'user' : 'admin', readAt: null,
+    }) : 0,
   ])
   const seen = crm ? read?.adminSeenAt : read?.seenAt
   const items = [
@@ -135,5 +138,5 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
     .filter((i) => i.time && i.time <= at)
     .sort((a, b) => b.time.getTime() - a.time.getTime())
     .map((i) => ({ ...i, unread: !('readAt' in i && i.readAt) && (!seen || i.time > seen) }))
-  return { at, items, pendingPayments, unreadSupport, openTickets }
+  return { at, items, pendingPayments, unreadSupport }
 }

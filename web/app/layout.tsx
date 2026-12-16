@@ -2,9 +2,11 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import './menu.css'
 import { Providers } from '@/components/providers'
+import { DeviceProvider } from '@/components/device-notices'
 import { AppShell } from '@/components/app-shell'
 
 export const metadata: Metadata = {
+  manifest: '/manifest.webmanifest',
   icons: { icon: '/icons/hub.svg', apple: '/icons/hub.png' },
   title: 'ХАБ',
   description: 'Управление медиаподписками ХАБ',
@@ -26,6 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body suppressHydrationWarning>
         <Providers>
+          <DeviceProvider />
           <AppShell>{children}</AppShell>
         </Providers>
       </body>

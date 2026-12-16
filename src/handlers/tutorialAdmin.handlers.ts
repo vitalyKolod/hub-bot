@@ -272,7 +272,7 @@ export async function handleTutorialAdminMessage(ctx: Context): Promise<boolean>
       const lesson = await getLesson(input.id || '')
       if (!lesson) throw new Error('Туториал не найден')
       await TutorialLessonModel.updateOne({ _id: lesson._id }, {
-        mediaType: video ? 'video' : 'photo', mediaFileId: (video || photo)!.file_id,
+        chapters: [], mediaType: video ? 'video' : 'photo', mediaFileId: (video || photo)!.file_id, mediaSize: (video || photo)!.file_size ?? null,
       })
       state.tutorialAdminInput = undefined
       await ctx.deleteMessage().catch(() => {})

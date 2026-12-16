@@ -1395,6 +1395,7 @@ function parseFlowNumberInput(text: string): number {
 // ==================== ПОТОКИ PROPRESENTER (справочник, не привязан к юзеру) ====================
 
 async function showStreamsMenu(ctx: Context) {
+  if (webNavigation.getStore()) return showStreamsList(ctx)
   const kb = new InlineKeyboard()
     .text('Потоки', apCb('streams')).icon(ADMIN_MANAGEMENT_ICONS.streams).row()
     .text('📊 Сборы', apCb('collections', 0)).row()
@@ -1475,9 +1476,18 @@ async function showStreamsList(ctx: Context) {
   const streams = await ap.adminGetAllStreams()
   const streamCounts = await ap.adminGetAllStreamCounts(streams.map((stream) => stream.flowNumber))
   const kb = new InlineKeyboard()
+  const web = webNavigation.getStore()
+  if (web) {
+    web.proStreams = []
+    kb.text('Сборы', apCb('collections', 0)).row().text('Новый поток', apCb('stream_new')).row()
+  }
   for (const s of streams) {
     const statusIcon = s.status === 'active' ? '5433776994066111727' : '5433942135558643707'
     const { teamCount, userCount } = streamCounts.get(s.flowNumber) || { teamCount: 0, userCount: 0 }
+    web?.proStreams?.push({
+      number: s.flowNumber, active: s.status === 'active', expires: s.expiresAt ? formatDate(s.expiresAt) : null,
+      teams: teamCount, users: userCount, capacity: s.capacity || 30,
+    })
     kb.text(
       `Поток #${s.flowNumber} · команд: ${teamCount} · пользователей: ${userCount}`,
       apCb('stream', s.flowNumber)

@@ -1,3 +1,4 @@
+import { auditActivity } from './auditActivity.js'
 import { getProduct } from '../config/products.js'
 import { TEAM_PRODUCT_IDS } from '../constants/admin-panel.js'
 import { UserModel } from '../models/User.js'
@@ -90,6 +91,13 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
   const size = 15,
     skip = page * size
   const numeric = /^\d{1,15}$/.test(term) ? Number(term) : null
+  if (kind === 'candidates' && access.permissions.includes('admins.manage')) {
+    if (!term) return { items: [] }
+    const items = await UserModel.find({ reg: 'done', $or: [
+      { fio: regex }, { username: regex }, ...(numeric ? [{ telegramId: numeric }] : []),
+    ] }).select('telegramId fio username -_id').limit(8).lean()
+    return { items }
+  }
   if (kind === 'users' && access.permissions.includes('users.view')) {
     const query = {
       reg: 'done',
@@ -178,14 +186,16 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
           }
         : {}),
     }
+    const stats = params.has('days') || params.has('from') ? await auditActivity(query, params) : null
     const [logs, total] = await Promise.all([
-      AuditLogModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select('-metadata').lean(),
-      AuditLogModel.countDocuments(query),
+      AuditLogModel.find({ ...query, ...stats?.filter }).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(size).select('-metadata').lean(),
+      stats?.total ?? AuditLogModel.countDocuments(query),
     ])
     const names = await peopleMap(logs.flatMap((l) => [l.actorTelegramId || 0, l.targetUserId || 0]))
     return {
       size,
       total,
+      activity: stats?.activity,
       items: logs.map((l) => ({
         ...l,
         title: TYPE_LABELS[l.type].title,

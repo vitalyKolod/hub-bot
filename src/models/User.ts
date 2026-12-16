@@ -17,6 +17,8 @@ const userSchema = new mongoose.Schema(
     crmShortcuts: { type: [String], default: undefined },
     sidebar: { type: [sidebarRow], default: undefined },
     crmSidebar: { type: [sidebarRow], default: undefined },
+    completedLessons: { type: [String], default: undefined },
+    favoritePacks: { type: [String], default: undefined },
     featureVotes: { library: Boolean, learning: Boolean },
 
     username: String,
@@ -62,5 +64,7 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
   }
 )
+
+userSchema.index({ favoritePacks: 1 }, { sparse: true })
 
 export const UserModel = mongoose.model('User', userSchema)

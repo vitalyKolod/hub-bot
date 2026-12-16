@@ -48,7 +48,7 @@ export function ProductPay({ product, sub }: { product: Product; sub?: Subscript
   const { team, openCart, busyProducts } = useHub()
   if (team?.viewerRole !== 'owner' || !product.cartable) return null
   const pending = sub?.status === 'pending'
-  const label = sub?.status === 'active' ? 'Продлить подписку' : 'Купить'
+  const label = sub?.status === 'active' ? 'Продлить подписку' : sub?.status === 'expired' ? 'Восстановить' : 'Купить'
   // A product already in the cart must be submitted via the cart workflow.
   if (!pending && team.cart.some((item) => item.product === product.id))
     return (

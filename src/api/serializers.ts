@@ -104,6 +104,7 @@ export function serializeSupportMessage(message: any) {
     id: message._id.toString(),
     conversationId: message.ticketId.toString(),
     replyTo: message.replyTo?.toString(),
+    reactions: message.reactions,
     readAt: message.readAt || null,
     senderType: message.senderType,
     senderId: message.senderId || null,

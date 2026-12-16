@@ -1,5 +1,7 @@
 'use client'
+import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
+import { SubscriptionPrices } from './subscription-prices'
 import { Secret } from './secret'
 import Link from 'next/link'
 import { UserAvatar } from './user-avatar'
@@ -35,7 +37,7 @@ import { Input } from './ui/input'
 import { Confirm } from './controls'
 import { Textarea } from './ui/textarea'
 import { ProductIcon, identify } from './subscription-card'
-import { post, useHub } from '@/lib/data'
+import { post, useData, useHub } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import { useToast } from './toast'
 const actionIcons: Record<string, typeof Pencil> = {
@@ -60,6 +62,7 @@ type Step = {
   rolePicker?: { change: boolean; current?: string }
   accessGroups?: { label: string; options: { label: string; enabled: boolean; index: number }[] }[]
   yandex?: YandexView
+  proStreams?: ProStreamList
   card?: AdminCard
   fields?: DetailFields
   token: string
@@ -146,13 +149,19 @@ export function CopyId({ value }: { value: string }) {
     </button>
   )
 }
-function VideoLesson({ token }: { token: string }) {
+export function LessonMedia({ videoRef, onTime, onReady, onEnded, onRate, token, path = '/api/workflow/media', photo = false, title = 'Видеоурок' }: {
+  onReady?: (video: HTMLVideoElement) => void
+  onEnded?: () => void
+  onRate?: (speed: number) => void
+  videoRef?: React.RefObject<HTMLVideoElement | null>; onTime?: (video: HTMLVideoElement) => void
+  token?: string; path?: string; photo?: boolean; title?: string
+}) {
   const [src, setSrc] = useState('')
   const [failed, fail] = useState(false)
   useEffect(() => {
     let url = ''
     const controller = new AbortController()
-    fetchFile('/api/workflow/media', token, controller.signal)
+    fetchFile(path, token, controller.signal)
       .then((file) => {
         if (controller.signal.aborted) return
         url = URL.createObjectURL(file)
@@ -165,19 +174,25 @@ function VideoLesson({ token }: { token: string }) {
       controller.abort()
       if (url) URL.revokeObjectURL(url)
     }
-  }, [token])
+  }, [path, token])
   if (failed)
     return (
       <div className="stack">
-        <p role="alert">Видео не удалось воспроизвести.</p>
-        <FileButton path="/api/workflow/media" token={token} label="Скачать видео" />
+        <p role="alert">Не удалось открыть материал.</p>
+        <FileButton path={path} token={token} label="Скачать файл" />
       </div>
     )
+  if (src && photo) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={src} alt={title} onError={() => fail(true)} />
+  }
   return src ? (
-    <video className="lesson-video" src={src} controls playsInline onError={() => fail(true)} />
+    <video ref={videoRef} onSeeked={e => onTime?.(e.currentTarget)} onTimeUpdate={e => onTime?.(e.currentTarget)}
+      onEnded={onEnded} onRateChange={e => onRate?.(e.currentTarget.playbackRate)}
+      onLoadedMetadata={e => { onReady?.(e.currentTarget); onTime?.(e.currentTarget) }} aria-label={title} className="lesson-video" src={src} controls playsInline onError={() => fail(true)} />
   ) : (
     <div role="status" className="skeleton h-32 grid place-items-center">
-      Загрузка видео…
+      Загрузка материала…
     </div>
   )
 }
@@ -314,6 +329,36 @@ type Props = {
   secondary?: boolean
   disabled?: boolean
 }
+function CandidateSearch() {
+  const [value, set] = useState('')
+  const [term, search] = useState('')
+  const [chosen, select] = useState('')
+  useEffect(() => {
+    const timer = setTimeout(() => search(value.trim()), 240)
+    return () => clearTimeout(timer)
+  }, [value])
+  const result = useData<{ items: { telegramId: number; fio?: string; username?: string }[] }>(
+    '/api/admin/directory?kind=candidates&q=' + encodeURIComponent(term), 30000,
+    !!term && !chosen && value.trim() === term)
+  return <>
+    <Input name="text" value={value} aria-label="Ник, имя или Telegram ID"
+      placeholder="Ник, имя или Telegram ID" required maxLength={80}
+      pattern="[1-9][0-9]{0,14}" title="Выбери пользователя из списка или введи Telegram ID"
+      onChange={event => { set(event.target.value); select('') }} />
+    {chosen ? <strong>{chosen}</strong> : term && term === value.trim() &&
+      <div className="rows">
+        {result.isLoading ? 'Ищем…' : result.isError ? 'Не удалось загрузить список' :
+          !result.data?.items.length ? 'Пользователь не найден' : result.data.items.map(user => {
+            const name = [user.fio, user.username && '@' + user.username].filter(Boolean).join(' · ')
+            return <button type="button" className="row" key={user.telegramId}
+              onClick={() => { select(name || String(user.telegramId)); set(String(user.telegramId)) }}>
+              <UserRound size={17} /><span className="grow">{name}<small>ID {user.telegramId}</small></span>
+            </button>
+          })}
+      </div>}
+  </>
+}
+
 export function FlowButton({ label, entry, context, teamId, product, secondary, disabled, trigger, inline = false }: Props) {
   const ref = useRef<HTMLDivElement>(null),
     toast = useToast(),
@@ -355,7 +400,9 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
       if (step?.order && result.order) previousHeight.current = ref.current?.offsetHeight || 0
       setStep(result)
       ref.current?.scrollTo(0, 0)
-      if (data.value) {
+      if (entry === 'subscriptions' && data.value && result.fields) {
+        void client.invalidateQueries({ queryKey: ['/api/products'] })
+      } else if (data.value) {
         void client.invalidateQueries({ predicate: q => /^\/api\/(me$|teams|admin\/(directory|support|payments))/.test(String(q.queryKey[0])) })
       } else if (!data.entry) void client.invalidateQueries()
     },
@@ -415,12 +462,21 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
     } as Record<string, typeof Wallet>
   )[entry]
   const id = product || identify(label)
+  if (inline && entry === 'streams' && step?.proStreams)
+    return <ProStreams data={step.proStreams} buttons={step.buttons} choose={choose}
+      busy={action.isPending} error={action.error?.message} />
   if (inline && entry === 'yandex' && step?.yandex)
     return <section aria-busy={action.isPending}>
       {action.error && <p role="alert" className="text-orange-300">{action.error.message}</p>}
       <YandexStreams data={step.yandex} buttons={step.buttons} busy={action.isPending}
         choose={choose} create={text => action.mutate({ data: { token: step.token, text } })} />
     </section>
+  if (inline && entry === 'subscriptions' && step && back && /меню/i.test(back.text)) {
+    const options = step.buttons.filter(button => button !== back)
+    if (options.length && options.every(button => !button.url && identify(button.text)))
+      return <SubscriptionPrices options={options} choose={choose} unavailable={unavailable}
+        busy={action.isPending} error={action.error?.message}/>
+  }
   const content = step?.order ? (
           <Checkout
             order={step.order}
@@ -515,10 +571,11 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                 ) : inline && clean(step.text).trim() === label ? null : mode === 'receipt' ? (
                   <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
                 ) : (
-                  <StepText step={step} />
+                  <StepText step={access && mode === 'text' ? { ...step,
+                    text: step.text.replace('Отправьте Telegram ID пользователя.', 'Найди пользователя по нику, имени или Telegram ID.') } : step} />
                 )}
                 {step.media === 'video' ? (
-                  <VideoLesson key={step.token} token={step.token} />
+                  <LessonMedia key={step.token} token={step.token} />
                 ) : (
                   step.media && (
                     <FileButton path="/api/workflow/media" token={step.token} label="Скачать изображение" />
@@ -540,14 +597,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     }}
                   >
                     {mode === 'text' && access ? (
-                      <Input
-                        inputMode="numeric"
-                        name="text"
-                        aria-label="Telegram ID"
-                        placeholder="Telegram ID"
-                        pattern="[1-9][0-9]{0,14}"
-                        required
-                      />
+                      <CandidateSearch key={step.token} />
                     ) : (
                       (mode === 'text' || mode === 'broadcast') && (
                         <Textarea

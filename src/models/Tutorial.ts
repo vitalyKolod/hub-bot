@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 
 const topicSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true },
+  description: { type: String, default: '' },
   seedKey: { type: String, unique: true, sparse: true },
   order: { type: Number, required: true, index: true },
 }, { timestamps: true })
@@ -12,6 +13,9 @@ const lessonSchema = new mongoose.Schema({
   description: { type: String, default: '' },
   mediaType: { type: String, enum: ['photo', 'video'], default: null },
   mediaFileId: { type: String, default: null },
+  chapters: [{ _id: false, seconds: Number, title: String }],
+  mediaSize: Number,
+  duration: Number,
   published: { type: Boolean, default: false, index: true },
   order: { type: Number, required: true, index: true },
 }, { timestamps: true })

@@ -18,6 +18,7 @@ const supportMessageSchema = new mongoose.Schema(
     text: { type: String, default: null },
     attachments: { type: [attachmentSchema], default: [] },
     replyTo: { type: mongoose.Schema.Types.ObjectId, ref: 'SupportMessage', default: null },
+    reactions: { admin: String, user: String },
     readAt: { type: Date, default: null },
     source: { type: String, enum: ['telegram', 'web'], required: true },
     telegramSourceMessageId: { type: Number, default: null },

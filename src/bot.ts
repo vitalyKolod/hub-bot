@@ -1,3 +1,4 @@
+import { isLibrarySender, syncPack } from './services/contentLibrary.service.js'
 import { pendingLogin } from './services/browserLogin.service.js'
 import { sendLoginCode, hubKeyboard } from './handlers/browserLogin.js'
 import { handleYandex360Callback, handleYandex360Text } from './handlers/yandex360.handlers.js'
@@ -453,6 +454,12 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
   bot.api.config.use(telegramDeliveryFallback)
   if(channel==='telegram')auditLogService.setTelegramApi(bot.api)
   initScreens()
+
+  if (channel === 'telegram') bot.on(['message', 'edited_message'], async (ctx, next) => {
+    const message = ctx.message ?? ctx.editedMessage
+    if (!message || !isLibrarySender(message)) return next()
+    await syncPack(message, ctx.update.update_id)
+  })
 
   bot.on('chat_join_request', async (ctx) => {
     try {

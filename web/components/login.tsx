@@ -1,4 +1,5 @@
 'use client'
+import { disablePush } from './device-notices'
 
 import Image from 'next/image'
 import { useState, useEffect } from 'react'
@@ -30,6 +31,7 @@ export function Logout() {
         app.close()
         return
       }
+      await disablePush().catch(() => {})
       await post('/api/auth/logout')
       refreshAccount(true)
     },

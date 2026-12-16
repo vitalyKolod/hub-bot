@@ -37,19 +37,20 @@ export async function getLesson(id: string, publishedOnly = false) {
   return TutorialLessonModel.findOne({ _id: id, ...(publishedOnly ? { published: true } : {}) }).lean()
 }
 
-export async function createTopic(title: string) {
+export async function createTopic(title: string, description = '') {
   if ((await listTopics()).some((topic) => topic.title.trim().toLocaleLowerCase('ru') === title.trim().toLocaleLowerCase('ru'))) {
     throw new Error('Тема с таким названием уже есть')
   }
   const last = await TutorialTopicModel.findOne().sort({ order: -1 }).lean()
-  return TutorialTopicModel.create({ title, order: (last?.order ?? -1) + 1 })
+  return TutorialTopicModel.create({ title, description, order: (last?.order ?? -1) + 1 })
 }
 
-export async function createLesson(topicId: string, title: string) {
+export async function createLesson(topicId: string, title: string,
+  video?: { description: string; published: boolean; mediaFileId: string; mediaSize?: number; chapters?: { seconds: number; title: string }[] }) {
   const topic = await getTopic(topicId)
   if (!topic) throw new Error('Тема не найдена')
   const last = await TutorialLessonModel.findOne({ topicId }).sort({ order: -1 }).lean()
-  return TutorialLessonModel.create({ topicId, title, order: (last?.order ?? -1) + 1 })
+  return TutorialLessonModel.create({ topicId, title, ...(video && { ...video, mediaType: 'video' }), order: (last?.order ?? -1) + 1 })
 }
 
 export async function moveTopic(id: string, direction: -1 | 1) {

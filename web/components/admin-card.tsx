@@ -40,7 +40,7 @@ function Editable({ label, value, save, busy, secret, draftValue }: {
     }} onKeyDown={(e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); set(false) }
     }}>
-      <Control autoFocus type={secret ? 'password' : 'text'} autoComplete={secret ? 'new-password' : 'off'}
+      <Control autoFocus inputMode={label === 'Цена, ₽' ? 'numeric' : undefined} type={secret ? 'password' : 'text'} autoComplete={secret ? 'new-password' : 'off'}
         aria-label={label} value={draft} maxLength={multiline ? 4000 : 150} required disabled={busy}
         onChange={e => change(e.target.value)} />
       <button className="card-tool save" title="Сохранить" disabled={!draft.trim() || busy}><Check /></button>

@@ -24,16 +24,18 @@ import { SubscriptionInfo } from './product-info'
 import { TeamSelect, CartLink } from './app-shell'
 export function Heading({
   title,
+  back,
   tools = true,
   children,
 }: {
   title: string
+  back?: [string, string]
   tools?: boolean
   children?: React.ReactNode
 }) {
   return (
     <header className="page-heading">
-      <BackLink />
+      <BackLink key={back?.[0]} custom={back} />
       <div className="heading">
         <h1>{title}</h1>
         <div className="tools">
@@ -48,9 +50,9 @@ export function Heading({
     </header>
   )
 }
-export function BackLink() {
+export function BackLink({ custom }: { custom?: [string, string] } = {}) {
   const path = usePathname()
-  const back = path.startsWith('/catalog/')
+  const back = custom ?? (path.startsWith('/catalog/')
     ? ['/catalog', 'В каталог']
     : path.startsWith('/teams/')
       ? ['/teams', 'К командам']
@@ -62,7 +64,7 @@ export function BackLink() {
             ? ['/support', 'К обращениям']
             : ['/guide', '/payments', '/profile', '/library', '/learning'].includes(path)
               ? ['/', 'На главную']
-              : null
+              : null)
   return back ? (
     <Link className="backlink" href={back[0]}>
       <ArrowLeft size={17} />
