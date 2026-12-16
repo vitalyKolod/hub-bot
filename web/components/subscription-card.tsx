@@ -25,7 +25,7 @@ export function identify(label: string) {
   }).find(([, v]) => text.includes(v))?.[0]
 }
 export function ProductLogo({ id, fallback = null }: { id?: string; fallback?: React.ReactNode }) {
-  return id && Object.hasOwn(colors, id) ? <ProductIcon id={id} /> : fallback
+  return id && (Object.hasOwn(colors, id) || ['add_member', 'cart', 'other'].includes(id)) ? <ProductIcon id={id} /> : fallback
 }
 export function ProductIcon({ id }: { id: string }) {
   const Fallback =

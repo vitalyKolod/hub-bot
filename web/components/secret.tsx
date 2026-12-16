@@ -33,3 +33,17 @@ export function Secret({ value }: { value: string }) {
       }}><Copy /></button>
   </span>
 }
+
+export function Login({ value }: { value: string }) {
+  const toast = useToast()
+  return <span className="stream-login">Логин
+    <button className="copy-id" type="button" aria-label="Скопировать логин" onClick={async () => {
+      try {
+        await navigator.clipboard.writeText(value)
+        toast('Логин скопирован')
+      } catch {
+        toast('Выдели логин и скопируй вручную')
+      }
+    }}>{value} <Copy size={15} /></button>
+  </span>
+}

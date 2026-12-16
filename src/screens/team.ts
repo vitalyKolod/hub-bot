@@ -5,7 +5,6 @@ import type { ScreenView } from '../core/render.js'
 import { getTeamById, hasActiveTeamSubscription } from '../services/team.service.js'
 import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
 import { DEVICE_ICON } from '../services/proPresenterDevice.service.js'
-import { webNavigation } from '../state/ui.js'
 import { propData } from '../services/teamFlows.js'
 import { UserModel } from '../models/User.js'
 import { getProduct } from '../config/products.js'
@@ -44,9 +43,12 @@ function productLine(name: string, icon: string, sub: Subscription, payment?: Pa
   } else if (detailed && payment?.status === 'rejected' && payment.rejectionReason) text = text.plain(`\n┗ Причина: ${payment.rejectionReason}`)
   return text
 }
-async function data(teamId: string) {
+async function data(teamId: string, userId: number) {
   const team = await getTeamById(teamId)
   if (!team) throw new Error('Team not found')
+  if (team.ownerId !== userId && !team.members.some(member => member.telegramId === userId && member.status === 'active')) {
+    throw new Error('Раздел доступен только участникам команды')
+  }
   const payments = await getLatestPaymentStatesForTeam(teamId)
   const byProduct = new Map<string, Payment>()
   for (const payment of payments) if (!byProduct.has(payment.productId)) byProduct.set(payment.productId, payment)
@@ -58,7 +60,7 @@ function navigation(kb: InlineKeyboard) {
 }
 export async function teamScreen(userId: number, input: string | { teamId: string }): Promise<ScreenView> {
   const teamId = typeof input === 'string' ? input : input.teamId
-  const { team, byProduct } = await data(teamId)
+  const { team, byProduct } = await data(teamId, userId)
   const owner = await UserModel.findOne({ telegramId: team.ownerId })
   const prop = team.subscriptions.get('propresenter')
   const { nextExpiry } = await propData(teamId, prop)
@@ -78,14 +80,11 @@ export async function teamScreen(userId: number, input: string | { teamId: strin
 }
 
 export async function teamProPresenterScreen(userId: number, teamId: string, ctx?: { api: any }): Promise<ScreenView> {
-  const { team, byProduct } = await data(teamId)
-  if (team.ownerId !== userId && !team.members.some(member => member.telegramId === userId && member.status === 'active')) {
-    throw new Error('ProPresenter доступен только участникам команды')
-  }
+  const { team, byProduct } = await data(teamId, userId)
   const prop = team.subscriptions.get('propresenter')
   const { devices, streams, expiryByFlow, nextExpiry } = await propData(teamId, prop)
   const meta = prop?.meta as { flowNumber?: number; chatLink?: string; email?: string; password?: string } | undefined
-  const canShowAccess = (expiry?: Date | null) => !webNavigation.getStore() || (expiry && new Date(expiry).getTime() > Date.now())
+  const canShowAccess = (expiry?: Date | null) => expiry && new Date(expiry).getTime() > Date.now()
   const hasActiveFlow = [...expiryByFlow.values()].some(date => date && new Date(date).getTime() > Date.now()) || (active(prop) && !!meta?.flowNumber)
   let quote = new FormattedString('').emoji('🎬', '5251272469175631339').plain(' ProPresenter\n┗ Статус: ').bold(nextExpiry ? '✅ Активна' : status(prop, byProduct.get('propresenter')))
   if (nextExpiry) quote = quote.plain(`\n┗ Осталось: ${days(nextExpiry)} дн.`)
@@ -119,14 +118,13 @@ export async function teamProPresenterScreen(userId: number, teamId: string, ctx
 }
 
 export async function teamContentScreen(userId: number, teamId: string, ctx?: { api: any }): Promise<ScreenView> {
-  const { team, byProduct } = await data(teamId)
-  const belongs = team.ownerId === userId || team.members.some(member => member.telegramId === userId && member.status === 'active')
+  const { team, byProduct } = await data(teamId, userId)
   const activeContentCount = PRODUCTS.filter(product => active(team.subscriptions.get(product.id))).length
   let quote = new FormattedString('').emoji('🖥', '5373330964372004748').plain(' Контент для экранов\n\n').bold(`Подписок ${activeContentCount}/${PRODUCTS.length}\n`)
   for (const product of PRODUCTS) quote = quote.plain('\n').concat(productLine(product.name, product.icon, team.subscriptions.get(product.id), byProduct.get(product.id), true)).plain('\n')
   const message = header(team.name).expandableBlockquote(quote)
   const kb = new InlineKeyboard()
-  for (const product of PRODUCTS) if (belongs && active(team.subscriptions.get(product.id)) && ctx) {
+  for (const product of PRODUCTS) if (active(team.subscriptions.get(product.id)) && ctx) {
     const invite = await createProtectedChatInvite(ctx.api, product.id, userId, true).catch(() => null)
     if (invite) kb.url(`Чат — ${product.name}`, invite.invite_link).icon(product.icon).row()
   }
@@ -142,7 +140,7 @@ export async function teamContentScreen(userId: number, teamId: string, ctx?: { 
 
 export async function teamMembersScreen(userId: number, input: string): Promise<ScreenView> {
   const [teamId, pageText] = input.split(':')
-  const { team } = await data(teamId)
+  const { team } = await data(teamId, userId)
   const owner = await UserModel.findOne({ telegramId: team.ownerId })
   const pageSize = 5
   const lastPage = Math.max(0, Math.ceil(team.members.length / pageSize) - 1)

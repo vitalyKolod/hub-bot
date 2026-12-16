@@ -34,6 +34,8 @@ import { Textarea } from './ui/textarea'
 import { ProductLogo } from './subscription-card'
 import { useToast } from './toast'
 import { Voice } from './voice'
+import { Popover, PopoverTrigger, PopoverContent } from './ui/popover'
+import { useSupportSeen } from './inbox'
 import { SupportClient } from './support-client'
 type Topics = { categories: Record<string, string>; issues: Record<string, Record<string, string>> }
 const base = (admin: boolean) => (admin ? '/api/admin/support' : '/api/support/conversations')
@@ -216,6 +218,7 @@ function NewTicket({ topics, go, consultation }: { consultation: boolean; topics
       go(ticket.id)
       if ((text.trim() || file) && !client.getQueryData(['support-draft', ticket.id]))
         toast('Обращение создано · Сообщение отправлено', 'accepted')
+      void client.invalidateQueries({ queryKey: ['/api/inbox'] })
       void client.invalidateQueries({ queryKey: [base(false)] })
       void client.invalidateQueries({ queryKey: [base(false) + '/' + ticket.id] })
     },
@@ -352,15 +355,18 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
     topics = useQuery(topicQuery),
     router = useRouter()
   const [q, set] = useState(''),
+    [category, chooseCategory] = useState('all'),
     [status, filter] = useState('all')
+  useSupportSeen(tickets.isSuccess)
   if (tickets.isLoading) return <PageSkeleton />
   if (!tickets.data) return <ErrorState message={tickets.error?.message} retry={tickets.refetch} />
   const open = tickets.data.find((t) => t.status === 'open')
-  const needle = q.trim().toLowerCase()
+  const needle = q.trim().replace(/^@/, '').toLowerCase()
   const list = tickets.data.filter(
     (t) =>
       (status === 'all' || status === t.status) &&
-      [t.userId, t.person?.fio, t.person?.username, topic(t, topics.data)]
+      (category === 'all' || category === (t.category || 'uncategorized')) &&
+      [t.userId, t.person?.fio, t.person?.username, topics.data?.categories[t.category || ''], topic(t, topics.data)]
         .join(' ')
         .toLowerCase()
         .includes(needle),
@@ -372,9 +378,11 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
           <MessageCircle />
           Обращения
         </h2>
-        {admin && (
-          <div className="filters mt-5">
-            <SearchBox label="Имя, Telegram или тема" value={q} change={set} />
+        {(admin || tickets.data.length > 0) && (
+          <div className="filters ticket-filters mt-5">
+            <SearchBox label={admin ? 'Имя, Telegram или тема' : 'Поиск по теме'} value={q} change={set} />
+            <Choice label="Тема" value={category} change={chooseCategory}
+              options={{ all: 'Все темы', ...labels(topics.data?.categories || {}), uncategorized: 'Без темы' }} />
             <Choice
               value={status}
               label="Статус"
@@ -384,7 +392,7 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
           </div>
         )}
         {!list.length ? (
-          <p className="muted mt-4">Обращений пока нет.</p>
+          <p className="muted mt-4">{tickets.data.length ? 'По этим фильтрам обращений нет.' : 'Обращений пока нет.'}</p>
         ) : (
           <div className="rows ticket-list">
             {list.map((t) => (
@@ -402,6 +410,7 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
                     <small>{date(t.updatedAt)}</small>
                   </div>
                 </div>
+                {!!t.unread && <span className="payment-count" aria-label={'Непрочитанных сообщений: ' + t.unread}>{t.unread}</span>}
                 <ChevronRight size={17} />
               </Link>
             ))}
@@ -599,6 +608,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
         try {
           await post(path + '/read', { ids })
           void client.invalidateQueries({ queryKey: [path] })
+          void client.invalidateQueries({ queryKey: [base(admin)] })
           void client.invalidateQueries({ queryKey: [admin ? '/api/admin/inbox' : '/api/inbox'] })
         } catch {
           /* Retry when the conversation refreshes. */
@@ -709,6 +719,17 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                     id={'msg-' + m.id}
                     className={system ? 'chat-event' : mine ? 'bubble mine' : 'bubble'}
                     {...(!system && open && canReply ? swipe : {})}
+                    onContextMenu={event => {
+                      if (system || !open || !canReply || window.getSelection()?.toString() ||
+                        (event.target as Element).closest('a,video,audio,input')) return
+                      event.preventDefault()
+                      showPanel(m.id)
+                    }}
+                    onClick={event => {
+                      if (system || !open || !canReply || window.getSelection()?.toString() ||
+                        !(event.target instanceof Element) || event.target.closest('button,a,.bubble-media,[data-slot=popover-content]')) return
+                      showPanel(panel === m.id ? '' : m.id)
+                    }}
                     data-joined={joined || undefined}
                     data-last={last || undefined}
                     data-incoming={!mine && !m.readAt && m.senderType !== 'system' ? m.id : undefined}
@@ -753,15 +774,23 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                         <MessageText text={m.text} />
                       </p>
                     )}
-                    {m.reactions && <span className="chat-reactions">{m.reactions.user}{m.reactions.admin}</span>}
-                    {panel === m.id && open && canReply && <div className="chat-picks">
-                      {reactions.map(emoji => <button key={emoji} aria-pressed={m.reactions?.[own] === emoji}
-                        disabled={react.isPending} onClick={() => react.mutate({ id: m.id,
-                          emoji: m.reactions?.[own] === emoji ? '' : emoji })}>{emoji}</button>)}
-                    </div>}
+                    {m.reactions && (m.reactions.user || m.reactions.admin) &&
+                      <span className="chat-reactions" key={m.reactions.user + '/' + m.reactions.admin}>
+                        {m.reactions.user}{m.reactions.admin}
+                      </span>}
                     <small>
-                      {!system && open && canReply && <button className="reply" aria-label="Реакция"
-                        aria-expanded={panel === m.id} onClick={() => showPanel(panel === m.id ? '' : m.id)}><Smile size={15}/></button>}
+                      {!system && open && canReply &&
+                        <Popover open={panel === m.id} onOpenChange={shown => showPanel(current => shown ? m.id : current === m.id ? '' : current)}>
+                          <PopoverTrigger asChild>
+                            <button type="button" className="reply" aria-label="Реакция"><Smile size={17}/></button>
+                          </PopoverTrigger>
+                          <PopoverContent side="top" align={mine ? 'end' : 'start'} collisionPadding={10}
+                            className="chat-picks reaction-picker" aria-label="Выбери реакцию">
+                            {reactions.map(emoji => <button key={emoji} aria-pressed={m.reactions?.[own] === emoji}
+                              disabled={react.isPending} onClick={() => react.mutate({ id: m.id,
+                                emoji: m.reactions?.[own] === emoji ? '' : emoji })}>{emoji}</button>)}
+                          </PopoverContent>
+                        </Popover>}
                       <time dateTime={m.createdAt} title={day}>
                         {chatTime.format(date)}
                       </time>

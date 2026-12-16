@@ -26,6 +26,10 @@ test('new team member receives chat entry buttons after consuming the paid invit
   t.mock.method(TeamInviteModel, 'findOne', async () => invite)
   t.mock.method(TeamInviteModel, 'findOneAndUpdate', async () => invite)
   t.mock.method(TeamModel, 'findById', async () => team)
+  t.mock.method(TeamModel, 'findOneAndUpdate', async (_filter: any, update: any) => {
+    team.members.push(update.$push.members)
+    return team
+  })
   t.mock.method(UserModel, 'updateOne', async () => ({}))
   t.mock.method(UserModel, 'findOne', async () => ({ telegramId: 20, fio: 'Волонтёр' }))
   t.mock.method(auditLogService, 'createLog', async () => ({}))

@@ -9,6 +9,11 @@ import type { ScreenView } from '../core/render.js'
 export async function cartScreen(userId: number, teamId: string): Promise<ScreenView> {
   const team = await getTeamById(teamId)
 
+  if (team?.ownerId !== userId) return {
+    photo: './public/cart.png',
+    caption: 'Корзина доступна только владельцу команды.',
+    keyboard: new InlineKeyboard().text('◀️ Назад', packCb({ a: 'back' })),
+  }
   const cart = await getOrCreateCart(teamId)
   const items = getPendingItems(cart)
   const total = getCartTotal(cart)

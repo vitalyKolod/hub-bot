@@ -7,7 +7,7 @@ import { supportUploads } from './supportUploads.js'
 import { browserRoutes, browserUser } from './auth/browser.js'
 import { overview, directory, paymentRows, peopleMap, supportContext, supportHistory } from './crm.js'
 import { analytics, reportDetails } from './analytics.js'
-import { markSeen, inbox, publish } from './notifications.js'
+import { dismissNotice, markSeen, inbox, publication, publish } from './notifications.js'
 import { getProduct } from '../config/products.js'
 import http from 'node:http'
 import https from 'node:https'
@@ -67,6 +67,15 @@ export type ApiServerOptions = {
   maxAuthAgeSeconds?: number
   allowDevAuth?: boolean
   tls?: { key: Buffer; cert: Buffer }
+}
+
+async function unreadByTicket(tickets: Awaited<ReturnType<typeof listAllSupportTickets>>, admin: boolean) {
+  const ids = tickets.filter(t => t.status === 'open').map(t => t._id)
+  const counts = ids.length ? await SupportMessageModel.aggregate<{ _id: unknown; count: number }>([
+    { $match: { ticketId: { $in: ids }, senderType: admin ? 'user' : 'admin', readAt: null } },
+    { $group: { _id: '$ticketId', count: { $sum: 1 } } },
+  ]) : []
+  return new Map(counts.map(row => [String(row._id), row.count]))
 }
 
 export function createApiServer(options: ApiServerOptions, telegram = new Api(options.botToken)) {
@@ -225,11 +234,17 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       if (path === feedPath + '/read' && request.method === 'POST') {
         if (adminFeed && !adminRequired()) return
-        return sendJson(response, 200, { data: await markSeen(uid, (await readJson(request))?.at, adminFeed) })
+        const body = await readJson(request)
+        if (body?.dismiss !== undefined)
+          return sendJson(response, 200, { data: await dismissNotice(uid, body.dismiss, adminFeed) })
+        return sendJson(response, 200, { data: await markSeen(uid, body?.at, adminFeed, body?.section === 'support') })
       }
+      const news = path.match(/^\/api\/announcements\/([a-f0-9]{24})$/)
+      if (news && request.method === 'GET')
+        return sendJson(response, 200, { data: await publication(news[1]) })
       if (path === '/api/admin/announcements' && request.method === 'POST') {
         if (!adminRequired('broadcasts.send')) return
-        return sendJson(response, 201, { data: await publish(uid, await readJson(request)) })
+        return sendJson(response, 201, { data: await publish(uid, await readJson(request, 4_000_000)) })
       }
       if ((path === '/api/admin/analytics' || path === '/api/admin/analytics/details') && request.method === 'GET') {
         if (!adminRequired() || !access) return
@@ -342,8 +357,9 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
 
       if (path === '/api/support/conversations' && request.method === 'GET') {
         const tickets = await listSupportTicketsForUser(session.user.id)
+        const unread = await unreadByTicket(tickets, false)
         return sendJson(response, 200, {
-          data: tickets.map((ticket) => ({ ...serializeSupportTicket(ticket), userId: ticket.userId })),
+          data: tickets.map((ticket) => ({ ...serializeSupportTicket(ticket), unread: unread.get(ticket.id) || 0, userId: ticket.userId })),
         })
       }
       if (path === '/api/support/conversations' && request.method === 'POST') {
@@ -566,12 +582,14 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       if (path === '/api/admin/support' && request.method === 'GET') {
         if (!adminRequired('support.view')) return
         const tickets = await listAllSupportTickets()
+        const unread = await unreadByTicket(tickets, true)
         const users = access?.permissions.includes('users.view')
           ? await peopleMap(tickets.map((t) => t.userId))
           : null
         return sendJson(response, 200, {
           data: tickets.map((ticket) => ({
             ...serializeSupportTicket(ticket),
+            unread: unread.get(ticket.id) || 0,
             userId: ticket.userId,
             person: users?.get(ticket.userId),
           })),

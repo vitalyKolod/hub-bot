@@ -17,8 +17,10 @@ export function Contact({
   person,
   teams = [],
   payment = false,
+  onNavigate,
 }: {
   payment?: boolean
+  onNavigate?: () => void
   person?: Person
   teams?: { name: string; id: string }[]
 }) {
@@ -50,7 +52,7 @@ export function Contact({
           </div>
           {!payment && <CopyId value={String(person.telegramId)} />}
           <div className="actions">
-            <Link className="secondary-button" href={'/admin/users/' + person.telegramId + from}>
+            <Link className="secondary-button" onNavigate={onNavigate} href={'/admin/users/' + person.telegramId + from}>
               {payment ? 'Профиль' : 'Профиль и управление'}
             </Link>
             <a
@@ -70,7 +72,7 @@ export function Contact({
       )}
       {me.permissions.includes('teams.view') &&
         teams.map((team) => (
-          <Link className="secondary-button" key={team.id} href={'/admin/teams/' + team.id + from}>
+          <Link className="secondary-button" onNavigate={onNavigate} key={team.id} href={'/admin/teams/' + team.id + from}>
             Команда · {team.name}
           </Link>
         ))}

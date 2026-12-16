@@ -67,6 +67,7 @@ export type SupportMessage = {
   createdAt: string
 }
 export type Conversation = {
+  unread?: number
   typing?: boolean
   person?: import('@/components/contact').Person
   teams?: { name: string; id: string }[]

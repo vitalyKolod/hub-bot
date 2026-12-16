@@ -103,7 +103,7 @@ export async function changeTutorial(body: Record<string, unknown>) {
   }
   if (action !== 'edit' || typeof id !== 'string') throw new WebError('Проверь данные')
   const result = topic ? await TutorialTopicModel.updateOne({ _id: id }, fields)
-    : await TutorialLessonModel.updateOne({ _id: id }, { ...fields, chapters: parseTimecodes(body.timecodes) })
+    : await TutorialLessonModel.updateOne({ _id: id }, { ...fields, ...(body.timecodes !== undefined && { chapters: parseTimecodes(body.timecodes) }) })
   if (!result.matchedCount) throw new WebError('Материал не найден', 404)
   return { ok: true }
 }

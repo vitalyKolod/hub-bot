@@ -995,6 +995,11 @@ async function showDeleteUserConfirm(ctx: Context, telegramId: number) {
   const teams = await ap.adminGetTeamsForUser(telegramId)
   const ownedTeamsCount = teams.filter((team) => team.ownerId === telegramId).length
   const membershipsCount = teams.length - ownedTeamsCount
+  const web = webNavigation.getStore()
+  if (web) web.deleteUser = {
+    id: telegramId, name: user.fio || user.username || 'Без имени',
+    owned: ownedTeamsCount, memberships: membershipsCount,
+  }
   const text =
     '🗑 *УДАЛЕНИЕ ПОЛЬЗОВАТЕЛЯ*\n\n' +
     `Пользователь: *${escapeMd(cleanProfileValue(user.fio, 'без имени'))}*\n` +

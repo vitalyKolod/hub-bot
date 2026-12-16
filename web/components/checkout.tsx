@@ -8,7 +8,6 @@ import {
   Check,
   ChevronRight,
   CircleCheck,
-  CircleDollarSign,
   Copy,
   CreditCard,
   FileCheck2,
@@ -26,6 +25,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react'
+import { PersonPicker, PersonCard, type Person } from './person-picker'
 import { Button } from './ui/button'
 import { DialogClose, DialogTitle } from './ui/dialog'
 import { Progress } from './ui/progress'
@@ -34,6 +34,7 @@ import { useHub } from '@/lib/data'
 import { isReceiptUpload } from '@/lib/receipt-file'
 
 export type Order = {
+  recipient?: Person
   screen: string
   product: string
   name: string
@@ -45,19 +46,22 @@ export type Order = {
   extension?: boolean
   transfer?: { method: string; details: string; receiver?: string }
 }
-export type Option = { permission?: string; additionalPermission?: string; personId?: number; text: string; index: number; kind?: string; url?: string }
-const stages = [
+export type Option = { pickRecipient?: boolean; permission?: string; additionalPermission?: string; personId?: number; text: string; index: number; kind?: string; url?: string }
+const standardStages = [
   { title: 'Заказ', Icon: ShoppingBag },
   { title: 'Способ', Icon: Wallet },
   { title: 'Перевод', Icon: HandCoins },
   { title: 'Чек', Icon: ReceiptText },
 ]
-function Stages({ active }: { active: number }) {
+function Stages({ active, member }: { active: number; member: boolean }) {
+  const stages = member ? [...standardStages.slice(0, 2), { title: 'Волонтёр', Icon: UserRoundCheck },
+    ...standardStages.slice(2)] : standardStages
+  const last = stages.length - 1
   return (
-    <div className="checkout-track">
+    <div className={member ? 'checkout-track member-track' : 'checkout-track'}>
       <Progress
         aria-label="Оформление заказа"
-        value={(100 * Math.min(active, 3)) / 3}
+        value={(100 * Math.min(active, last)) / last}
         aria-valuetext={stages[active]?.title || 'Чек отправлен'}
       />
       <ol>
@@ -76,17 +80,9 @@ function Stages({ active }: { active: number }) {
   )
 }
 const guide = [
-  { Icon: CreditCard, title: 'Оплати одно место', text: 'Выбери рубли или USDT и приложи чек.' },
-  {
-    Icon: Link2,
-    title: 'Получи приглашение',
-    text: 'После проверки оплаты бот пришлёт одноразовую ссылку в Telegram.',
-  },
-  {
-    Icon: UserRoundCheck,
-    title: 'Отправь ссылку участнику',
-    text: 'Он откроет её в боте и вступит в команду. Если профиля ещё нет, бот поможет зарегистрироваться.',
-  },
+  { Icon: CreditCard, title: 'Выбери способ оплаты', text: 'Рубли или USDT.' },
+  { Icon: UserRoundCheck, title: 'Выбери волонтёра', text: 'Найди его в ХАБе по имени, нику или Telegram ID.' },
+  { Icon: Link2, title: 'Оплати место и прикрепи чек', text: 'После проверки волонтёр получит приглашение в кабинете.' },
 ]
 function MemberGuide() {
   return (
@@ -105,17 +101,13 @@ function MemberGuide() {
     </ol>
   )
 }
-const abbreviations: Record<string, string> = {
-  mir: 'МИР',
-  bybit: 'BYBIT',
-  trc20: 'TRX',
-  erc20: 'ETH',
-  ton: 'TON',
+const marks: Record<string, string> = {
+  alfa: 'alfabank', tbank: 'tbank', ozon: 'ozon', sbp: 'sbp',
+  crypto_method: 'usdt', trc20: 'tron', erc20: 'ethereum', ton: 'ton', bybit: 'bybit',
 }
-const marks: Record<string, string> = { alfa: 'alfabank', tbank: 'tbank', ozon: 'ozon', sbp: 'sbp' }
 const options: Record<string, [string, string, LucideIcon?]> = {
   rub_methods: ['Рубли', 'Карта или СБП', RussianRuble],
-  crypto_method: ['USDT', 'Кошелёк или Bybit', CircleDollarSign],
+  crypto_method: ['USDT', 'Кошелёк или Bybit'],
   card: ['На карту', 'По номеру карты', CreditCard],
   sbp: ['СБП', 'По номеру телефона'],
   tbank: ['Т-Банк', ''],
@@ -152,7 +144,7 @@ function PaymentSymbol({ kind }: { kind: string }) {
           <circle cx="22" cy="12" r="10" fill="#ffad00" opacity=".88" />
         </svg>
       ) : (
-        abbreviations[kind] || <Wallet />
+        kind === 'mir' ? 'МИР' : <Wallet />
       )}
     </span>
   )
@@ -270,11 +262,12 @@ type Props = {
   buttons: Option[]
   teamId?: string
   busy: boolean
+  selectPerson: (option: Option, recipient: number) => void
   choose: (option: Option) => void
   upload: (file: File) => void
   error?: string
 }
-export function Checkout({ order, buttons, teamId, busy, choose, upload, error }: Props) {
+export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, upload, error }: Props) {
   const { teams } = useHub()
   const team = teams.find((t) => t.id === teamId)
   // The pending cart clears as soon as the receipt goes into review.
@@ -285,7 +278,10 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
     done = screen === 'submitted'
   const currency = screen === 'payment',
     receipt = screen === 'receipt'
-  const active = done ? 4 : receipt ? 3 : transfer ? 2 : intro || (currency && !member) ? 0 : 1
+  const [method, setMethod] = useState<Option>()
+  const picking = method && buttons.includes(method)
+  const baseStage = done ? 4 : receipt ? 3 : transfer ? 2 : intro || (currency && !member) ? 0 : 1
+  const active = picking ? 2 : member && baseStage >= 2 ? baseStage + 1 : baseStage
   const back = buttons.find((b) => b.kind === 'back' || /назад/i.test(b.text))
   const ways = buttons.find((b) => b !== back && b.kind === 'payment')
   const catalog = buttons.find((b) => b.url === '/catalog')
@@ -308,8 +304,8 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
   return (
     <>
       <header className="checkout-head">
-        {back && (
-          <Button variant="ghost" className="flow-back" disabled={busy} onClick={() => choose(back)}>
+        {(picking || back) && (
+          <Button variant="ghost" className="flow-back" disabled={busy} onClick={() => picking ? setMethod(undefined) : back && choose(back)}>
             <ArrowLeft />
             <span>Назад</span>
           </Button>
@@ -326,8 +322,8 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
           {member ? 'Добавить участника' : order.extension ? 'Продлить подписку' : 'Оформить заказ'}
         </DialogTitle>
       </header>
-      <Stages active={active} />
-      <div className="checkout-body" key={screen} aria-busy={busy}>
+      <Stages active={active} member={member} />
+      <div className="checkout-body" key={picking ? 'recipient' : screen} aria-busy={busy}>
         <div className="order-summary">
           {order.product === 'cart' && cartIcons.length ? (
             <span className="order-icons">
@@ -355,13 +351,18 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
           )}
         </div>
         {(error || order.notice) && <p role="alert">{error || order.notice}</p>}
-        {done ? (
+        {member && order.recipient && <PersonCard person={order.recipient} />}
+        {picking && teamId ? <>
+          <h3>Выбери волонтёра</h3>
+          <PersonPicker teamId={teamId} label="Перейти к переводу" busy={busy}
+            onConfirm={id => selectPerson(method, id)} />
+        </> : done ? (
           <div className="checkout-result">
             <CircleCheck />
             <strong>Чек на проверке</strong>
             <p>
               {member
-                ? 'После подтверждения бот пришлёт ссылку для участника в Telegram.'
+                ? 'После подтверждения оплаты выбранный волонтёр получит приглашение в кабинете. Повторно отправлять ссылку не нужно.'
                 : 'Статус заказа появится в разделе «Платежи».'}
             </p>
             <Button asChild className="checkout-cta">
@@ -386,9 +387,9 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
                       key={b.index}
                       className="checkout-cta"
                       disabled={busy || (!!transfer && !transfer.details)}
-                      onClick={() => choose(b)}
+                      onClick={() => b.pickRecipient ? setMethod(b) : choose(b)}
                     >
-                      {kind === 'paid' ? 'Я оплатил' : 'Перейти к оплате'}
+                      {kind === 'paid' ? 'Я оплатил' : member ? 'Выбрать способ оплаты' : 'Перейти к оплате'}
                       <ArrowRight />
                     </Button>
                   )
@@ -399,7 +400,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
                     variant="ghost"
                     className="payment-choice"
                     disabled={busy}
-                    onClick={() => choose(b)}
+                    onClick={() => b.pickRecipient ? setMethod(b) : choose(b)}
                   >
                     <PaymentSymbol kind={kind} />
                     <span className="grow">
@@ -415,7 +416,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, upload, error }
             {intro && (
               <small className="checkout-foot">
                 <LockKeyhole />
-                Ссылкой можно воспользоваться один раз
+                Вступить сможет только выбранный волонтёр
               </small>
             )}
             {choices.some((b) => b.kind === 'paid') && (

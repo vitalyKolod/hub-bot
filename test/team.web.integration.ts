@@ -1,0 +1,259 @@
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import mongoose from 'mongoose'
+import { Api } from 'grammy'
+
+test('paid membership, targeted invitations, team access and support badges across roles', async t => {
+  const port = Number(process.env.HUB_TEST_MONGO_PORT)
+  assert.ok(Number.isInteger(port) && port > 0 && port < 65536)
+  const admin = 10101, owner = 20202, member = 30303, other = 40404
+  const token = '123456:isolated-test'
+  Object.assign(process.env, {
+    ADMIN_IDS: String(admin), ADMIN_ID: String(admin), ADMIN_GROUP_ID: '-10', CONTENT_GROUP_ID: '-11',
+    SUPPORT_GROUP_ID: '-12', SUNDAY_SCREENS_GROUP_ID: '-13', PROP_WAITLIST_THREAD_ID: '14',
+    PROP_STREAM_VERIFY_THREAD_ID: '15', LOG_GROUP_ID: '0', BOT_TOKEN: token, DISABLE_BACKGROUND_JOBS: 'true',
+    HUB_WEB_ADMINS_ONLY: 'false', PAYMENT_CARD: 'demo', PAYMENT_SBP: 'demo', PAYMENT_RECEIVER_NAME: 'demo',
+  })
+  const db = 'hub_roles_' + randomUUID().replaceAll('-', '')
+  await mongoose.connect('mongodb://127.0.0.1:' + port + '/' + db, { serverSelectionTimeoutMS: 3000 })
+  t.after(async () => {
+    if (mongoose.connection.name === db) await mongoose.connection.dropDatabase()
+    await mongoose.disconnect()
+  })
+  const { UserModel } = await import('../src/models/User.js')
+  const { TeamModel } = await import('../src/models/Team.js')
+  const { PaymentModel } = await import('../src/models/Payment.js')
+  const { TeamInviteModel } = await import('../src/models/TeamInvite.js')
+  const { SupportTicketModel } = await import('../src/models/SupportTicket.js')
+  const { SupportMessageModel } = await import('../src/models/SupportMessage.js')
+  const { validateInvite, consumeInvite } = await import('../src/services/teamInvite.service.js')
+  const { teamMembersScreen } = await import('../src/screens/team.js')
+  const { createApiServer } = await import('../src/api/server.js')
+  const calls: any[] = []
+  // The web adapter creates a second grammY client using the same options.
+  const api = new Api(token, { fetch: async url => {
+    const method = String(url).split('/').pop()
+    calls.push({ method })
+    const result = method === 'createForumTopic' ? { message_thread_id: 91 } : { message_id: calls.length }
+    return Response.json({ ok: true, result })
+  } })
+  api.config.use(async (_, method, payload) => {
+    calls.push({ method, ...payload })
+    return { ok: true, result: method === 'getMe' ? { username: 'test_bot', id: 123456, is_bot: true }
+      : method === 'getUserProfilePhotos' ? { photos: [] } : { message_id: calls.length, document: { file_id: 'receipt-test', file_name: 'check.pdf', mime_type: 'application/pdf' } } } as any
+  })
+  await TeamInviteModel.init()
+  await UserModel.create([admin, owner, member, other].map(telegramId => ({
+    telegramId, reg: 'done', fio: 'Участник ' + telegramId, username: 'person' + telegramId, city: 'Private',
+  })))
+  const team = await TeamModel.create({ name: 'Тестовая команда', ownerId: owner,
+    members: [{ telegramId: owner, role: 'owner' }],
+    subscriptions: { propresenter: { status: 'active', expiresAt: new Date(Date.now() + 86400000 * 45),
+      meta: { email: 'demo@example.com', password: 'demo-only', flowNumber: 7, chatLink: 'https://t.me/demo' } } } })
+  const ticket = await SupportTicketModel.create({ userId: member, threadId: 55, metadata: { category: 'team' } })
+  await SupportMessageModel.create(['user','user','admin'].map((senderType,i) => ({
+    senderType, ticketId: ticket.id, senderId: senderType === 'user' ? member : admin, text: 'Тест ' + i, source: 'telegram',
+  })))
+  const server = createApiServer({ botToken: token, port: 0, allowDevAuth: true }, api)
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const addr = server.address()
+  assert.ok(addr && typeof addr !== 'string')
+  const call = async (id: number, path: string, body?: object, expected = 200) => {
+    const response = await fetch('http://127.0.0.1:' + addr.port + '/api/' + path, {
+      method: body ? 'POST' : 'GET', headers: id ? { authorization: 'dev ' + id } : {}, body: JSON.stringify(body),
+    })
+    const json = await response.json()
+    assert.equal(response.status, expected, path + ' ' + JSON.stringify(json.error))
+    return json.data
+  }
+  const invites = 'teams/' + team.id + '/invites'
+  const pay = async () => PaymentModel.create({ teamId: team.id, userId: owner, productId: 'add_member',
+    amount: 100, currency: 'rub', paymentMethod: 'demo', operation: 'purchase',
+    receipt: { type: 'photo', telegramFileId: 'test' } })
+  const step = (body: object) => call(owner, 'workflow', body)
+  const search = (query: string) => call(owner, invites, { action: 'search', query })
+  assert.equal((await search('участн')).items.length, 3)
+  assert.equal((await search('@Person303')).items[0].telegramId, member)
+  assert.deepEqual(Object.keys((await search('30303')).items[0]).sort(), ['fio','telegramId','username'])
+  assert.deepEqual((await search('20202')).items, [])
+  assert.deepEqual((await search('.*')).items, [])
+  let order = await step({ entry: 'add_volunteer', teamId: team.id })
+  for (const kind of ['pay_product','rub_methods','sbp','tbank','paid']) {
+    const button = order.buttons.find((b: { kind: string }) => b.kind === kind)
+    assert.ok(button, kind)
+    const next = { token: order.token, action: button.index }
+    if (kind === 'tbank') {
+      assert.equal(button.pickRecipient, true)
+      await call(owner, 'workflow', next, 422)
+      await call(owner, 'workflow', { ...next, recipient: owner }, 422)
+      await call(owner, 'workflow', { ...next, recipient: 99999 }, 422)
+      order = await step({ ...next, recipient: member })
+      assert.equal(order.order.recipient.telegramId, member)
+    } else order = await step(next)
+  }
+  assert.equal(order.mode, 'receipt')
+  const back = order.buttons.find((b: { kind: string }) => b.kind === 'back')
+  order = await step({ token: order.token, action: back.index })
+  assert.equal(order.order.recipient.telegramId, member)
+  const paid = order.buttons.find((b: { kind: string }) => b.kind === 'paid')
+  order = await step({ token: order.token, action: paid.index })
+  assert.equal(order.mode, 'receipt')
+  await call(other, 'workflow', { token: order.token, action: 0 }, 409)
+  const submitted = await step({ token: order.token, file: { name: 'check.pdf', data: Buffer.from('%PDF-test').toString('base64') } })
+  assert.equal(submitted.order?.screen, 'submitted')
+  const payment = await PaymentModel.findOne({ teamId: team.id, status: 'pending', productId: 'add_member' })
+  assert.ok(payment)
+  assert.equal(payment.inviteRecipient, member)
+  assert.equal(payment.telegramAdminThreadId, 91)
+  assert.equal((await call(owner, invites, {})).length, 0)
+  const decision = 'admin/payments/' + payment.id
+  assert.equal((await call(admin, 'admin/inbox')).pendingPayments, 1)
+  await call(owner, decision + '/accept', {}, 403)
+  await call(admin, decision + '/accept', {})
+  await call(admin, decision + '/accept', {}, 409)
+  assert.equal((await call(admin, 'admin/inbox')).pendingPayments, 0)
+  const [{ code }] = await call(owner, invites, {})
+  assert.ok(JSON.stringify(calls.filter(c => c.method === 'sendMessage')).includes('join_' + code))
+  assert.equal((await call(owner, invites, {})).length, 1)
+  await call(0, 'teams', undefined, 401)
+  await call(other, invites, {}, 404)
+  await call(other, 'teams/' + team.id, undefined, 404)
+  await call(other, 'workflow', { entry: 'team_propresenter', teamId: team.id }, 404)
+  await call(other, 'support/conversations/' + ticket.id, undefined, 404)
+  assert.equal((await call(other, 'payments')).length, 0)
+  const personalFeed = await call(member, 'inbox')
+  assert.equal(personalFeed.openSupport, 1)
+  assert.equal(personalFeed.newSupport, 1)
+  await call(member, 'inbox/read', { at: personalFeed.at, section: 'support' })
+  assert.equal((await call(member, 'inbox')).newSupport, 0)
+  const adminFeed = await call(admin, 'admin/inbox')
+  assert.equal(adminFeed.newSupport, 1)
+  const incoming = adminFeed.items.find((i: any) => i.href === '/admin/support/' + ticket.id)
+  assert.equal(incoming.senderId, member)
+  assert.equal(incoming.senderName, 'Участник 30303')
+  assert.match(incoming.text, /^Тест /)
+  assert.equal((await call(other, 'inbox')).items.length, 0)
+  await call(admin, 'admin/inbox/read', { at: adminFeed.at, section: 'support' })
+  assert.equal((await call(admin, 'admin/inbox')).newSupport, 0)
+  assert.equal((await call(member, 'support/conversations'))[0].unread, 1)
+  assert.equal((await call(admin, 'admin/support'))[0].unread, 2)
+  await SupportMessageModel.create({ ticketId: ticket.id, senderType: 'admin', senderId: admin, source: 'web', text: 'Новый ответ' })
+  assert.equal((await call(member, 'inbox')).newSupport, 1)
+  assert.equal((await call(admin, 'admin/inbox')).newSupport, 0)
+  const before = (await call(member, 'inbox')).items
+  const answer = before.find((item: any) => item.href?.includes('/support/'))
+  await call(member, 'inbox/read', { dismiss: answer.id })
+  const after = (await call(member, 'inbox')).items
+  assert.equal(after.length, before.length - 1)
+  assert.ok(!after.some((item: any) => item.id === answer.id))
+  assert.ok(after.some((item: any) => item.unread && item.href?.includes('/support/')))
+  const send = { action: 'send', code, target: member }
+  await call(owner, invites, send, 409)
+  assert.equal((await validateInvite(code, other)).ok, false)
+  assert.equal(await consumeInvite(code, other), null)
+  await call(other, 'invite', { code, accept: true }, 422)
+  const inbox = await call(member, 'inbox')
+  await call(member, 'inbox/read', { at: inbox.at })
+  assert.ok((await call(member, 'inbox')).items.some((n: any) => n.inviteCode === code && n.unread))
+  await call(member, 'invite', { code, decline: true, reason: ' ' }, 422)
+  await call(member, 'invite', { code, decline: true, reason: 'Не моя команда' })
+  const [free] = await call(owner, invites, {})
+  assert.equal(free.reason, 'Не моя команда')
+  assert.ok((await call(owner, 'inbox')).items.some((n: any) => n.text === free.reason))
+  assert.ok(!(await call(other, 'inbox')).items.some((n: any) => n.text === free.reason))
+  assert.notEqual(free.code, code)
+  await call(member, 'invite', { code, accept: true }, 422)
+  await call(owner, invites, { ...send, code: free.code })
+  await call(owner, invites, { action: 'cancel', code: free.code })
+  const [again] = await call(owner, invites, {})
+  await call(owner, invites, { ...send, code: again.code })
+  await call(member, 'invite', { code: again.code, accept: true })
+  await call(member, 'invite', { code: again.code, accept: true }, 422)
+  assert.equal((await call(owner, invites, {})).length, 0)
+  assert.equal((await call(member, 'teams'))[0].viewerRole, 'member')
+  assert.ok(!JSON.stringify(await call(member, 'teams')).includes('demo-only'))
+  assert.match((await teamMembersScreen(owner, team.id)).caption || '', /30303/)
+  for (const entry of ['pay','checkout','renew','add_volunteer','propresenter'])
+    await call(member, 'workflow', { entry, product: 'cmg', teamId: team.id }, 403)
+  for (const action of ['invites','cart','owner'])
+    await call(member, 'teams/' + team.id + '/' + action, {}, 403)
+  for (const path of ['admin/overview','admin/support','admin/payments','admin/directory?kind=users'])
+    await call(member, path, undefined, 403)
+  const { handleCheckoutCart, handleRemoveFromCart } = await import('../src/handlers/cart.handlers.js')
+  const { CartModel } = await import('../src/models/Cart.js')
+  await call(owner, 'teams/' + team.id + '/cart', { product: 'cmg' })
+  const cart = await CartModel.findOne({ teamId: team.id })
+  assert.ok(cart?.items.length)
+  const itemId = String(cart.items[0]._id)
+  const denied: string[] = []
+  const actor = { session: {}, answerCallbackQuery: async ({ text }: { text: string }) => denied.push(text) }
+  await handleCheckoutCart(actor as any, member, team.id)
+  await handleRemoveFromCart(actor as any, member, itemId)
+  assert.equal(denied.length, 2)
+  assert.equal((await call(owner, 'teams'))[0].cart.length, 1)
+  assert.equal((await call(member, 'teams'))[0].cart.length, 0)
+  await call(owner, 'teams/' + team.id + '/cart', { remove: itemId })
+  assert.equal((await call(owner, 'teams'))[0].cart.length, 0)
+  const pending = await pay()
+  const reject = 'admin/payments/' + pending.id + '/reject'
+  await call(admin, reject, {}, 422)
+  await call(admin, reject, { reason: 'Ошибка чека' })
+  const rejected = (await call(owner, 'inbox')).items.find((n: { paymentId?: string }) => n.paymentId === pending.id)
+  assert.equal(rejected.rejectionReason, 'Ошибка чека')
+  assert.equal(rejected.teamId, team.id)
+  assert.equal(rejected.product, 'add_member')
+  for (const kind of ['update', 'broadcast']) {
+    await call(admin, 'admin/announcements', { kind, title: kind, text: 'Тест' }, 201)
+    assert.ok((await call(owner, 'inbox')).items.some((n: { kind?: string }) => n.kind === kind))
+  }
+  const photo = { src: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', caption: 'Фон' }
+  const content = {
+    order: ['title', 'cover', 'message', 'buttons'], cover: photo,
+    message: [{ tag: 'b', children: ['Привет'] }, { tag: 'photo', ...photo }, 'Ещё текст',
+      { tag: 'a', href: 'https://example.org/', children: ['Ссылка'] }],
+    buttons: [{ label: 'Подробнее', href: 'https://example.org/' }],
+  }
+  const draft = { kind: 'broadcast', title: 'Проверка', content }
+  await call(member, 'admin/announcements', draft, 403)
+  for (const invalid of [{ buttons: [{ label: 'Тест', href: 'javascript:foo' }] },
+    { message: [{ tag: 'script', children: ['x'] }] }, { cover: { ...photo, src: 'data:text/html;base64,QQ==' } }])
+    await call(admin, 'admin/announcements', { ...draft, content: { ...content, ...invalid } }, 422)
+  await call(admin, 'admin/announcements', draft, 201)
+  const news = (await call(member, 'inbox')).items.find((n: { publicationId?: string }) => n.publicationId)
+  assert.ok(news.publicationId)
+  assert.ok(!JSON.stringify(news).includes('base64'))
+  assert.deepEqual(await call(member, 'announcements/' + news.publicationId), content)
+  assert.equal((await call(admin, 'admin/inbox')).pendingPayments, 0)
+  assert.equal((await call(owner, invites, {})).length, 0)
+  for (const entry of ['users','teams','subscriptions','streams','requests','admins','lessons','yandex','broadcast']) {
+    await call(member, 'workflow', { entry }, 403)
+    assert.ok((await call(admin, 'workflow', { entry })).token)
+  }
+  const { handleAcceptTeamInvite } = await import('../src/handlers/team.hadler.js')
+  const { createTeamInvite } = await import('../src/services/teamInvite.service.js')
+  const secondTeam = await TeamModel.create({ name: 'Отдельная команда', ownerId: other,
+    members: [{ telegramId: other, role: 'owner' }] })
+  const link = await createTeamInvite(secondTeam.id, other)
+  const ctx = { api, answerCallbackQuery: async () => {}, replyWithPhoto: async () => ({ message_id: 3 }),
+    reply: async () => ({ message_id: 4 }) }
+  await handleAcceptTeamInvite(ctx as any, member, link.code)
+  assert.equal((await call(member, 'teams')).length, 2)
+  assert.equal((await call(owner, 'teams')).length, 1)
+  await call(owner, 'teams/' + secondTeam.id, undefined, 404)
+  await TeamModel.updateOne({ _id: team.id }, { $set: {
+    'subscriptions.storyloops': { status: 'active', expiresAt: new Date(Date.now() + 86400000) },
+    'subscriptions.cmg': { status: 'active', expiresAt: new Date(Date.now() + 86400000) },
+  } })
+  const request = { topic: 'Шаблоны PSD', links: ['https://storyloop.com/downloads/example'], note: '' }
+  await call(other, 'library/requests', request, 403)
+  await call(owner, 'library/requests', request)
+  const [submittedRequest] = await call(owner, 'library/requests')
+  assert.equal(submittedRequest.product, 'storyloops')
+  await SupportTicketModel.updateOne({ _id: ticket.id }, { status: 'closed' })
+  assert.equal((await call(member, 'inbox')).openSupport, 0)
+  assert.equal((await call(member, 'inbox')).newSupport, 0)
+  assert.equal((await call(admin, 'admin/inbox')).openSupport, 0)
+  assert.equal((await call(admin, 'admin/support'))[0].unread, 0)
+})

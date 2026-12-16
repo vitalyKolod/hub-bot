@@ -88,9 +88,9 @@ export async function findCartItemByItemId(itemId: string) {
 }
 
 export async function removeFromCartByItemId(itemId: string) {
-  const { cart } = await findCartItemByItemId(itemId)
-  if (!cart) return null
-  cart.items = cart.items.filter((i: any) => i._id.toString() !== itemId) as any
-  await cart.save()
-  return cart
+  return CartModel.findOneAndUpdate(
+    { 'items._id': itemId },
+    { $pull: { items: { _id: itemId, status: 'pending' } } },
+    { returnDocument: 'after' },
+  )
 }

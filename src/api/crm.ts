@@ -1,3 +1,4 @@
+import { searchPeople } from './people.js'
 import { auditActivity } from './auditActivity.js'
 import { getProduct } from '../config/products.js'
 import { TEAM_PRODUCT_IDS } from '../constants/admin-panel.js'
@@ -92,11 +93,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     skip = page * size
   const numeric = /^\d{1,15}$/.test(term) ? Number(term) : null
   if (kind === 'candidates' && access.permissions.includes('admins.manage')) {
-    if (!term) return { items: [] }
-    const items = await UserModel.find({ reg: 'done', $or: [
-      { fio: regex }, { username: regex }, ...(numeric ? [{ telegramId: numeric }] : []),
-    ] }).select('telegramId fio username -_id').limit(8).lean()
-    return { items }
+    return searchPeople(term)
   }
   if (kind === 'users' && access.permissions.includes('users.view')) {
     const query = {

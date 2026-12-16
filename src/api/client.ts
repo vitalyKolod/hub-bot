@@ -10,11 +10,11 @@ import {
   transferTeamOwnership,
 } from '../services/team.service.js'
 import {
-  getTeamInvites,
   validateInvite,
   consumeInvite,
   restoreInvite,
 } from '../services/teamInvite.service.js'
+import { manageInvites, releaseInvite } from './teamInvitations.js'
 import { addToCart } from '../services/cart.service.js'
 import { CartModel } from '../models/Cart.js'
 import { PaymentModel } from '../models/Payment.js'
@@ -100,10 +100,18 @@ export async function clientAction(
   if (path === '/api/invite') {
     const code = typeof body.code === 'string' ? body.code.toLowerCase() : ''
     if (!/^[a-f0-9]{8}$/.test(code)) throw new WebError('Проверь код приглашения')
-    const invite = await validateInvite(code)
+    const invite = await validateInvite(code, userId)
     if (!invite.ok || !invite.team) throw new WebError('Приглашение недействительно или уже использовано')
     const team = invite.team
-    if (isTeamMember(team, userId)) throw new WebError('Ты уже в этой команде')
+    if (body.decline === true) {
+      if (invite.invite.recipient !== userId) throw new WebError('Приглашение недоступно', 404)
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+      if (!reason || reason.length > 200) throw new WebError('Укажи причину отказа до 200 символов')
+      await releaseInvite(code, userId, reason)
+      await UserModel.updateOne({ telegramId: userId, pendingInviteCode: code }, { pendingInviteCode: null })
+      return { declined: true }
+    }
+    if (team.ownerId === userId || team.members.some(m => m.telegramId === userId)) throw new WebError('Ты уже в этой команде')
     if (body.accept !== true) return { name: team.name }
     if (!(await consumeInvite(code, userId))) throw new WebError('Приглашение уже использовано')
     try {
@@ -122,8 +130,7 @@ export async function clientAction(
   if (!match) throw new WebError('Действие не найдено', 404)
   const [, id, action] = match
   const team = await requireTeam(id, userId, action !== 'chat')
-  if (action === 'invites')
-    return (await getTeamInvites(id)).filter((i) => i.status === 'active').map((i) => i.code)
+  if (action === 'invites') return manageInvites(team, userId, body)
   if (action === 'owner') {
     const target = Number(body.target)
     if (target === userId || !team.members.some((m) => m.telegramId === target && m.status === 'active'))

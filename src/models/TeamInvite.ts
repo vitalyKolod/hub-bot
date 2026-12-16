@@ -33,6 +33,9 @@ const teamInviteSchema = new mongoose.Schema(
       default: null,
     },
 
+    recipient: { type: Number, default: null },
+    invitedBy: Number,
+    declinedReason: String,
     expiresAt: {
       type: Date,
       default: null,
@@ -41,6 +44,10 @@ const teamInviteSchema = new mongoose.Schema(
   },
   { timestamps: true }
 )
+
+teamInviteSchema.index({ teamId: 1, recipient: 1 }, {
+  unique: true, partialFilterExpression: { status: 'active', recipient: { $type: 'number' } },
+})
 
 teamInviteSchema.index(
   { paymentId: 1 },

@@ -2,7 +2,7 @@
 import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
 import { SubscriptionPrices } from './subscription-prices'
-import { Secret } from './secret'
+import { Secret, Login } from './secret'
 import Link from 'next/link'
 import { UserAvatar } from './user-avatar'
 import { RecordCard, FieldList, type DetailFields, type AdminCard } from './admin-card'
@@ -14,7 +14,7 @@ import {
   PlayCircle,
   CircleHelp,
   FileText,
-  Monitor,
+  Monitor, MessageCircle, RefreshCw, MinusCircle,
   UserRound,
   ChevronRight,
   ArrowLeft,
@@ -33,11 +33,12 @@ import { Checkout, type Order, type Option } from './checkout'
 import { Progress } from './ui/progress'
 import { Button } from './ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogClose } from './ui/dialog'
-import { Input } from './ui/input'
+import { PersonPicker } from './person-picker'
+import { AlertDialog, AlertDialogContent, AlertDialogCancel, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter } from './ui/alert-dialog'
 import { Confirm } from './controls'
 import { Textarea } from './ui/textarea'
 import { ProductIcon, identify } from './subscription-card'
-import { post, useData, useHub } from '@/lib/data'
+import { post, useHub } from '@/lib/data'
 import { authHeader } from '@/lib/telegram'
 import { useToast } from './toast'
 const actionIcons: Record<string, typeof Pencil> = {
@@ -63,6 +64,7 @@ type Step = {
   accessGroups?: { label: string; options: { label: string; enabled: boolean; index: number }[] }[]
   yandex?: YandexView
   proStreams?: ProStreamList
+  deleteUser?: { id: number; name: string; owned: number; memberships: number }
   card?: AdminCard
   fields?: DetailFields
   token: string
@@ -234,9 +236,26 @@ function clean(text: string) {
     .replace(/\*([^*\n]+)\*/g, '$1')
     .replace(/┗ /g, '')
 }
+function deviceLabel(text: string) {
+  const label = clean(text).trim()
+  if (/^устройства$/i.test(label)) return <><Monitor size={17} />Управление устройствами</>
+  if (/^Заменить устройство/i.test(label)) return <><RefreshCw size={17} />{label}</>
+  if (/^Отказаться от устройства/i.test(label)) return <><MinusCircle size={17} />{label}</>
+  if (/^(Добавить|Назначить) устройство/i.test(label)) return <><Plus size={17} />{label}</>
+  if (/^[☐□]/.test(label)) return <><Monitor size={17} />{label.slice(1).trim()}<ChevronRight size={16} /></>
+  return label
+}
+
 function subscriptionText(text: string) {
-  return clean(text).split('\n').map((line, index) => {
+  return clean(text)
+    .replace('Напишите название нового устройства одним сообщением.', 'Введи название нового устройства.')
+    .replace('Напишите название устройства одним сообщением. Сообщение с названием бот удалит.', 'Введи название устройства.')
+    .split('\n').map((line, index) => {
     const name = line.replace(/^[\p{Extended_Pictographic}\uFE0F ]+/u, '').trim()
+    const login = name.match(/^Логин:\s*(.+)$/)
+    if (login) return <Fragment key={index}>{index > 0 && '\n'}<Login value={login[1]} /></Fragment>
+    if (/^(Поток №\d+|Устройства:|Заявки на добавление:)/.test(name))
+      return <Fragment key={index}>{index > 0 && '\n'}<strong className="stream-title">{name}</strong></Fragment>
     const id = /^(?:Pro ?Presenter|ProContent|Church Motion Graphics|Sunday Screens|Church Goods Studio|Story ?Loops?|Яндекс 360)$/i.test(name)
       ? identify(name) : undefined
     return <Fragment key={index}>
@@ -329,41 +348,12 @@ type Props = {
   secondary?: boolean
   disabled?: boolean
 }
-function CandidateSearch() {
-  const [value, set] = useState('')
-  const [term, search] = useState('')
-  const [chosen, select] = useState('')
-  useEffect(() => {
-    const timer = setTimeout(() => search(value.trim()), 240)
-    return () => clearTimeout(timer)
-  }, [value])
-  const result = useData<{ items: { telegramId: number; fio?: string; username?: string }[] }>(
-    '/api/admin/directory?kind=candidates&q=' + encodeURIComponent(term), 30000,
-    !!term && !chosen && value.trim() === term)
-  return <>
-    <Input name="text" value={value} aria-label="Ник, имя или Telegram ID"
-      placeholder="Ник, имя или Telegram ID" required maxLength={80}
-      pattern="[1-9][0-9]{0,14}" title="Выбери пользователя из списка или введи Telegram ID"
-      onChange={event => { set(event.target.value); select('') }} />
-    {chosen ? <strong>{chosen}</strong> : term && term === value.trim() &&
-      <div className="rows">
-        {result.isLoading ? 'Ищем…' : result.isError ? 'Не удалось загрузить список' :
-          !result.data?.items.length ? 'Пользователь не найден' : result.data.items.map(user => {
-            const name = [user.fio, user.username && '@' + user.username].filter(Boolean).join(' · ')
-            return <button type="button" className="row" key={user.telegramId}
-              onClick={() => { select(name || String(user.telegramId)); set(String(user.telegramId)) }}>
-              <UserRound size={17} /><span className="grow">{name}<small>ID {user.telegramId}</small></span>
-            </button>
-          })}
-      </div>}
-  </>
-}
-
 export function FlowButton({ label, entry, context, teamId, product, secondary, disabled, trigger, inline = false }: Props) {
   const ref = useRef<HTMLDivElement>(null),
     toast = useToast(),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
+  const [deletion, setDeletion] = useState<Step>()
   const previousHeight = useRef(0)
   useLayoutEffect(() => {
     const dialog = ref.current
@@ -398,12 +388,13 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
     },
     onSuccess: (result, { data }) => {
       if (step?.order && result.order) previousHeight.current = ref.current?.offsetHeight || 0
-      setStep(result)
+      setDeletion(result.deleteUser ? result : undefined)
+      if (!result.deleteUser) setStep(result)
       ref.current?.scrollTo(0, 0)
       if (entry === 'subscriptions' && data.value && result.fields) {
         void client.invalidateQueries({ queryKey: ['/api/products'] })
       } else if (data.value) {
-        void client.invalidateQueries({ predicate: q => /^\/api\/(me$|teams|admin\/(directory|support|payments))/.test(String(q.queryKey[0])) })
+        void client.invalidateQueries({ predicate: q => /^\/api\/(me$|teams|inbox|admin\/(directory|support|payments|inbox|overview))/.test(String(q.queryKey[0])) })
       } else if (!data.entry) void client.invalidateQueries()
     },
   })
@@ -426,7 +417,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
   const back = step?.buttons.find(
     (b) =>
       !b.url &&
-      ((inline && (b.kind === 'back' || /^[‹←]/.test(b.text))) ||
+      ((entry === 'team_propresenter' && /к устройствам/i.test(b.text)) ||
+        (inline && (b.kind === 'back' || /^[‹←]/.test(b.text))) ||
         (access && b.text.startsWith('←')) ||
         /^(?:назад|вернуться|предыдущая)$/i.test(
           clean(b.text)
@@ -480,6 +472,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
   const content = step?.order ? (
           <Checkout
             order={step.order}
+            selectPerson={(button, recipient) => action.mutate({ data: { token: step.token, action: button.index, recipient } })}
             buttons={step.buttons}
             teamId={teamId}
             busy={action.isPending}
@@ -597,13 +590,13 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     }}
                   >
                     {mode === 'text' && access ? (
-                      <CandidateSearch key={step.token} />
+                      <PersonPicker key={step.token} label="Продолжить" busy={action.isPending} />
                     ) : (
                       (mode === 'text' || mode === 'broadcast') && (
                         <Textarea
                           className={mode === 'broadcast' ? 'broadcast-text' : undefined}
-                          aria-label="Ответ"
-                          placeholder={
+                          aria-label={entry === 'team_propresenter' ? 'Название устройства' : 'Ответ'}
+                          placeholder={entry === 'team_propresenter' ? 'Например, Mac mini в зале' :
                             mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
                           }
                           name="text"
@@ -624,13 +617,14 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                         />
                       </label>
                     )}
-                    <button className="accent-button" disabled={action.isPending}>
+                    {!(mode === 'text' && access) && <button className="accent-button" disabled={action.isPending}>
                       {mode === 'receipt' ? 'Отправить чек' : 'Продолжить'}
-                    </button>
+                    </button>}
                   </form>
                 )}
                 {!step.card && !step.accessGroups && <div
                   className="flow-options"
+                  data-devices={entry === 'team_propresenter' || undefined}
                   data-compact={step.rolePicker ? 'roles' : access && step.fields ? 'card' : undefined}
                   data-admin-list={rootAccess || undefined}
                   data-access={access || undefined}
@@ -659,6 +653,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                           rel="noreferrer"
                         >
                           {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
+                          {/Чат потока/i.test(b.text) && <MessageCircle size={17} />}
                           {clean(b.text)} <ExternalLink size={15} />
                         </a>
                       ) : inline ? (
@@ -671,7 +666,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                           onClick={() => choose(b)}
                         >
                           {identify(b.text) && <ProductIcon id={identify(b.text)!} />}
-                          {clean(b.text)}
+                          {entry === 'team_propresenter' ? deviceLabel(b.text) : clean(b.text)}
                         </button>
                       ),
                     )}
@@ -694,10 +689,41 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
             )}
           </div>
         )
+  const target = deletion?.deleteUser
+  const confirmDelete = deletion?.buttons.find(b => b.kind === 'confirmDelete')
+  const cancelDelete = deletion?.buttons.find(b => b.kind === 'cancelDelete')
+  const decide = (option: Option) => {
+    if (!action.isPending) action.mutate({ data: { token: deletion?.token, action: option.index } })
+  }
   if (inline)
     return (
       <section ref={ref} className="card panel management" aria-busy={action.isPending}>
         {content}
+        {target && confirmDelete && cancelDelete &&
+          <AlertDialog open onOpenChange={open => { if (!open) decide(cancelDelete) }}>
+            <AlertDialogContent className="hub-confirm delete-account">
+              <AlertDialogTitle>Удалить пользователя?</AlertDialogTitle>
+              <div className="person-selected">
+                <UserAvatar id={target.id} name={target.name} />
+                <div className="person-info"><strong>{target.name}</strong><small>Telegram ID {target.id}</small></div>
+              </div>
+              <AlertDialogDescription>
+                Удалятся профиль, обращения, приглашения, запись в Яндекс 360 и заявки пользователя.
+                При следующем запуске бота он сможет зарегистрироваться заново.
+              </AlertDialogDescription>
+              <div className="delete-effects">
+                <p><b>{target.owned}</b> Собственные команды. Удалятся вместе с данными и подписками.</p>
+                <p><b>{target.memberships}</b> Другие команды. Пользователь потеряет доступ к ним.</p>
+              </div>
+              <strong className="text-red-300">Отменить удаление нельзя.</strong>
+              {action.error && <p role="alert">{action.error.message}</p>}
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={action.isPending}>Отмена</AlertDialogCancel>
+                <button className="delete-user-action" disabled={action.isPending || unavailable(confirmDelete)}
+                  onClick={() => decide(confirmDelete)}><Trash2 size={16}/>Удалить навсегда</button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>}
       </section>
     )
   return (

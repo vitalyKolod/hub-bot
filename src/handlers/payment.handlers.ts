@@ -197,7 +197,12 @@ export async function handleCustomPaymentRejectText(ctx: MyContext) {
   if (!reason) return true
   ctx.session.paymentReject = undefined
   ctx.session.waitingForPaymentRejectReason = false
-  const payment = await rejectPayment(state.paymentId, ctx.from!.id, reason)
+  if (ctx.chat?.id !== state.chatId || state.chatId !== ADMIN_GROUP_ID || !ctx.from ||
+      !await hasAdminPermission(ctx.from.id, 'payments.manage')) {
+    await ctx.reply('Недостаточно прав для изменения платежа')
+    return true
+  }
+  const payment = await rejectPayment(state.paymentId, ctx.from.id, reason)
   await deliverRejectedPayment(ctx.api, payment)
   if (payment.payment.renewalCampaignId) {
     await syncRenewalSummary(ctx.api, payment.payment.renewalCampaignId).catch((error) => console.error('Renewal summary update failed:', error))
@@ -576,6 +581,7 @@ export async function handleReceiptUpload(ctx: MyContext) {
       threadId = await createReceiptTopic(operationText)
       const persistentPayment = await createPayment({
         id: payment.paymentId, userId, teamId: validTeamId!, productId: payment.product, currency,
+        inviteRecipient: payment.product === 'add_member' ? ctx.session.webInviteRecipient : undefined,
         paymentMethod: methodText, operation: payment.renewalCampaignId || operationFor(payment.product).includes('Продление') ? 'renewal' : 'purchase', receipt,
         renewalCampaignId: payment.renewalCampaignId,
         renewalDeviceIds: payment.renewalDeviceIds,

@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { ComingSoon } from './coming-soon'
 import { TopicIcon } from './topic-icon'
 import { stamp, type Chapter } from './timecodes'
 import { Check, ChevronDown, ChevronRight, Clock, CirclePlay, Headphones, ImageIcon, ListVideo } from 'lucide-react'
@@ -41,7 +42,7 @@ export function Lessons({ preview, selected }: { preview?: boolean; selected?: s
   const topics = catalog.data ?? []
   const groups = topics.filter(topic => topic.lessons.length)
   const topic = groups.find(group => group.lessons.some(lesson => lesson.id === selected))
-  const current = topic?.lessons.find(lesson => lesson.id === selected)
+  const current = adminPreview ? topic?.lessons.find(lesson => lesson.id === selected) : undefined
   const chapters = current?.mediaType === 'video' ? current.chapters ?? [] : []
   const ready = current && playback.id === current.id + current.updatedAt
   const editing = preview && me.permissions.includes('tutorials.edit') && current
@@ -59,6 +60,7 @@ export function Lessons({ preview, selected }: { preview?: boolean; selected?: s
     revealPlayer()
   }
   return <main className="page lessons lesson-view">
+    {!adminPreview && <ComingSoon section="learning" />}
     <Heading back={adminPreview ?
       [back, editing ? 'К редактированию урока' : 'К урокам'] : current ? [program, 'К программе'] : undefined} title="Обучение"   tools={false} />
     {catalog.isLoading ? <div className="skeleton aspect-video" role="status" aria-label="Загружаем уроки" />

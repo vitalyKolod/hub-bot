@@ -20,6 +20,7 @@ export type CreatePaymentInput = {
   userId: number
   teamId: string
   productId: string
+  inviteRecipient?: number
   cartItemId?: string
   currency: Currency
   paymentMethod: string
@@ -88,6 +89,7 @@ export async function createPayment(input: CreatePaymentInput) {
         userId: input.userId,
         teamId: input.teamId,
         productId: input.productId,
+        inviteRecipient: input.inviteRecipient,
         renewalCampaignId: input.renewalCampaignId || null,
         renewalDeviceIds: input.renewalDeviceIds || [],
         cartItemId: input.cartItemId || null,
@@ -141,7 +143,7 @@ export async function acceptPayment(paymentId: string, adminId: number): Promise
       await setRenewalPaymentStatus(payment.renewalCampaignId, payment.teamId, payment.id, 'paid', payment.renewalDeviceIds)
       await applyLateRenewalPayment(payment.renewalCampaignId, payment.teamId, payment.renewalDeviceIds || [])
     } else if (payment.productId === 'add_member') {
-      const invite = await createTeamInvite(payment.teamId, team.ownerId, payment.id)
+      const invite = await createTeamInvite(payment.teamId, team.ownerId, payment.id, payment.inviteRecipient ?? undefined)
       teamInviteCode = invite.code
     } else {
       const result = await activateTeamSubscription(

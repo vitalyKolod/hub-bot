@@ -546,7 +546,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
       const code = payload.replace('join_', '')
 
       const { validateInvite } = await import('./services/teamInvite.service.js')
-      const check = await validateInvite(code)
+      const check = await validateInvite(code, userId)
 
       if (!check.ok) {
         const reasonText: Record<string, string> = {
@@ -924,6 +924,17 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
       return
     }
 
+    const parsed = parseCb(data)
+    const paymentDecision = parsed && ['accept', 'reject', 'cart_accept', 'cart_reject', 'payment_reject_reason',
+      'payment_reject_custom', 'payment_reject_back', 'payment_retry', 'payment_undo_confirm', 'payment_undo'].includes(parsed.a)
+    if (paymentDecision || data.startsWith('verify:')) {
+      const permission = paymentDecision ? 'payments.manage' : 'users.edit'
+      if (ctx.chat?.id !== ADMIN_GROUP_ID || !(await hasAdminPermission(userId, permission))) {
+        await ctx.answerCallbackQuery({ text: 'Недостаточно прав', show_alert: true })
+        return
+      }
+    }
+
     // ===== VERIFY FLOW =====
     if (data.startsWith('verify:')) {
       const [, type, userIdStr] = data.split(':')
@@ -1038,7 +1049,6 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
 
     // Админ-кнопки
     if (message && message.message_thread_id) {
-      const parsed = parseCb(data)
       if (parsed) {
         const caption = message.caption || message.text || ''
 
@@ -1127,7 +1137,6 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
       return
     }
 
-    const parsed = parseCb(data)
     if (!parsed) {
       await ack()
       return
@@ -1159,7 +1168,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     }
 
     if (parsed.a === 'decline_team_invite' && parsed.p) {
-      await handleDeclineTeamInvite(ctx, userId)
+      await handleDeclineTeamInvite(ctx, userId, String(parsed.p))
       return
     }
 

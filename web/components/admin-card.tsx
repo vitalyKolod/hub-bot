@@ -8,7 +8,7 @@ import {
   AlertDialogFooter, AlertDialogTitle, AlertDialogTrigger,
 } from './ui/alert-dialog'
 import { ProductIcon } from './subscription-card'
-import { Secret } from './secret'
+import { Secret, Login } from './secret'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { OwnerMark, TeamMark } from './team-mark'
@@ -167,7 +167,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
           </Link> : <strong>{p.name}</strong>}
           {p.expiry && <small>{p.days} дн. · до {p.expiry}</small>}
           {p.flow && <small>Поток №{p.flow}</small>}
-          {p.login && <small>Логин · {p.login}</small>}
+          {p.login && <small><Login value={p.login} /></small>}
           {p.password && <Secret value={p.password} />}
           {p.chat && <small>Чат подключён</small>}
         </div>

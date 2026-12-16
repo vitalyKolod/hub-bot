@@ -17,6 +17,7 @@ const paymentSchema = new mongoose.Schema(
   {
     userId: { type: Number, required: true, index: true },
     teamId: { type: String, required: true, index: true },
+    inviteRecipient: Number,
     productId: { type: String, required: true, index: true },
     renewalCampaignId: { type: String, default: null, index: true },
     renewalDeviceIds: { type: [String], default: [] },

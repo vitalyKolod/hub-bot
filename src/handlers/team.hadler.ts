@@ -11,7 +11,7 @@ import {
   normalizeTeamName,
   TEAM_NAME_MAX_LENGTH,
 } from '../services/team.service.js'
-import { validateInvite, consumeInvite, restoreInvite } from '../services/teamInvite.service.js'
+import { validateInvite, consumeInvite, restoreInvite, releaseTargetedInvite } from '../services/teamInvite.service.js'
 import { UserModel } from '../models/User.js'
 import type { MyContext } from '../types/context.js'
 
@@ -45,7 +45,7 @@ export async function handleCreateTeamText(ctx: MyContext, userId: number) {
 }
 
 export async function handleAcceptTeamInvite(ctx: MyContext, userId: number, code: string) {
-  const check = await validateInvite(code)
+  const check = await validateInvite(code, userId)
 
   if (!check.ok) {
     const reasonText: Record<string, string> = {
@@ -57,6 +57,11 @@ export async function handleAcceptTeamInvite(ctx: MyContext, userId: number, cod
     await ctx.answerCallbackQuery({ text: reasonText[check.reason] || 'Ошибка' })
     goHome(userId)
     await renderScreen(ctx, userId, 'main', undefined, { forceNew: true })
+    return
+  }
+
+  if (check.team.ownerId === userId || check.team.members.some(m => m.telegramId === userId)) {
+    await ctx.answerCallbackQuery({ text: 'Вы уже в этой команде' })
     return
   }
 
@@ -111,9 +116,10 @@ export async function handleAcceptTeamInvite(ctx: MyContext, userId: number, cod
   }
 }
 
-export async function handleDeclineTeamInvite(ctx: MyContext, userId: number) {
-  // код остаётся активным — можно переслать другому (как договорились)
-  await UserModel.updateOne({ telegramId: userId }, { pendingInviteCode: null })
+export async function handleDeclineTeamInvite(ctx: MyContext, userId: number, code: string) {
+  // Обычная ссылка остаётся активной. Для адресного приглашения возвращаем место владельцу.
+  await releaseTargetedInvite(code, userId, 'Участник отказался в Telegram')
+  await UserModel.updateOne({ telegramId: userId, pendingInviteCode: code }, { pendingInviteCode: null })
 
   await ctx.answerCallbackQuery({ text: 'Приглашение отклонено' })
 

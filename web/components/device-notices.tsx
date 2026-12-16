@@ -1,23 +1,19 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Bell, BellOff, Download } from 'lucide-react'
+import { Bell, BellOff } from 'lucide-react'
 import { api } from '@/lib/api'
 import { post } from '@/lib/data'
 
-type Install = Event & { prompt: () => Promise<void> }
 export function DeviceProvider() {
   useEffect(() => {
     if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/hub-sw.js').catch(() => {})
-    const capture = (event: Event) => {
-      event.preventDefault()
-      install = event as Install
-    }
+    const capture = (event: Event) => event.preventDefault()
     window.addEventListener('beforeinstallprompt', capture)
     return () => window.removeEventListener('beforeinstallprompt', capture)
   }, [])
   return null
 }
-let install: Install | undefined
+
 
 export async function disablePush() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
@@ -64,18 +60,13 @@ export function DeviceNotices() {
       show('Не удалось подключиться к службе уведомлений. Попробуй ещё раз.')
     } finally { lock(false) }
   }
-  return <section className="grid gap-2 rounded-xl bg-white/5 p-3 text-sm">
-    {supported && <button className="flex items-center gap-2 text-left font-semibold" onClick={toggle} disabled={busy}>
-      {enabled ? <BellOff size={16}/> : <Bell size={16}/>}
-      {busy ? 'Подождите…' : enabled ? 'Отключить на устройстве' : 'Включить на устройстве'}
-    </button>}
-    {supported && <small className="muted">Новости ХАБа и ответы поддержки</small>}
-    {!window.matchMedia('(display-mode: standalone)').matches &&
-      <button className="textlink" onClick={() => {
-        if (install) { void install.prompt(); install = undefined }
-        else show(/iPhone|iPad/.test(navigator.userAgent) ? 'В Safari нажми «Поделиться» → «На экран Домой». Затем открой ХАБ с иконки.' :
-          'Открой ХАБ в Chrome или Edge и выбери «Установить приложение» в меню браузера.')
-      }}><Download size={15}/> Установить ХАБ</button>}
+  if (!supported) return null
+  return <section className="notice-device">
+    <button role="switch" aria-checked={enabled} onClick={toggle} disabled={busy}>
+      {enabled ? <Bell size={17}/> : <BellOff size={17}/>}
+      Уведомления на устройстве
+      <span aria-hidden />
+    </button>
     {message && <small role="status">{message}</small>}
   </section>
 }
