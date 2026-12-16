@@ -256,4 +256,44 @@ test('paid membership, targeted invitations, team access and support badges acro
   assert.equal((await call(member, 'inbox')).newSupport, 0)
   assert.equal((await call(admin, 'admin/inbox')).openSupport, 0)
   assert.equal((await call(admin, 'admin/support'))[0].unread, 0)
+  // The list endpoints must scope both the count and every page to the viewer.
+  const orders = await PaymentModel.insertMany(Array.from({ length: 34 }, (_, i) => ({
+    teamId: team.id, userId: other, productId: 'cmg', amount: i + 1, currency: 'rub',
+    paymentMethod: 'demo', operation: 'purchase', status: 'accepted',
+    receipt: { type: 'photo', telegramFileId: 'hidden' },
+  })))
+  const page = await call(other, 'payments?page=0')
+  assert.equal(page.total, 34)
+  assert.equal(page.items.length, 15)
+  assert.equal((await call(other, 'payments?page=2')).items.length, 4)
+  assert.equal((await call(member, 'payments?page=0&focus=' + orders[0].id)).total, 0)
+  assert.equal((await call(admin, 'admin/payments?page=0&q=person40404&status=accepted')).total, 34)
+  assert.equal((await call(other, 'payments?page=0&q=Church')).total, 34)
+  assert.ok(!JSON.stringify(page).includes('hidden'))
+  await call(other, 'admin/payments?page=0', undefined, 403)
+  await call(other, 'admin/support?page=0', undefined, 403)
+  await SupportTicketModel.insertMany(Array.from({ length: 17 }, (_, i) => ({
+    userId: other, threadId: 700 + i, status: 'closed', metadata: { category: 'payment' },
+  })))
+  const chats = await call(admin, 'admin/support?page=1&category=payment&q=person40404')
+  assert.equal(chats.total, 17)
+  assert.equal(chats.items.length, 2)
+  assert.equal((await call(member, 'support/conversations?page=0&category=payment')).total, 0)
+  await SupportMessageModel.insertMany(Array.from({ length: 45 }, (_, i) => ({
+    ticketId: ticket.id, senderType: 'user', source: 'telegram', text: String(i),
+    createdAt: new Date(Date.now() - 60000 + i), updatedAt: new Date(Date.now() - 60000 + i),
+  })))
+  const chat = 'support/conversations/' + ticket.id + '?window=1'
+  await call(other, chat, undefined, 404)
+  const current = await call(member, chat)
+  assert.equal(current.messages.length, 30)
+  assert.ok(current.hasOlder)
+  const older = await call(member, chat + '&before=' + current.messages[0].id)
+  const all = [...older.messages, ...current.messages].map(m => m.id)
+  assert.equal(new Set(all).size, await SupportMessageModel.countDocuments({ ticketId: ticket.id }))
+  await SupportMessageModel.create({ ticketId: ticket.id, senderType: 'admin', source: 'telegram', text: 'delta' })
+  const delta = await call(member, chat + '&since=' + current.cursor)
+  assert.ok(delta.partial)
+  assert.equal(delta.messages.at(-1).text, 'delta')
+  assert.ok(delta.messages.length < 30)
 })

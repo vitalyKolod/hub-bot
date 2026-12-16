@@ -11,7 +11,8 @@ import { VoicePlayer } from './voice'
 
 const titles = { image: 'Фото', video: 'Видео', voice: 'Аудио', document: 'Файл' }
 function mediaKind(type: string, mime: string, name: string) {
-  if (type === 'image' || /^image\/(jpeg|png|webp|gif)$/i.test(mime)) return 'image'
+  if (type === 'image' || /^image\/(jpe?g|png|webp|gif)(;|$)/i.test(mime) ||
+    /\.(jpe?g|png|webp|gif)$/i.test(name)) return 'image'
   if (type === 'video' || mime.startsWith('video/') || /\.(mov|mp4|webm)$/i.test(name)) return 'video'
   if (type === 'voice' || mime.startsWith('audio/')) return 'voice'
   return 'document'
@@ -83,10 +84,16 @@ export function MessageMedia({ path, type, name, mime, caption }: {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return
       observer.disconnect()
-      void fetchFile(path, undefined, controller.signal).then(file => {
+      void fetchFile(path, undefined, controller.signal).catch(error => {
+        if (controller.signal.aborted || kind !== 'image') throw error
+        return fetchFile(path, undefined, controller.signal)
+      }).then(file => {
         if (controller.signal.aborted) return
-        const format = mime || (/\.mov$/i.test(name) ? 'video/quicktime' : '')
-        const blob = file.type === 'application/octet-stream' && /^(audio|video|image)\//.test(format)
+        const ext = name.split('.').pop()?.toLowerCase()
+        const format = kind === 'image' && /^(jpg|jpeg|png|gif|webp)$/.test(ext || '')
+          ? 'image/' + (ext === 'jpg' ? 'jpeg' : ext)
+          : mime || (/\.mov$/i.test(name) ? 'video/quicktime' : '')
+        const blob = (!file.type || file.type === 'application/octet-stream') && /^(audio|video|image)\//.test(format)
           ? file.slice(0, file.size, format) : file
         url = URL.createObjectURL(blob)
         setMedia({ src: url, blob })

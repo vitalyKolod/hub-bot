@@ -126,6 +126,7 @@ export async function saveSupportMessage(input: {
     }
   )
   await auditLogService.createLog({
+    notify: input.source === 'web' ? 'background' : true,
     type: input.senderType === 'admin' ? 'support.message_admin' : 'support.message_user',
     actorType: input.senderType === 'admin' ? 'admin' : 'user',
     actorTelegramId: input.senderId,
@@ -151,14 +152,43 @@ export function listAllSupportTickets() {
   return SupportTicketModel.find().sort({ updatedAt: -1 })
 }
 
-export async function getSupportTicketWithMessages(ticketId: string, ownerId?: number) {
+export async function getSupportTicketWithMessages(ticketId: string, ownerId?: number, params?: URLSearchParams) {
   const ticket = await SupportTicketModel.findOne({
     _id: ticketId,
     ...(ownerId === undefined ? {} : { userId: ownerId }),
   })
   if (!ticket) return null
+  if (params?.has('window')) {
+    const before = params.get('before')
+    const since = Number(params.get('since'))
+    const cursor = Date.now()
+    const delta = !before && since > 0 && since <= cursor
+    const boundary = before && /^[a-f0-9]{24}$/i.test(before)
+      ? await SupportMessageModel.findOne({ ticketId: ticket._id, _id: before }).select('createdAt').lean()
+      : null
+    if (before && !boundary) return null
+    const limit = delta ? 100 : 30
+    const rows = await SupportMessageModel.find({
+      ticketId: ticket._id,
+      ...(boundary && { $or: [
+        { createdAt: { $lt: boundary.createdAt } },
+        { createdAt: boundary.createdAt, _id: { $lt: boundary._id } },
+      ] }),
+      ...(delta && { updatedAt: { $gte: new Date(since - 1000) } }),
+    }).sort({ createdAt: -1, _id: -1 }).limit(limit + 1).lean()
+    const more = rows.length > limit
+    // A long absence can cover many changes. Restart from the latest contiguous window.
+    if (delta && more) {
+      const latest = await SupportMessageModel.find({ ticketId: ticket._id })
+        .sort({ createdAt: -1, _id: -1 }).limit(30).lean()
+      return { ticket, messages: latest.reverse(), window: { cursor, partial: false, hasOlder: true } }
+    }
+    return { ticket, messages: rows.slice(0, limit).reverse(), window: {
+      cursor, partial: delta || !!boundary, hasOlder: more,
+    } }
+  }
   const messages = await SupportMessageModel.find({ ticketId: ticket._id }).sort({ createdAt: 1 })
-  return { ticket, messages }
+  return { ticket, messages, window: undefined }
 }
 
 async function setDeliveryReaction(ctx: Context, delivered: boolean) {

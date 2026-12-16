@@ -1,7 +1,8 @@
 'use client'
 import Link from 'next/link'
 import { CountUp } from './count-up'
-import { CrmReport, useReport } from './crm-report'
+import { lazy, Suspense } from 'react'
+import { useListIntent } from './paged-list'
 import {
   UsersRound,
   UserRound,
@@ -11,8 +12,9 @@ import {
   ClipboardCheck,
   ChevronRight,
 } from 'lucide-react'
-import { useData, useHub } from '@/lib/data'
+import { useData } from '@/lib/data'
 import { ErrorState } from './ui'
+const CrmReport = lazy(() => import('./crm-report').then(m => ({ default: m.CrmReport })))
 const metrics = [
   ['users', 'Пользователи', 'users', UserRound],
   ['teams', 'Команды', 'teams', UsersRound],
@@ -23,10 +25,9 @@ const metrics = [
 type Overview = Record<(typeof metrics)[number][0], number | null>
 export function Metrics() {
   const query = useData<Overview>('/api/admin/overview?summary=1', 30000)
-  const { me } = useHub()
-  const report = useReport('days=all', me.permissions.some(p => ['users.view', 'payments.view'].includes(p)))
+  const intent = useListIntent()
   const d = query.data
-  if (!d || report.isLoading) return query.error ? <ErrorState retry={query.refetch} /> : <div className="skeleton h-64" />
+  if (!d) return query.error ? <ErrorState retry={query.refetch} /> : <div className="skeleton h-64" />
   return (
     <div className="metrics">
       <div className="metrics-data">
@@ -37,7 +38,7 @@ export function Metrics() {
               <strong>—</strong><span>{label}</span>
             </button>
           ) : (
-            <Link key={key} className="stat card" href={'/admin/' + href}>
+            <Link key={key} {...intent('/admin/' + href)} className="stat card"  href={'/admin/' + href}>
               <div className="between">
                 <Icon size={20} />
                 <ChevronRight size={16} />
@@ -50,7 +51,7 @@ export function Metrics() {
           ),
         )}
       </div>
-      {(d.users !== null || d.pending !== null) && <CrmReport />}
+      {(d.users !== null || d.pending !== null) && <Suspense fallback={<div className="skeleton h-64" />}><CrmReport /></Suspense>}
     </div>
   )
 }

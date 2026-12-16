@@ -1,7 +1,7 @@
 'use client'
-import { AuditCharts, type AuditActivity } from './audit-charts'
+import { type AuditActivity } from './audit-charts'
 import { UserAvatar } from './user-avatar'
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -15,6 +15,7 @@ import { ListPagination } from './list-pagination'
 import { CountUp } from './count-up'
 import { ProductIcon } from './subscription-card'
 import type { Person } from './contact'
+const AuditCharts = lazy(() => import('./audit-charts').then(m => ({ default: m.AuditCharts })))
 type TeamRow = {
   id: string
   name: string
@@ -216,8 +217,8 @@ export function Directory({ kind }: { kind: Kind }) {
           />
         )}
       </div>
-      {kind === 'logs' && data?.activity && <AuditCharts data={data.activity} period={period} actor={actor}
-        slot={slot} change={apply} group={group} busy={query.isPlaceholderData} />}
+      {kind === 'logs' && data?.activity && <Suspense fallback={<div className="skeleton h-60" />}><AuditCharts data={data.activity} period={period} actor={actor}
+        slot={slot} change={apply} group={group} busy={query.isPlaceholderData} /></Suspense>}
       {query.error ? (
         <ErrorState retry={query.refetch} message={query.error.message} />
       ) : !data ? (

@@ -27,6 +27,7 @@ const supportMessageSchema = new mongoose.Schema(
   { timestamps: true }
 )
 
+supportMessageSchema.index({ ticketId: 1, updatedAt: 1 })
 supportMessageSchema.index({ ticketId: 1, createdAt: 1 })
 supportMessageSchema.index(
   { ticketId: 1, source: 1, telegramSourceMessageId: 1, senderType: 1 },

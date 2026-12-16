@@ -84,7 +84,7 @@ export type CreateAuditLogInput = {
   targetSubscriptionId?: string | null
   targetPaymentId?: string | null
   metadata?: AuditMetadata
-  notify?: boolean
+  notify?: boolean | 'background'
 }
 
 export type AuditActor = Pick<CreateAuditLogInput, 'actorType' | 'actorTelegramId'>
@@ -230,9 +230,10 @@ export class AuditLogService {
     })
 
     if (input.notify !== false) {
-      await this.notifyAdmins(log).catch((error) => {
+      const delivery = this.notifyAdmins(log).catch((error) => {
         console.error('Audit log Telegram notification failed:', error)
       })
+      if (input.notify !== 'background') await delivery
     }
 
     return log

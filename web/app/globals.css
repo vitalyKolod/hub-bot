@@ -3645,7 +3645,6 @@ a[href="/support"] { --tone: var(--accent); }
 .chat-picks strong { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 .chat-picks strong ~ button { font-size: 29px; width: 40px; height: 44px; }
 .chat-picks button:disabled { opacity: .4; }
-.chat-reactions:not(:empty) { display: inline-block; padding: 2px 6px; background: #0003; border-radius: 10px; }
 .bubble .bubble-text[data-sticker] { font-size: 56px; line-height: 1.35; }
 @media (max-width: 760px) {
   .user-chat .page-heading .heading { display: none; }
@@ -3663,7 +3662,27 @@ a[href="/support"] { --tone: var(--accent); }
 .chat-picks.reaction-picker { width: max-content; max-width: calc(100vw - 20px); border-radius: 28px; z-index: 120; box-shadow: 0 8px 26px #0007; }
 .chat-picks button { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-size: 23px; border-radius: 50%; }
 .chat-picks button[aria-pressed=true] { background: #669bd55c; }
-.bubble .chat-reactions { background: #386594; border: 1px solid #ffffff24; padding: 2px 9px; border-radius: 20px; font-size: 17px; }
+.bubble .chat-reactions {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  gap: 4px;
+  margin: 6px 0 1px;
+  background: color-mix(in srgb, var(--ink) 18%, var(--surface));
+  border-radius: 16px;
+  padding: 3px 8px;
+  font-size: 17px;
+  line-height: 1.2;
+}
+.chat-reactions b { color: var(--detail); font-size: 12px; }
+.bubble-footer { display: contents; }
+.bubble-footer:has(.chat-reactions) {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.bubble-footer:has(.chat-reactions) small { margin-bottom: 3px; margin-left: auto; }
 .stream-title { display: inline-block; margin-top: 12px; color: var(--sky); }
 .stream-login .copy-id { max-width: 100%; margin-left: 6px; overflow-wrap: anywhere; }
 .flow-options[data-devices=true] { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 10px; }
