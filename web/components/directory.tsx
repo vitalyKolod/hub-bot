@@ -29,7 +29,6 @@ type LogRow = {
   _id: string
   type: string
   title: string
-  details?: string[]
   actor?: string
   actorType: string
   actorTelegramId?: number
@@ -74,18 +73,14 @@ function Details({ row: r }: { row: Row }) {
             <strong>{r.title}</strong>
             <small>
               {r.actorTelegramId && <UserAvatar size="small" id={r.actorTelegramId} name={r.actor || 'Пользователь'} />}
-              {r.actorTelegramId && me.permissions.includes('users.view')
-                ? <Link className="textlink" href={'/admin/users/' + r.actorTelegramId + '?from=/admin/logs'}>
-                    {r.actor || (r.actorType === 'admin' ? 'Администратор' : 'Пользователь')} · {r.actorTelegramId}
-                  </Link>
-                : r.actor || (r.actorType === 'system' ? 'Система' : r.actorType === 'admin' ? 'Администратор' : 'Пользователь')}
+              {r.actor || { user: 'Пользователь', admin: 'Администратор', system: 'Система' }[r.actorType]}{' '}
+              {r.actorTelegramId}
             </small>
           </div>
         </div>
         <div className="log-subject">
           {r.targetUserId && <UserAvatar size="small" id={r.targetUserId} name={r.target || 'Пользователь'} />}
-          {r.target || r.targetUserId}
-          {r.details?.map(detail => <small key={detail}>{detail}</small>)}
+          {r.target || r.targetUserId || 'Событие ХАБ'}
           {r.targetPaymentId && <small>Платёж {r.targetPaymentId}</small>}
           {r.targetTeamId && <small>Команда {r.targetTeamId}</small>}
         </div>
@@ -194,7 +189,7 @@ export function Directory({ kind }: { kind: Kind }) {
   const list = useRef<HTMLElement>(null)
   const returnKey = 'directory-return:' + me.telegramId + ':' + kind
   useEffect(() => {
-    if (!data || query.isPlaceholderData) return
+    if (kind === 'logs' || !data || query.isPlaceholderData) return
     const id = sessionStorage.getItem(returnKey)
     if (!id) return
     const row = Array.from(list.current?.querySelectorAll('article') ?? []).find(el => el.dataset.record === id)
@@ -206,7 +201,7 @@ export function Directory({ kind }: { kind: Kind }) {
       row.classList.add('returned-row')
     })
     return () => cancelAnimationFrame(frame)
-  }, [returnKey, data, query.isPlaceholderData])
+  }, [kind, returnKey, data, query.isPlaceholderData])
   function changePage(page: number) {
     apply({ page })
     list.current?.scrollIntoView({ block: 'start' })
@@ -264,7 +259,7 @@ export function Directory({ kind }: { kind: Kind }) {
                   if (event.animationName === 'directory-return') event.currentTarget.classList.remove('returned-row')
                 }}
                 onClickCapture={event => {
-                  if ((event.target as Element).closest('a[href^="/admin/"]') && !event.metaKey && !event.ctrlKey)
+                  if (kind !== 'logs' && (event.target as Element).closest('a[href^="/admin/"]') && !event.metaKey && !event.ctrlKey)
                     sessionStorage.setItem(returnKey, id)
                 }}>
                 <Details row={r} />

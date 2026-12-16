@@ -96,14 +96,18 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
 .dock:not(.crm-dock) .cart-disabled { font-size: clamp(8px, 2.45vw, 10px); }
 .crm-links .account { margin-top: 0; background: #212121; }
 .rail .crm-links .account { padding: 12px 10px; }
-.management .flow-options:not([data-access]) { grid-template-columns: 1fr; gap: 0; }
+.management .flow-options:not([data-access]) { grid-template-columns: repeat(auto-fit,minmax(min(100%,225px),1fr)); gap: 9px; }
+.management .flow-options:not([data-access]) .secondary-button { justify-content:center; text-align:center; }
+.management .flow-options:not([data-access]) :is(.accent-button, .secondary-button) > svg { color:inherit; }
+.management .flow-options .admin-option { grid-column:1 / -1; }
+.management .flow-options:not([data-access]):has(> .admin-option) { row-gap:0; }
 .admin-option {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   text-align: left; min-height: 52px; border-top: 1px solid var(--line);
   font-size: 14px; font-weight: 600; padding: 6px 4px; overflow-wrap: anywhere;
 }
-.admin-option > svg { box-sizing: content-box; padding: 9px; border-radius: 12px; background: #ffffff08; }
-.admin-option:hover > svg { background: #ffffff12; color: var(--accent); }
+.management .flow-options:not([data-access]) .admin-option > svg { color:var(--muted); margin-right:6px; }
+.management .flow-options:not([data-access]) .admin-option:hover > svg { color:var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .hub-menu[data-slot='sheet-content'] { animation: none !important; }
 }

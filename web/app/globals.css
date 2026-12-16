@@ -3717,9 +3717,6 @@ a[href="/support"] { --tone: var(--accent); }
 @keyframes directory-return { 0%,35% { background:#ff812e21; box-shadow:inset 3px 0 var(--accent); } }
 @media(prefers-reduced-motion: reduce) { .directory .returned-row { animation:none; border-left:3px solid var(--accent); } }
 
-.stream-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:14px 0; }
-.stream-metrics span { background:#ffffff07; padding:12px 4px; border-radius:12px; color:var(--muted); font-size:clamp(10px,2.7vw,13px); text-align:center; overflow-wrap:anywhere; }
-.stream-metrics b { display:block; font-size:21px; color:var(--accent); margin-bottom:4px; }
 
 @media(max-width: 410px) {
   .mobile-header:has(.team-select) .brand span { display:none; }

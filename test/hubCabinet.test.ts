@@ -7,7 +7,7 @@ import { ProductPriceModel } from '../src/models/ProductPrice.js'
 import { parseCb } from '../src/core/callback.js'
 import { parsePublication } from '../src/api/publication.js'
 import { publish } from '../src/api/notifications.js'
-import { auditDetails, directory } from '../src/api/crm.js'
+import { directory } from '../src/api/crm.js'
 import { telegramParts, deliverPublication } from '../src/services/telegramPublication.js'
 import { TeamModel } from '../src/models/Team.js'
 import { UserModel } from '../src/models/User.js'
@@ -114,7 +114,7 @@ test('stream list uses current membership, unexpired access and selected flow on
   await assert.rejects(teamProPresenterScreen(43, input))
 })
 
-test('user filters require access, apply to totals and results, logs exclude private fields', async t => {
+test('user filters require access, apply to totals and results', async t => {
   const access = { telegramId: 42, role: 'admin' as const, permissions: ['users.view' as const], bootstrap: false, active: true }
   const params = new URLSearchParams('kind=users&group=without')
   await assert.rejects(directory({ ...access, permissions: [] }, params), { status: 403 })
@@ -129,5 +129,61 @@ test('user filters require access, apply to totals and results, logs exclude pri
   params.set('group', 'with')
   await directory(access, params)
   assert.deepEqual(find.mock.calls[1].arguments[0].telegramId, { $in: [42] })
-  assert.deepEqual(auditDetails({ flowNumber: 10, password: 'hidden', previousValue: 'secret' }), ['Поток · 10'])
+})
+
+test('ProPresenter web confirms status, keeps closed streams and assigns only the selected team', async t => {
+  const { ProPresenterRenewalCampaignModel } = await import('../src/models/ProPresenterRenewal.js')
+  const { ProPresenterWaitlistModel } = await import('../src/models/ProPresenterWaitlist.js')
+  const { adminGetStream, adminGetTeamsInStream } = await import('../src/services/adminPanel.service.js')
+  Object.assign(process.env, {
+    BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
+    PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test',
+  })
+  const admin = { id: 42, first_name: 'Admin' }
+  const stream = { flowNumber: 7, capacity: 30, status: 'active', email: 'test@example.org', password: 'hidden' }
+  const team = { _id: 'a'.repeat(24), name: 'Команда', ownerId: 55, members: [], save: async () => {},
+    subscriptions: new Map([['propresenter', { status: 'active', meta: { flowNumber: 2 } }]]) }
+  const members = () => team.subscriptions.get('propresenter')?.meta.flowNumber === 7 ? [team] : []
+  t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  t.mock.method(ProPresenterStreamModel, 'find', () => ({ sort: async () => [stream] }))
+  t.mock.method(ProPresenterStreamModel, 'findOne', async () => stream)
+  const update = t.mock.method(ProPresenterStreamModel, 'findOneAndUpdate', async (filter, patch) => {
+    assert.deepEqual(filter, { flowNumber: 7 })
+    assert.deepEqual(Object.keys(patch.$set), ['status'])
+    return Object.assign(stream, patch.$set)
+  })
+  t.mock.method(ProPresenterRenewalCampaignModel, 'findOne', () => ({ sort: async () => null }))
+  t.mock.method(ProPresenterDeviceModel, 'find', () => ({ sort: async () => [] }))
+  t.mock.method(ProPresenterWaitlistModel, 'updateMany', async () => ({}))
+  t.mock.method(auditLogService, 'createLog', async () => {})
+  t.mock.method(TeamModel, 'countDocuments', async () => members().length)
+  t.mock.method(TeamModel, 'findById', async id => id === team._id ? team : null)
+  t.mock.method(TeamModel, 'find', () => Object.assign(members(), { select: () => ({ lean: async () => [] }) }))
+  t.mock.method(UserModel, 'find', () => ({ select: () => ({ lean: async () => [] }) }))
+  t.mock.method(UserModel, 'findOne', async () => null)
+  const listing = () => webFlow(api, admin, { entry: 'streams' })
+  const list = await listing()
+  const card = await webFlow(api, admin, { token: list.token, action: list.proStreams!.rows[0].index })
+  const click = (step: typeof card, kind: string, extra = {}) => webFlow(api, admin,
+    { token: step.token, action: step.buttons.find(b => b.kind === kind)!.index, ...extra })
+  await assert.rejects(click(card, 'toggle'), /Подтверди/)
+  assert.equal(update.mock.callCount(), 0)
+  const closed = await click(card, 'toggle', { active: false })
+  assert.equal(closed.proStream?.active, false)
+  assert.equal((await adminGetStream(7))?.status, 'closed')
+  await assert.rejects(click(card, 'toggle', { active: false }), { status: 409 })
+  const again = await listing()
+  assert.equal(again.proStreams!.rows[0].active, false)
+  const detail = await webFlow(api, admin, { token: again.token, action: again.proStreams!.rows[0].index })
+  const opened = await click(detail, 'toggle', { active: true })
+  assert.equal(opened.proStream?.active, true)
+  const teams = await click(opened, 'teams')
+  await assert.rejects(click(teams, 'addteam', { teamId: 'invalid' }), /Выбери команду/)
+  await assert.rejects(click(teams, 'addteam', { teamId: team._id }), { status: 409 })
+  const result = await click(teams, 'addteam', { teamId: team._id, previousFlow: 2 })
+  assert.equal(result.buttons.filter(b => b.streamRow).length, 1)
+  assert.equal((await adminGetTeamsInStream(7)).length, 1)
+  const access = { telegramId: 11, role: 'admin' as const, permissions: ['streams.view' as const], bootstrap: false, active: true }
+  await assert.rejects(directory(access, new URLSearchParams('kind=streamTeams&q=test')), { status: 403 })
+  await assert.rejects(webFlow(api, { ...admin, id: 11 }, { entry: 'streams' }), { status: 403 })
 })

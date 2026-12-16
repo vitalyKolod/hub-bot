@@ -1521,6 +1521,10 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
   const completedRenewal = await ProPresenterRenewalCampaignModel.findOne({ flowNumber, status: 'completed' }).sort({ completedAt: -1 })
   const devices = await listFlowDevices(flowNumber)
   const web = webNavigation.getStore()
+  if (web) web.proStream = {
+    view: 'card', number: flowNumber, active: s.status === 'active',
+    teams: teamCount, users: userCount, devices: devices.length,
+  }
   if (web) web.fields = {
     title: 'Поток №' + flowNumber, product: 'propresenter', permission: 'streams.edit',
     rows: [
@@ -1529,11 +1533,7 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
       { label: 'Ссылка на чат', value: s.chatLink || '—', callback: apCb('stream', flowNumber, 'edit', 'chatLink') },
       { label: 'Вместимость', value: String(s.capacity || 30), callback: apCb('stream', flowNumber, 'edit', 'capacity') },
       { label: 'Действует до', value: formatDate(s.expiresAt), callback: apCb('stream', flowNumber, 'date') },
-      { label: 'Команды', value: String(teamCount) },
-      { label: 'Пользователи', value: String(userCount) },
-      { label: 'Устройства', value: devices.length + (devices.length ? ' · ' + devices.map(d => d.name).join(', ') : '') },
       { label: 'ID чата для опроса', value: String(s.chatId || 'Не привязан') },
-      { label: 'Статус', value: s.status === 'active' ? 'Активен' : 'Закрыт' },
     ],
   }
 
@@ -1619,6 +1619,14 @@ async function showStreamTeamsMenu(ctx: Context, flowNumber: number, campaignId?
   const ui = webNavigation.getStore()
   const showProfiles = ui && ctx.from && await hasAdminPermission(ctx.from.id, 'users.view')
   if (ui) ui.streamRows = {}
+  if (ui && !campaignId) {
+    const stream = await ap.adminGetStream(flowNumber)
+    if (!stream) throw new Error('Поток не найден')
+    ui.proStream = {
+      view: 'teams', number: flowNumber, active: stream.status === 'active',
+      teams: teams.length, users: userIds.length, capacity: stream.capacity || 30,
+    }
+  }
   for (const t of teams) {
     const owner = await ap.adminGetUser(t.ownerId)
     const label = `👥 ${t.name} (${owner?.fio || t.ownerId})`

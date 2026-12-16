@@ -83,25 +83,6 @@ export async function paymentRows(access: ResolvedAdminAccess) {
     teamName: names.get(p.teamId),
   }))
 }
-export function auditDetails(metadata: Record<string, unknown> = {}) {
-  const fields: Record<string, string> = {
-    ticketId: 'Обращение', source: 'Источник', oldRole: 'Прежняя роль', newRole: 'Новая роль',
-    permission: 'Право', delivered: 'Доставлено в Telegram', failed: 'Ошибок доставки',
-    teamName: 'Команда', productName: 'Продукт', deviceName: 'Устройство', flowNumber: 'Поток',
-    teamMemberCount: 'Участников', field: 'Поле', previousStatus: 'Было', status: 'Статус',
-    method: 'Способ оплаты', result: 'Результат', change: 'Изменение', role: 'Роль',
-    amount: 'Сумма', attempts: 'Попыток', operation: 'Операция',
-  }
-  if (typeof metadata.newValue === 'boolean' && metadata.permission)
-    fields.newValue = 'Доступ'
-  return Object.entries(fields).flatMap(([key, label]) => {
-    const value = metadata[key]
-    if (typeof value === 'boolean') return [label + ' · ' + (value ? 'Включён' : 'Выключен')]
-    return (typeof value === 'string' && value.trim() || typeof value === 'number')
-      ? [label + ' · ' + String(value).slice(0, 120)] : []
-  })
-}
-
 export async function directory(access: ResolvedAdminAccess, params: URLSearchParams) {
   const kind = params.get('kind'),
     page = Math.max(0, Math.min(100000, Number.parseInt(params.get('page') || '0', 10) || 0))
@@ -144,7 +125,9 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     ])
     return { items, total, size }
   }
-  if (kind === 'teams' && access.permissions.includes('teams.view')) {
+  const streamSearch = kind === 'streamTeams' && access.permissions.includes('streams.edit') &&
+    access.permissions.includes('streams.view')
+  if (streamSearch || (kind === 'teams' && access.permissions.includes('teams.view'))) {
     const search = term
       ? {
           $or: [
@@ -154,6 +137,21 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
           ],
         }
       : {}
+    if (streamSearch) {
+      const teams = await TeamModel.find(search).sort({ name: 1, _id: 1 }).skip(skip).limit(size + 1)
+        .select('name ownerId subscriptions.propresenter.status subscriptions.propresenter.meta.flowNumber')
+      const owners = access.permissions.includes('users.view') ? await peopleMap(teams.map(t => t.ownerId)) : null
+      return {
+        more: teams.length > size,
+        items: teams.slice(0, size).map(team => {
+          const sub = team.subscriptions.get('propresenter')
+          return {
+            id: team.id, name: team.name, owner: owners?.get(team.ownerId)?.fio,
+            flow: sub?.status === 'active' ? Number(sub.meta?.flowNumber) || undefined : undefined,
+          }
+        }),
+      }
+    }
     const now = new Date()
     const active = TEAM_PRODUCT_IDS.map(id => ({
       ['subscriptions.' + id + '.status']: 'active',
@@ -213,7 +211,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     }
     const stats = params.has('days') || params.has('from') ? await auditActivity(query, params) : null
     const [logs, total] = await Promise.all([
-      AuditLogModel.find({ ...query, ...stats?.filter }).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(size).lean(),
+      AuditLogModel.find({ ...query, ...stats?.filter }).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(size).select('-metadata').lean(),
       stats?.total ?? AuditLogModel.countDocuments(query),
     ])
     const names = await peopleMap(logs.flatMap((l) => [l.actorTelegramId || 0, l.targetUserId || 0]))
@@ -221,9 +219,8 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
       size,
       total,
       activity: stats?.activity,
-      items: logs.map(({ metadata, ...l }) => ({
+      items: logs.map((l) => ({
         ...l,
-        details: auditDetails(metadata),
         title: TYPE_LABELS[l.type].title,
         actor: names.get(l.actorTelegramId || 0)?.fio,
         target: names.get(l.targetUserId || 0)?.fio,

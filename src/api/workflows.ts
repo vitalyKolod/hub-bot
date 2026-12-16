@@ -284,6 +284,15 @@ function serializeFields(flow: Workflow, buttons: Step['buttons']) {
   }
 }
 
+function streamAction(callback: string) {
+  if (callback.startsWith('dv:admin:')) return 'devices'
+  if (callback.startsWith('dv:aa:')) return 'addDevice'
+  if (callback.startsWith('dv:ad:')) return 'device'
+  if (callback.startsWith('pr:a:preview:')) return 'renew'
+  if (callback.startsWith('ap:collection:')) return 'collection'
+  return callback.match(/^ap:stream:\d+:(teams|toggle|addteam|delete)$/)?.[1]
+}
+
 export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<string, unknown>) {
   const uid = user.id
   if (!body || typeof body !== 'object') throw new WebError('Некорректный запрос')
@@ -332,7 +341,35 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     }
     // Only the current server-issued edit button can submit an inline value.
     const field = input.callback && flow.ui.fields?.rows.find(r => r.callback === input.callback)
-    if (input.callback?.match(/^ap:t:[a-f0-9]{24}:owner$/)) {
+    const stream = flow.ui.proStream
+    if (stream && input.callback === apCb('stream', stream.number, 'toggle')) {
+      const access = await getAdminAccess(uid)
+      if (stream.view !== 'card' || !access?.permissions.includes('streams.edit'))
+        throw new WebError('Недостаточно прав', 403)
+      if (body.active !== !stream.active) throw new WebError('Подтверди изменение статуса')
+      const { adminUpdateStream } = await import('../services/adminPanel.service.js')
+      // Apply the confirmed state, even if another admin has already changed it.
+      if (!await adminUpdateStream(stream.number, { status: body.active ? 'active' : 'closed' }))
+        throw new WebError('Поток не найден', 404)
+      input = { callback: apCb('stream', stream.number) }
+    } else if (stream && input.callback === apCb('stream', stream.number, 'addteam')) {
+      const access = await getAdminAccess(uid)
+      if (stream.view !== 'teams' || !access?.permissions.includes('streams.edit'))
+        throw new WebError('Недостаточно прав', 403)
+      if (typeof body.teamId !== 'string' || !/^[a-f0-9]{24}$/.test(body.teamId))
+        throw new WebError('Выбери команду')
+      const previous = body.previousFlow ?? null
+      if (previous !== null && (typeof previous !== 'number' || !Number.isSafeInteger(previous)))
+        throw new WebError('Проверь исходный поток')
+      const { adminAddTeamToStream, StreamAssignmentError } = await import('../services/adminPanel.service.js')
+      try {
+        await adminAddTeamToStream(body.teamId, stream.number, uid, previous)
+      } catch (error) {
+        if (error instanceof StreamAssignmentError) throw new WebError(error.message, 409)
+        throw error
+      }
+      input = { callback: apCb('stream', stream.number, 'teams') }
+    } else if (input.callback?.match(/^ap:t:[a-f0-9]{24}:owner$/)) {
       const card = flow.ui.card
       const access = await getAdminAccess(uid)
       if (card?.kind !== 'team' || input.callback !== 'ap:t:' + card.id + ':owner' ||
@@ -375,6 +412,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     delete flow.ui.accessGroups
     delete flow.ui.fields
     delete flow.ui.streamRows
+    delete flow.ui.proStream
     delete flow.ui.proStreams
     delete flow.ui.yandex
     // The Telegram runtime is optional for API reads and loads only for interactive flows.
@@ -411,6 +449,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       deleteUser: flow.ui.deleteUser,
       ...serializeAccess(flow.ui, buttons),
       fields: serializeFields(flow, buttons),
+      proStream: flow.ui.proStream,
       proStreams: serializeStreams(flow.ui, buttons),
       yandex: serializeYandex(flow.ui, buttons),
       pagination: flow.step.pagination,
@@ -432,8 +471,11 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       buttons: buttons.map(({ text, url, callback_data, permission, additionalPermission }, index) => ({
         pickRecipient: order?.product === 'add_member' && needsRecipient(callback_data),
         ...(callback_data && { streamRow: flow.ui.streamRows?.[callback_data] }),
+        ...(flow.ui.proStream?.view === 'devices' && callback_data?.startsWith('dv:ad:') &&
+          { subtitle: flow.ui.proStream.names[index] }),
         permission, additionalPermission,
-        kind: flow.ui.deleteUser && callback_data
+        kind: flow.ui.proStream && callback_data ? streamAction(callback_data)
+          : flow.ui.deleteUser && callback_data
           ? callback_data.endsWith(':del:yes') ? 'confirmDelete' : 'cancelDelete'
           : callback_data?.startsWith('y360:') && !flow.ui.card
           ? callback_data.split(':')[1]

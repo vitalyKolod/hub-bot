@@ -939,30 +939,39 @@ export async function adminGetStreamOccupancy(flowNumber: number): Promise<numbe
   })
 }
 
+export class StreamAssignmentError extends Error {}
+
 /** Посадить команду в поток: копирует email/password/chatLink/дату из справочника потоков */
 export async function adminAddTeamToStream(
   teamId: string,
   flowNumber: number,
-  adminTelegramId?: number
+  adminTelegramId?: number,
+  expectedFlow?: number | null
 ) {
   const stream = await ProPresenterStreamModel.findOne({ flowNumber })
-  if (!stream) throw new Error('Поток не найден')
+  if (!stream) throw new StreamAssignmentError('Поток не найден')
 
   const team = await TeamModel.findById(teamId)
-  if (!team) throw new Error('Команда не найдена')
+  if (!team) throw new StreamAssignmentError('Команда не найдена')
 
   const already = toPlainSub(team.subscriptions.get('propresenter'))
   const alreadyInThisStream =
     already?.status === 'active' && Number(already?.meta?.flowNumber) === flowNumber
 
+  if (expectedFlow !== undefined) {
+    const current = already?.status === 'active' ? Number(already.meta?.flowNumber) || null : null
+    if (alreadyInThisStream || current !== expectedFlow)
+      throw new StreamAssignmentError('Поток команды изменился. Найди команду заново.')
+  }
+
   if (!alreadyInThisStream && stream.status !== 'active') {
-    throw new Error('Поток закрыт — сначала открой его ("🟢 Открыть поток")')
+    throw new StreamAssignmentError('Поток закрыт — сначала открой его ("🟢 Открыть поток")')
   }
 
   if (!alreadyInThisStream) {
     const occupancy = await adminGetStreamOccupancy(flowNumber)
     if (occupancy >= (stream.capacity || 30)) {
-      throw new Error(`В потоке уже максимум команд (${stream.capacity})`)
+      throw new StreamAssignmentError(`В потоке уже максимум команд (${stream.capacity})`)
     }
   }
 
