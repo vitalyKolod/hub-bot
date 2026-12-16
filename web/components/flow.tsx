@@ -1,5 +1,6 @@
 'use client'
 import { TeamMark } from './team-mark'
+import { RenewalList, type RenewalGroup } from './renewal-list'
 import { ProStreamPanel, type ProStream } from './pro-stream-panel'
 import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
@@ -83,6 +84,7 @@ type Step = {
   accessGroups?: { label: string; options: { label: string; enabled: boolean; index: number }[] }[]
   yandex?: YandexView
   proStream?: ProStream
+  renewalGroups?: RenewalGroup[]
   proStreams?: ProStreamList
   deleteUser?: { id: number; name: string; owned: number; memberships: number }
   card?: AdminCard
@@ -597,6 +599,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                   <StepText step={access && mode === 'text' ? { ...step,
                     text: step.text.replace('Отправьте Telegram ID пользователя.', 'Найди пользователя по нику, имени или Telegram ID.') } : step} />
                 )}
+                {step.renewalGroups && <RenewalList groups={step.renewalGroups}/>}
                 {step.media === 'video' ? (
                   <LessonMedia key={step.token} token={step.token} />
                 ) : (

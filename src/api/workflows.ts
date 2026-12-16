@@ -412,6 +412,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     delete flow.ui.accessGroups
     delete flow.ui.fields
     delete flow.ui.streamRows
+    delete flow.ui.renewalGroups
     delete flow.ui.proStream
     delete flow.ui.proStreams
     delete flow.ui.yandex
@@ -449,6 +450,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       deleteUser: flow.ui.deleteUser,
       ...serializeAccess(flow.ui, buttons),
       fields: serializeFields(flow, buttons),
+      renewalGroups: flow.ui.renewalGroups,
       proStream: flow.ui.proStream,
       proStreams: serializeStreams(flow.ui, buttons),
       yandex: serializeYandex(flow.ui, buttons),

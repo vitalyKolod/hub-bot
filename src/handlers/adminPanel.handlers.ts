@@ -35,7 +35,7 @@ import {
   ADMIN_MANAGEMENT_ICONS,
 } from '../constants/admin-panel.js'
 import * as ap from '../services/adminPanel.service.js'
-import { getActiveRenewalForFlow, getRenewalCampaign, reconcileRenewalDevices, renewalListsText, renewalStats, renewalDecisionsFinal, setRenewalTargetDate, changeCompletedRenewalDate, completeRenewal, reopenRenewal, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
+import { getActiveRenewalForFlow, getRenewalCampaign, reconcileRenewalDevices, renewalListGroups, renewalListsText, renewalStats, renewalDecisionsFinal, setRenewalTargetDate, changeCompletedRenewalDate, completeRenewal, reopenRenewal, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
 import { ProPresenterRenewalCampaignModel, ProPresenterRenewalSeatModel } from '../models/ProPresenterRenewal.js'
 import { listFlowDevices, listTeamDevices, DEVICE_ICON } from '../services/proPresenterDevice.service.js'
 import { SUPPORT_GROUP_ID } from '../config/env.js'
@@ -1443,6 +1443,16 @@ async function showRenewalCollection(ctx: Context, campaignId: string) {
   if (campaign.status === 'active') await reconcileRenewalDevices(campaign)
   const seats = await ProPresenterRenewalSeatModel.find({ campaignId })
   const stats = renewalStats(seats)
+  const web = webNavigation.getStore()
+  if (web) {
+    const owners = new Map<number, string>()
+    if (seats.length && ctx.from && await hasAdminPermission(ctx.from.id, 'users.view')) {
+      const ids = [...new Set(seats.map(seat => seat.ownerId))]
+      const people = await UserModel.find({ telegramId: { $in: ids } }).select('telegramId fio').lean()
+      for (const person of people) if (person.fio) owners.set(person.telegramId, person.fio)
+    }
+    web.renewalGroups = renewalListGroups(seats, owners)
+  }
   const text = [
     `📡 Поток №${campaign.flowNumber} · ${campaign.status === 'completed' ? 'сбор завершён' : 'сбор идёт'}`,
     `Текущая дата потока: ${formatDate((await ap.adminGetStream(campaign.flowNumber))?.expiresAt)}`,
@@ -1454,7 +1464,7 @@ async function showRenewalCollection(ctx: Context, campaignId: string) {
     `👎 Не продлевают: ${stats.no}`,
     `🤷 Без ответа: ${stats.silent}`,
     campaign.status === 'active' && renewalDecisionsFinal(stats) ? '✅ Все решения приняты. Подтверди дату, чтобы завершить сбор.' : '',
-    '', renewalListsText(campaign, seats),
+    ...(web ? [] : ['', renewalListsText(campaign, seats)]),
   ].join('\n').slice(0, 4000)
   const kb = new InlineKeyboard()
   if (campaign.status === 'active' && stats.total > 0) kb.text(renewalDecisionsFinal(stats) ? '✅ Подтвердить дату и завершить' : '✅ Завершить сбор досрочно', apCb('collection', campaignId, 'finish')).row()

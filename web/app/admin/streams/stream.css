@@ -45,3 +45,11 @@
   .pro-controls .pro-delete { margin:0; }
   .pro-subhead .accent-button { width:100%; min-height:44px; }
 }
+.renewal-list { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; overflow-wrap:anywhere; }
+.renewal-list .searchbox { background:#202020; }
+.renewal-list .searchbox svg { flex:none; }
+.renewal-list .searchbox button { display:grid; place-items:center; min-width:32px; min-height:40px; }
+.renewal-list [role=status]:empty { display:none; }
+.renewal-list ul { display:grid; gap:5px; margin-top:5px; }
+.renewal-list li { color:#d5d5d5; line-height:1.55; }
+.renewal-list mark { background:#ffb579; color:#211104; border-radius:3px; }
