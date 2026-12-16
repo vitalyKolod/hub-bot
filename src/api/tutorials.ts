@@ -1,6 +1,6 @@
 import type { Api } from 'grammy'
 import { TutorialLessonModel, TutorialTopicModel } from '../models/Tutorial.js'
-import { createTopic, moveLesson, moveTopic, createLesson, getLesson, getTopic, listLessons, listTopics } from '../services/tutorial.service.js'
+import { deleteLesson, deleteTopic, createTopic, moveLesson, moveTopic, createLesson, getLesson, getTopic, listLessons, listTopics } from '../services/tutorial.service.js'
 import { WebError } from './client.js'
 import type { supportUploads } from './supportUploads.js'
 
@@ -80,6 +80,10 @@ export async function changeTutorial(body: Record<string, unknown>) {
   }
   if (action !== 'create') {
     if (typeof id !== 'string' || !/^[a-f0-9]{24}$/.test(id)) throw new WebError('Проверь данные')
+    if (action === 'delete') {
+      await (topic ? deleteTopic : deleteLesson)(id)
+      return { ok: true }
+    }
     if (action === 'move' && (direction === 1 || direction === -1)) {
       await (topic ? moveTopic : moveLesson)(id, direction)
       return { ok: true }

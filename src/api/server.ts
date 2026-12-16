@@ -14,7 +14,7 @@ import http from 'node:http'
 import https from 'node:https'
 import { webFlow, streamFile, workflowMedia, uploadedFile } from './workflows.js'
 import { Api } from 'grammy'
-import { auditLogService } from '../services/auditLog.service.js'
+import { auditLogService, recordOperationalEvent } from '../services/auditLog.service.js'
 import { reviewAction, reviewQueue, syncPayment } from './review.js'
 import { communityUrl } from '../config/community.js'
 import { PRODUCTS } from '../config/products.js'
@@ -247,7 +247,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, { data: await publication(news[1]) })
       if (path === '/api/admin/announcements' && request.method === 'POST') {
         if (!adminRequired('broadcasts.send')) return
-        return sendJson(response, 201, { data: await publish(uid, await readJson(request, 4_000_000)) })
+        return sendJson(response, 201, { data: await publish(uid, await readJson(request, 4_000_000), telegram) })
       }
       const params = new URL(request.url!, 'http://localhost').searchParams
       if ((path === '/api/admin/analytics' || path === '/api/admin/analytics/details') && request.method === 'GET') {
@@ -313,16 +313,22 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       if (statusMatch && request.method === 'POST') {
         const admin = statusMatch[1] === 'admin/support'
         if (admin && !adminRequired('support.reply')) return
-        if (
-          !admin &&
-          (statusMatch[3] !== 'close' || !(await SupportTicketModel.exists({ _id: statusMatch[2], userId: uid })))
-        )
+        if (!admin && !(await SupportTicketModel.exists({ _id: statusMatch[2], userId: uid })))
           throw new WebError('Обращение недоступно', 403)
         const ticket =
           statusMatch[3] === 'close'
             ? await closeSupportTicket(telegram, statusMatch[2], admin ? 'admin' : 'user')
-            : await reopenSupportTicket(telegram, statusMatch[2], uid)
+            : await reopenSupportTicket(telegram, statusMatch[2], uid, admin ? 'admin' : 'user')
+                .catch(error => {
+                  if (error?.code === 11000) throw new WebError('Сначала заверши текущее обращение', 409)
+                  throw error
+                })
         if (!ticket) throw new WebError('Статус уже изменился', 409)
+        await recordOperationalEvent({
+          type: statusMatch[3] === 'close' ? 'support.closed' : 'support.reopened',
+          actorType: admin ? 'admin' : 'user', actorTelegramId: uid, targetUserId: ticket.userId,
+          metadata: { ticketId: statusMatch[2], source: 'web' }, notify: false,
+        })
         return sendJson(response, 200, { data: serializeSupportTicket(ticket) })
       }
       if ((path === '/api/admin/sidebar' || path === '/api/me/sidebar') && request.method === 'POST') {

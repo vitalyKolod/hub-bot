@@ -83,6 +83,25 @@ export async function paymentRows(access: ResolvedAdminAccess) {
     teamName: names.get(p.teamId),
   }))
 }
+export function auditDetails(metadata: Record<string, unknown> = {}) {
+  const fields: Record<string, string> = {
+    ticketId: 'Обращение', source: 'Источник', oldRole: 'Прежняя роль', newRole: 'Новая роль',
+    permission: 'Право', delivered: 'Доставлено в Telegram', failed: 'Ошибок доставки',
+    teamName: 'Команда', productName: 'Продукт', deviceName: 'Устройство', flowNumber: 'Поток',
+    teamMemberCount: 'Участников', field: 'Поле', previousStatus: 'Было', status: 'Статус',
+    method: 'Способ оплаты', result: 'Результат', change: 'Изменение', role: 'Роль',
+    amount: 'Сумма', attempts: 'Попыток', operation: 'Операция',
+  }
+  if (typeof metadata.newValue === 'boolean' && metadata.permission)
+    fields.newValue = 'Доступ'
+  return Object.entries(fields).flatMap(([key, label]) => {
+    const value = metadata[key]
+    if (typeof value === 'boolean') return [label + ' · ' + (value ? 'Включён' : 'Выключен')]
+    return (typeof value === 'string' && value.trim() || typeof value === 'number')
+      ? [label + ' · ' + String(value).slice(0, 120)] : []
+  })
+}
+
 export async function directory(access: ResolvedAdminAccess, params: URLSearchParams) {
   const kind = params.get('kind'),
     page = Math.max(0, Math.min(100000, Number.parseInt(params.get('page') || '0', 10) || 0))
@@ -96,8 +115,17 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     return searchPeople(term)
   }
   if (kind === 'users' && access.permissions.includes('users.view')) {
+    const membership = filter === 'with' || filter === 'without'
+      ? await TeamModel.aggregate<{ _id: number }>([
+          { $project: { ids: { $setUnion: [['$ownerId'], { $map: {
+            input: { $filter: { input: '$members', as: 'm', cond: { $eq: [{ $ifNull: ['$$m.status', 'active'] }, 'active'] } } },
+            as: 'm', in: '$$m.telegramId',
+          } }] } } },
+          { $unwind: '$ids' }, { $group: { _id: '$ids' } },
+        ]) : null
     const query = {
       reg: 'done',
+      ...(membership && { telegramId: { [filter === 'with' ? '$in' : '$nin']: membership.map(row => row._id) } }),
       ...(term
         ? {
             $or: [
@@ -185,7 +213,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     }
     const stats = params.has('days') || params.has('from') ? await auditActivity(query, params) : null
     const [logs, total] = await Promise.all([
-      AuditLogModel.find({ ...query, ...stats?.filter }).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(size).select('-metadata').lean(),
+      AuditLogModel.find({ ...query, ...stats?.filter }).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(size).lean(),
       stats?.total ?? AuditLogModel.countDocuments(query),
     ])
     const names = await peopleMap(logs.flatMap((l) => [l.actorTelegramId || 0, l.targetUserId || 0]))
@@ -193,8 +221,9 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
       size,
       total,
       activity: stats?.activity,
-      items: logs.map((l) => ({
+      items: logs.map(({ metadata, ...l }) => ({
         ...l,
+        details: auditDetails(metadata),
         title: TYPE_LABELS[l.type].title,
         actor: names.get(l.actorTelegramId || 0)?.fio,
         target: names.get(l.targetUserId || 0)?.fio,

@@ -1,3 +1,6 @@
+import type { Api } from 'grammy'
+import { deliverPublication, telegramParts } from '../services/telegramPublication.js'
+import { recordOperationalEvent } from '../services/auditLog.service.js'
 import { parsePublication } from './publication.js'
 import { createHash } from 'node:crypto'
 import { invitationNotices } from './teamInvitations.js'
@@ -35,7 +38,7 @@ export async function publication(id: string) {
   if (!item?.content) throw new WebError('Публикация недоступна', 404)
   return item.content
 }
-export async function publish(uid: number, body: { content?: unknown; kind?: unknown; title?: unknown; text?: unknown }) {
+export async function publish(uid: number, body: { content?: unknown; kind?: unknown; title?: unknown; text?: unknown; telegram?: boolean; requestId?: string }, api?: Api) {
   const rich = body?.content === undefined ? undefined : parsePublication(body.content)
   const title = typeof body?.title === 'string' ? body.title.trim() : '',
     text = rich?.text ?? (typeof body?.text === 'string' ? body.text.trim() : '')
@@ -43,7 +46,27 @@ export async function publish(uid: number, body: { content?: unknown; kind?: unk
     throw new WebError('Проверь заголовок и текст')
   const kind = body.kind ?? 'update'
   if (kind !== 'update' && kind !== 'broadcast') throw new WebError('Проверь тип публикации')
-  await Announcement.create({ title, text, author: uid, kind, rich: !!rich, content: rich?.content })
+  const send = body.telegram === true
+  if (send && (!api || !rich || !body.requestId)) throw new WebError('Проверь настройки отправки в Telegram')
+  if (body.requestId !== undefined && (typeof body.requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.requestId)))
+    throw new WebError('Открой редактор заново')
+  const parts = send && rich ? telegramParts(rich.content, title, kind === 'update') : undefined
+  if (parts && parts.messages.length > 3) throw new WebError('Слишком много длинных ссылок для Telegram. Перенеси их в кнопки.')
+  const recipients = send ? await UserModel.distinct('telegramId', { reg: 'done' }) : []
+  const id = body.requestId && createHash('sha256').update(uid + ':' + body.requestId).digest('hex').slice(0, 24)
+  try {
+    await Announcement.create({ ...(id && { _id: id }), title, text, author: uid, kind, rich: !!rich, content: rich?.content })
+  } catch (error) {
+    if (id && (error as { code?: number }).code === 11000) return { ok: true }
+    throw error
+  }
+  const log = (counts?: { delivered: number; failed: number }) => recordOperationalEvent({
+    type: 'admin.publication', actorType: 'admin', actorTelegramId: uid, notify: false,
+    metadata: { operation: title, result: send ? 'ХАБ и Telegram' : 'ХАБ', ...counts },
+  })
+  if (api && parts) {
+    void deliverPublication(api, recipients, parts).then(log)
+  } else void log()
   void notifyDevices(null, title, '/?inbox=1').catch(() => console.warn('Push unavailable'))
   return { ok: true }
 }
@@ -79,7 +102,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
     invitations,
   ] = await Promise.all([
     Read.findOne({ uid }).lean(),
-    crm ? [] : Announcement.find().sort({ _id: -1 }).limit(8).lean(),
+    crm ? [] : Announcement.find().sort({ createdAt: -1, _id: -1 }).limit(8).lean(),
     crm ? [] : PaymentModel.find({ userId: uid })
       .select('status productId updatedAt teamId amount currency rejectionReason')
       .sort({ updatedAt: -1 })

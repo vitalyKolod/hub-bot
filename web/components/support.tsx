@@ -359,9 +359,10 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
   const { query: tickets, top, pagination } = usePagedList<Conversation>(base(admin), { q, category, status })
   useSupportSeen(tickets.isSuccess)
   const open = tickets.data?.openId
+  const end = useAction()
   const list = tickets.data?.items || []
   return (
-    <div className={admin ? 'stack' : 'dashboard'}>
+    <div className={admin ? 'stack' : 'dashboard ticket-home'}>
       <section className="card panel">
         <h2>
           <MessageCircle />
@@ -412,9 +413,15 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
       {!admin && (
         <div className="card panel stack">
           {!tickets.data ? <div className="skeleton h-32" /> : open ? (
-            <Link className="accent-button" href={'/support/' + open + (consultation ? '?consultation=1' : '')}>
-              Продолжить диалог
-            </Link>
+            <>
+              <Link className="accent-button" href={'/support/' + open + (consultation ? '?consultation=1' : '')}>
+                Продолжить диалог
+              </Link>
+              <Confirm title="Завершить текущий диалог?" description="Переписка останется в истории. Откроется форма нового обращения."
+                run={() => end.mutate({ path: base(false) + '/' + open + '/close' })}>
+                <button className="secondary-button" disabled={end.isPending}>Новое обращение</button>
+              </Confirm>
+            </>
           ) : topics.data ? (
             <NewTicket key={String(consultation)} consultation={consultation} topics={topics.data} go={(id) => router.push('/support/' + id)} />
           ) : topics.error ? (
@@ -881,7 +888,10 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
             {!open && <ClosedNotice ticket={t} admin={admin} />}
           </div>
         </div>
-        {!open && !admin && <Link className="new-chat" href="/support">Новое обращение</Link>}
+        {!open && !admin && <div className="chat-resume">
+          <button type="button" className="accent-button" onClick={action} disabled={change.isPending}>Продолжить диалог</button>
+          <Link className="new-chat" href="/support">Новое обращение</Link>
+        </div>}
         {open && canReply && attachment && <AttachmentDialog file={attachment.file} initial={attachment.caption}
           busy={send.isPending} error={send.error?.message || warning}
           cancel={() => {

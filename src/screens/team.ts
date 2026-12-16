@@ -4,7 +4,7 @@ import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
 import { getTeamById, hasActiveTeamSubscription } from '../services/team.service.js'
 import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
-import { DEVICE_ICON } from '../services/proPresenterDevice.service.js'
+import { DEVICE_ICON, listFlowDevices } from '../services/proPresenterDevice.service.js'
 import { propData } from '../services/teamFlows.js'
 import { UserModel } from '../models/User.js'
 import { getProduct } from '../config/products.js'
@@ -79,10 +79,38 @@ export async function teamScreen(userId: number, input: string | { teamId: strin
   return { photo: './public/my-teams.png', caption: message.caption, caption_entities: message.caption_entities, keyboard: kb }
 }
 
-export async function teamProPresenterScreen(userId: number, teamId: string, ctx?: { api: any }): Promise<ScreenView> {
+export async function teamProPresenterScreen(userId: number, input: string, ctx?: { api: any }): Promise<ScreenView> {
+  const [teamId, requested, pageText] = input.split('.')
   const { team, byProduct } = await data(teamId, userId)
   const prop = team.subscriptions.get('propresenter')
   const { devices, streams, expiryByFlow, nextExpiry } = await propData(teamId, prop)
+  const visible = streams.filter(stream => {
+    const number = stream.flowNumber
+    const expiry = expiryByFlow.get(number)
+    const paid = devices.some(device => device.flowNumber === number && device.paidThrough && device.paidThrough.getTime() > Date.now())
+    return stream.status === 'active' && expiry && expiry.getTime() > Date.now() &&
+      (paid || (active(prop) && Number(prop?.meta?.flowNumber) === number))
+  })
+  const devicePage = (number: number, page = 0) => packCb({
+    a: 'open', s: 'team_propresenter', p: [teamId, number, page].join('.'),
+  })
+  if (requested !== undefined) {
+    const number = Number(requested)
+    if (!visible.some(stream => stream.flowNumber === number)) throw new Error('Поток недоступен')
+    const rows = await listFlowDevices(number)
+    const pages = Math.max(1, Math.ceil(rows.length / 9))
+    const page = Math.min(pages - 1, Math.max(0, Number.parseInt(pageText, 10) || 0))
+    const names = rows.slice(page * 9, page * 9 + 9).map((device, index) =>
+      (page * 9 + index + 1) + '. ' + device.name.replace(/\s+/g, ' ').slice(0, 80))
+    const kb = new InlineKeyboard()
+    if (page) kb.text('Предыдущие', devicePage(number, page - 1))
+    if (page + 1 < pages) kb.text('Следующие', devicePage(number, page + 1))
+    kb.row().text('К устройствам команды', packCb({ a: 'open', s: 'team_propresenter', p: teamId }))
+    return { photo: './public/team-propresenter.png', keyboard: kb,
+      caption: ['Поток №' + number, 'Активные устройства · ' + rows.length,
+        pages > 1 ? 'Страница ' + (page + 1) + ' из ' + pages : '',
+        names.join('\n') || 'Активных устройств пока нет.'].filter(Boolean).join('\n\n') }
+  }
   const meta = prop?.meta as { flowNumber?: number; chatLink?: string; email?: string; password?: string } | undefined
   const canShowAccess = (expiry?: Date | null) => expiry && new Date(expiry).getTime() > Date.now()
   const hasActiveFlow = [...expiryByFlow.values()].some(date => date && new Date(date).getTime() > Date.now()) || (active(prop) && !!meta?.flowNumber)
@@ -108,6 +136,7 @@ export async function teamProPresenterScreen(userId: number, teamId: string, ctx
   const message = header(team.name).bold('⛪ ПОДПИСКИ\n\n').expandableBlockquote(quote)
   const kb = new InlineKeyboard()
   if (devices.length || ['active', 'expired'].includes(prop?.status || '')) kb.text('УСТРОЙСТВА', packCb({ a: 'open', s: 'devices', p: teamId })).icon(DEVICE_ICON).row()
+  for (const stream of visible) kb.text('Все устройства потока №' + stream.flowNumber, devicePage(stream.flowNumber)).icon(DEVICE_ICON).row()
   const links = new Map<number, string>()
   for (const stream of streams) if (canShowAccess(expiryByFlow.get(stream.flowNumber)) && stream.chatLink) links.set(stream.flowNumber, stream.chatLink)
   if (active(prop) && meta?.chatLink && meta.flowNumber && !links.has(meta.flowNumber)) links.set(meta.flowNumber, meta.chatLink)

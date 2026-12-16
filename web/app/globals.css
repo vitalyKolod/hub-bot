@@ -1643,6 +1643,9 @@ body:has(dialog[open]) {
   .desktop-tools.toolbar {
     display: none;
   }
+  body:has(.mobile-header .team-select) .page-heading .tools { display: none; }
+  .mobile-header .team-select { max-width:min(39vw,220px); padding:0 10px; gap:6px; min-height:42px; }
+  .mobile-header .team-select span { min-width:0; }
   .tools:has(.desktop-tools:only-child) {
     display: none;
   }
@@ -1650,7 +1653,8 @@ body:has(dialog[open]) {
 @media (min-width: 981px) {
   .page-heading { position: relative; }
   .page-heading > .backlink { min-height: 42px; margin-bottom: 6px; }
-  .backlink + .heading .desktop-tools { position: absolute; right: 0; top: 0; }
+  .backlink + .heading .tools { position: absolute; right: 0; top: 0; }
+  .page-heading:has(.tools) > .backlink { max-width: calc(100% - 350px); }
   .heading {
     flex-wrap: wrap;
   }
@@ -3700,3 +3704,24 @@ a[href="/support"] { --tone: var(--accent); }
 .invite-seat .between { gap: 8px; flex-wrap: wrap; }
 .invite-seat code { letter-spacing: .08em; }
 .invite-seat svg { flex-shrink: 0; color: var(--sky); }
+
+.chat-resume { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; padding:10px; }
+.chat-resume .new-chat { padding:10px 6px; }
+@media(max-width: 730px) {
+  .ticket-home > .stack { order:-1; }
+  .chat-resume { padding-inline:4px; }
+  .chat-resume .accent-button { font-size:12px; padding-inline:10px; }
+}
+
+.directory .returned-row { animation: directory-return 3.2s ease-out; }
+@keyframes directory-return { 0%,35% { background:#ff812e21; box-shadow:inset 3px 0 var(--accent); } }
+@media(prefers-reduced-motion: reduce) { .directory .returned-row { animation:none; border-left:3px solid var(--accent); } }
+
+.stream-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:14px 0; }
+.stream-metrics span { background:#ffffff07; padding:12px 4px; border-radius:12px; color:var(--muted); font-size:clamp(10px,2.7vw,13px); text-align:center; overflow-wrap:anywhere; }
+.stream-metrics b { display:block; font-size:21px; color:var(--accent); margin-bottom:4px; }
+
+@media(max-width: 410px) {
+  .mobile-header:has(.team-select) .brand span { display:none; }
+  .mobile-header .team-select { max-width:46vw; }
+}

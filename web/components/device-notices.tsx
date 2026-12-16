@@ -1,17 +1,38 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Bell, BellOff } from 'lucide-react'
 import { api } from '@/lib/api'
 import { post } from '@/lib/data'
 
-export function DeviceProvider() {
+type InstallEvent = Event & { prompt(): Promise<unknown> }
+const InstallContext = createContext<InstallEvent | null>(null)
+export function DeviceProvider({ children }: { children: ReactNode }) {
+  const [install, offer] = useState<InstallEvent | null>(null)
   useEffect(() => {
     if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/hub-sw.js').catch(() => {})
-    const capture = (event: Event) => event.preventDefault()
+    const capture = (event: Event) => {
+      event.preventDefault()
+      offer(event as InstallEvent)
+    }
+    const clear = () => offer(null)
     window.addEventListener('beforeinstallprompt', capture)
-    return () => window.removeEventListener('beforeinstallprompt', capture)
+    window.addEventListener('appinstalled', clear)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', capture)
+      window.removeEventListener('appinstalled', clear)
+    }
   }, [])
-  return null
+  return <InstallContext.Provider value={install}>{children}</InstallContext.Provider>
+}
+
+export function InstallApp() {
+  const prompt = useContext(InstallContext)
+  const [used, setUsed] = useState<InstallEvent | null>(null)
+  if (!prompt || prompt === used) return null
+  return <button className="secondary-button w-full" onClick={async () => {
+    setUsed(prompt)
+    await prompt.prompt()
+  }}>Установить ХАБ на устройство</button>
 }
 
 

@@ -34,7 +34,7 @@ export function Lessons({ preview, selected }: { preview?: boolean; selected?: s
   const progress = useAction()
   const [speed, setSpeed] = useState(1)
   const adminPreview = preview && me.permissions.includes('tutorials.view')
-  const program = adminPreview ? '/learning?preview=admin' : '/learning'
+  const program = adminPreview ? '/admin/lessons?preview=admin' : '/learning'
   const lessonHref = (id: string) => program + (adminPreview ? '&' : '?') + 'lesson=' + id
   const video = useRef<HTMLVideoElement>(null)
   const [playback, setPlayback] = useState({ id: '', chapter: -1, duration: 0 })

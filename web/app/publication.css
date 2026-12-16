@@ -105,3 +105,10 @@
   .letter-mini[data-slot] {padding:14px}
 }
 .letter-hint { color:#b3b3b7; font-size:12px; margin:0 4px; }
+
+.letter-telegram { display:flex; align-items:center; justify-content:space-between; gap:10px; text-align:left; font-size:14px; font-weight:650; min-height:42px; }
+.letter-telegram span { flex:none; width:42px; height:24px; padding:3px; border-radius:20px; background:#505054; }
+.letter-telegram span::before { content:''; display:block; width:18px; height:18px; border-radius:50%; background:#fff; }
+.letter-telegram[aria-checked=true] span { background:var(--accent); }
+.letter-telegram[aria-checked=true] span::before { margin-left:auto; }
+.letter-block > label { display:grid; gap:6px; font-size:13px; }

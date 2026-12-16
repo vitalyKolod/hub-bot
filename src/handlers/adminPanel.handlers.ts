@@ -604,12 +604,16 @@ async function showWaitlistBatch(ctx: Context, flowNumber: number) {
   const title = await ap.adminGetRequestBatchTitle(flowNumber)
   const canEdit = Boolean(ctx.from && await hasAdminPermission(ctx.from.id, 'requests.edit'))
   const kb = new InlineKeyboard()
+  const ui = webNavigation.getStore()
+  if (ui) ui.streamRows = {}
   let position = 0
   for (const entry of entries) {
     position += 1
     const team = await ap.adminGetTeam(entry.teamId)
     const label = team ? `👥 ${position}. ${team.name}` : `⚠️ ${position}. Команда не найдена`
-    kb.text(label.slice(0, 60), apCb('wt', entry.teamId, flowNumber)).row()
+    const callback = apCb('wt', entry.teamId, flowNumber)
+    if (ui?.streamRows && team) ui.streamRows[callback] = { name: team.name, seats: entry.deviceCount || 1 }
+    kb.text(label.slice(0, 60), callback).row()
   }
 
   if (count >= capacity) {
@@ -1612,10 +1616,17 @@ async function showStreamTeamsMenu(ctx: Context, flowNumber: number, campaignId?
   ])
 
   const kb = new InlineKeyboard()
+  const ui = webNavigation.getStore()
+  const showProfiles = ui && ctx.from && await hasAdminPermission(ctx.from.id, 'users.view')
+  if (ui) ui.streamRows = {}
   for (const t of teams) {
     const owner = await ap.adminGetUser(t.ownerId)
     const label = `👥 ${t.name} (${owner?.fio || t.ownerId})`
-    kb.text(label.slice(0, 60), campaignId ? apCb('ct', campaignId, t._id.toString()) : apCb('stream', flowNumber, 'team', t._id.toString())).row()
+    const callback = campaignId ? apCb('ct', campaignId, t._id.toString()) : apCb('stream', flowNumber, 'team', t._id.toString())
+    if (ui?.streamRows) ui.streamRows[callback] = {
+      name: t.name, ...(showProfiles && { personId: t.ownerId, owner: owner?.fio || 'Владелец' }),
+    }
+    kb.text(label.slice(0, 60), callback).row()
   }
   if (!campaignId) kb.text('➕ Добавить команду в поток', apCb('stream', flowNumber, 'addteam')).row()
   kb.text(campaignId ? '‹ К сбору' : '‹ К потоку', campaignId ? apCb('collection', campaignId) : apCb('stream', flowNumber))

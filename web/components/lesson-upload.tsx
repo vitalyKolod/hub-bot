@@ -2,16 +2,27 @@ import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, UploadCloud } from 'lucide-react'
 import { api } from '@/lib/api'
-import { post } from '@/lib/data'
+import { post, useAction } from '@/lib/data'
 import { LessonMedia } from './flow'
-import { Choice } from './controls'
+import { Choice, Confirm } from './controls'
 import { useToast } from './toast'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
-import type { Lesson } from './lessons'
+import type { Lesson, Topic } from './lessons'
 import { Timecodes, type Chapter } from './timecodes'
 import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
 import { Progress } from './ui/progress'
+
+export function DeleteMaterial({ item, close, disabled }: { item: Topic | Lesson; close: () => void; disabled: boolean }) {
+  const remove = useAction(close)
+  const topic = 'lessons' in item
+  const label = topic ? 'Удалить тему' : 'Удалить урок'
+  return <Confirm title={label + ' «' + item.title + '»?'}
+    description={topic && item.lessons.length ? 'Все уроки этой темы тоже будут удалены. Отменить удаление нельзя.' : 'Отменить удаление нельзя.'}
+    run={() => remove.mutate({ path: '/api/admin/tutorials/change', body: { kind: topic ? 'topic' : 'lesson', id: item.id, action: 'delete' } })}>
+    <button type="button" className="text-sm text-red-400" disabled={disabled || remove.isPending}>{label}</button>
+  </Confirm>
+}
 
 type Props = {
   topics: { id: string; title: string }[]
@@ -194,6 +205,7 @@ function UploadForm({ lesson, topics, topicId, onSaved, setBusy }: Props & { onS
       {save.error && <p role="alert">{save.error.message}</p>}
     </fieldset>
       <div className="lesson-tools">
+        {lesson && <DeleteMaterial item={lesson} close={onSaved} disabled={save.isPending} />}
         {lesson ? <button className="accent-button" disabled={disabled || save.isPending}>Сохранить</button> : <>
         <button className="secondary-button" disabled={disabled || save.isPending}>В черновики</button>
         <button className="accent-button" value="publish" disabled={disabled || save.isPending}>Опубликовать</button></>}

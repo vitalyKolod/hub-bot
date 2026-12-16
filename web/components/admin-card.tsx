@@ -225,14 +225,20 @@ export function FieldList({ data, busy, save }: {
   data: DetailFields; busy: boolean; save: (index: number, value?: string) => void
 }) {
   const { me } = useHub()
+  const stream = data.product === 'propresenter' && data.permission === 'streams.edit'
+  const metrics = stream ? data.rows.filter(row => ['Команды', 'Пользователи', 'Устройства'].includes(row.label)) : []
   return <section className="record-card">
     <div className="record-heading">
       {data.personId ? <UserAvatar id={data.personId} name={data.product ? data.rows[0]?.value : data.title} /> :
         data.product && <ProductIcon id={data.product} />}
       <strong>{data.title}</strong>
     </div>
+    {metrics.length > 0 && <div className="stream-metrics">
+      {metrics.map(row => <span key={row.label}><b>{row.value.split(' · ')[0]}</b>{row.label}</span>)}
+    </div>}
     <dl className="record-fields">
       {data.rows.map((row, i) => {
+        if (metrics.includes(row)) return null
         const Icon = marks[row.label] || Tag
         return <Fragment key={i}>
           <dt><Icon />{row.label}</dt>

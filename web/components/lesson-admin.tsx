@@ -3,12 +3,12 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { TopicIcon } from './topic-icon'
 import { LessonOrder } from './lesson-order'
-import { ChevronDown, Pencil, Plus, Video, FileText, Settings2, Clock, Eye } from 'lucide-react'
+import { ChevronDown, Pencil, Plus, Video, FileText, Clock, Eye } from 'lucide-react'
 import { count, useAction, useData, useHub } from '@/lib/data'
 import { Heading } from './dashboard'
 import { EmptyState, ErrorState } from './ui'
-import { FlowButton, LessonMedia } from './flow'
-import { LessonUpload } from './lesson-upload'
+import { LessonMedia } from './flow'
+import { DeleteMaterial, LessonUpload } from './lesson-upload'
 import type { Topic, Lesson } from './lessons'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Input } from './ui/input'
@@ -35,10 +35,13 @@ function Editor({ item }: { item?: Topic }) {
         const fields = Object.fromEntries(new FormData(event.currentTarget))
         save.mutate({ path, body: { ...fields, kind, id: item?.id, action: item ? 'edit' : 'create' } })
       }}>
+        {item && <div className="flex items-center gap-3"><TopicIcon title={item.title} />
+          <strong>{count(item.lessons.length, ['урок', 'урока', 'уроков'])}</strong></div>}
         <label>Название<Input required pattern=".*\S.*" maxLength={80} name="title" defaultValue={item?.title} /></label>
         <label>Описание<Textarea maxLength={850} name="description" rows={4} defaultValue={item?.description} /></label>
         {save.error && <p role="alert">{save.error.message}</p>}
         <button className="accent-button" disabled={save.isPending}>{save.isPending ? 'Сохраняем…' : 'Сохранить'}</button>
+        {item && <DeleteMaterial item={item} close={() => toggle(false)} disabled={save.isPending} />}
       </form>
     </DialogContent>
   </Dialog>
@@ -80,10 +83,7 @@ export function LessonAdmin({ initialEdit }: { initialEdit?: string }) {
     <div className="lesson-tools">
       {edit && topics.length > 0 && <LessonUpload main topics={topics} topicId={topics[0].id} />}
       {edit && <Editor />}
-      <FlowButton entry="lessons" label="Управление" trigger={
-        <button title="Управление" aria-label="Управление" className="lesson-icon"><Settings2 size={18} /></button>
-      } />
-      <Link href="/learning?preview=admin" className="textlink"><Eye size={16}/>Как видят ученики</Link>
+      <Link href="/admin/lessons?preview=admin" className="textlink"><Eye size={16}/>Как видят ученики</Link>
     </div>
     {catalog.isLoading ? <div className="skeleton h-64" />
       : !catalog.data ? <ErrorState retry={catalog.refetch} message={catalog.error?.message} />

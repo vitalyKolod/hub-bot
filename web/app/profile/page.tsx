@@ -1,5 +1,6 @@
 'use client'
 import { UserAvatar } from '@/components/user-avatar'
+import { InstallApp, DeviceNotices } from '@/components/device-notices'
 import { Logout } from '@/components/login'
 import { Input } from '@/components/ui/input'
 import { UserRound, PanelsTopLeft, ChevronRight } from 'lucide-react'
@@ -24,6 +25,8 @@ export default function Profile() {
             <strong>{teams.length}</strong>
           </div>
           <Link className="menu-settings" href="/profile/menu"><PanelsTopLeft size={20} />Настроить меню<ChevronRight size={17} /></Link>
+          <InstallApp />
+          <DeviceNotices />
           <Logout />
         </section>
         <form

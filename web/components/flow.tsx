@@ -1,4 +1,5 @@
 'use client'
+import { TeamMark } from './team-mark'
 import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
 import { SubscriptionPrices } from './subscription-prices'
@@ -47,6 +48,16 @@ const actionIcons: Record<string, typeof Pencil> = {
 }
 function AdminOption({ option, busy, run }: { option: Option; busy: boolean; run: () => void }) {
   const title = clean(option.text)
+  const row = option.streamRow
+  if (row) return <button className="admin-option" disabled={busy} onClick={run}>
+    <span>
+      {row.owner ? <UserAvatar id={row.personId} name={row.owner} /> : <TeamMark name={row.name} />}
+      <span className="grid gap-1 text-left"><strong>{row.name}</strong>
+        <small className="muted">{row.owner || (row.seats ? 'Мест · ' + row.seats : 'Команда')}</small>
+      </span>
+    </span>
+    <ChevronRight size={18} />
+  </button>
   const Icon = actionIcons[option.kind || ''] ||
     (/^(✏|Изменить|Редактировать)/iu.test(option.text) ? Pencil :
       /^(➕|Добавить|Создать)/iu.test(option.text) ? Plus :
@@ -238,6 +249,7 @@ function clean(text: string) {
 }
 function deviceLabel(text: string) {
   const label = clean(text).trim()
+  if (/^Все устройства потока/.test(label)) return <><Monitor size={17} />{label}</>
   if (/^устройства$/i.test(label)) return <><Monitor size={17} />Управление устройствами</>
   if (/^Заменить устройство/i.test(label)) return <><RefreshCw size={17} />{label}</>
   if (/^Отказаться от устройства/i.test(label)) return <><MinusCircle size={17} />{label}</>

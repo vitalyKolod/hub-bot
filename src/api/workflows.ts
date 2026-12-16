@@ -374,6 +374,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     delete flow.ui.rolePicker
     delete flow.ui.accessGroups
     delete flow.ui.fields
+    delete flow.ui.streamRows
     delete flow.ui.proStreams
     delete flow.ui.yandex
     // The Telegram runtime is optional for API reads and loads only for interactive flows.
@@ -430,6 +431,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       spoilers,
       buttons: buttons.map(({ text, url, callback_data, permission, additionalPermission }, index) => ({
         pickRecipient: order?.product === 'add_member' && needsRecipient(callback_data),
+        ...(callback_data && { streamRow: flow.ui.streamRows?.[callback_data] }),
         permission, additionalPermission,
         kind: flow.ui.deleteUser && callback_data
           ? callback_data.endsWith(':del:yes') ? 'confirmDelete' : 'cancelDelete'
