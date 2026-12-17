@@ -1,15 +1,27 @@
 'use client'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink } from 'lucide-react'
 import { api } from '@/lib/api'
-import { telegramWebApp } from '@/lib/telegram'
+import { telegramAppLink, telegramWebApp } from '@/lib/telegram'
 import { useToast } from './toast'
+
+const freshFor = 5000
 
 export function useTelegramContact(id: number, enabled: boolean) {
   const path = '/api/telegram/' + id
   return useQuery({
     queryKey: [path], enabled, retry: false, refetchOnWindowFocus: false,
-    queryFn: () => api<{ username?: string | null; url: string }>(path),
+    staleTime: freshFor, refetchInterval: false,
+    queryFn: async ({ signal }) => {
+      const timeout = AbortSignal.timeout(6000)
+      try {
+        return await api<{ username?: string | null; url: string }>(path, { signal: AbortSignal.any([signal, timeout]) })
+      } catch (error) {
+        if (timeout.aborted) throw new Error('Telegram долго отвечает. Попробуй ещё раз.')
+        throw error
+      }
+    },
   })
 }
 
@@ -18,19 +30,57 @@ export function TelegramContact({ id, username, className = 'textlink', refresh 
 }) {
   const contact = useTelegramContact(id, refresh)
   const toast = useToast()
+  const opening = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [fallback, setFallback] = useState<string>()
+  useEffect(() => {
+    if (!fallback) return
+    const reset = () => setFallback(undefined)
+    const timer = window.setTimeout(reset, freshFor)
+    document.addEventListener('visibilitychange', reset)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', reset)
+    }
+  }, [fallback])
+  // Reuse only a recent ID lookup, never the username from the directory.
+  const fresh = () => contact.isSuccess && Date.now() - contact.dataUpdatedAt < freshFor
+  const prepare = () => {
+    if (!fresh() && !contact.isFetching) void contact.refetch({ cancelRefetch: false })
+  }
   const handle = contact.data?.username === undefined ? username : contact.data.username
-  return <a className={className} href={'/telegram/' + id} target="_blank" rel="noreferrer"
+  const web = fallback && contact.isSuccess && fallback === contact.data.url
+  return <a className={className} href={web ? fallback : '/telegram/' + id} target="_blank" rel="noreferrer"
     title={'Открыть Telegram · ID ' + id}
+    onPointerEnter={prepare} onFocus={prepare} aria-busy={busy}
     onClick={async event => {
-      const app = telegramWebApp()
-      if (!app?.initData) return
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      if (web && fresh()) {
+        setFallback(undefined)
+        return
+      }
       event.preventDefault()
-      if (contact.isFetching && !refresh) return
-      const result = await contact.refetch({ cancelRefetch: false })
-      if (result.error || !result.data) return toast(result.error?.message || 'Контакт недоступен')
-      if (app.openTelegramLink) app.openTelegramLink(result.data.url)
-      else window.location.assign(result.data.url)
+      if (opening.current) return
+      opening.current = true
+      try {
+        const app = telegramWebApp()
+        let url = fresh() ? contact.data?.url : undefined
+        if (!url) {
+          setBusy(true)
+          const result = await contact.refetch({ cancelRefetch: false })
+          if (result.error || !result.data) return toast(result.error?.message || 'Контакт недоступен')
+          url = result.data.url
+        }
+        if (app?.initData && app.openTelegramLink) return app.openTelegramLink(url)
+        const native = telegramAppLink(url)
+        if (!native || web) return window.location.assign(url)
+        setFallback(url)
+        window.location.assign(native)
+      } finally {
+        opening.current = false
+        setBusy(false)
+      }
     }}>
-    {children ?? <><span>{handle ? '@' + handle : 'Открыть Telegram'}</span><ExternalLink size={14}/></>}
+    {busy ? 'Открываем…' : web ? 'Открыть через t.me' : children ?? <><span>{handle ? '@' + handle : 'Открыть Telegram'}</span><ExternalLink size={14}/></>}
   </a>
 }

@@ -38,7 +38,7 @@ function StoryCard({ item, admin, latest }: { item: Story; admin?: boolean; late
   const remove = useAction()
   const path = '/api/announcements/' + item._id
   const story = useQuery({ queryKey: [path, item.updatedAt], enabled: item.rich && !!(latest || open || near),
-    queryFn: () => api<Publication>(path), staleTime: Infinity })
+    queryFn: () => api<Publication>(path), staleTime: Infinity, refetchInterval: false, refetchOnWindowFocus: false })
   const content: Publication | undefined = item.rich ? story.data :
     { order: ['title','message','cover','buttons'], message: [item.text], buttons: [] }
   const cover = content?.cover?.src || firstPhoto(content?.message || [])
@@ -84,7 +84,7 @@ export function NewsFeed({admin=false}:{admin?:boolean}) {
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => api<Feed>('/api/news?offset=' + pageParam, { signal }),
     getNextPageParam: (last, _, offset) => last.more ? offset + last.items.length : undefined,
-    refetchInterval: 60000,
+    staleTime: 10000, refetchInterval: 60000, refetchOnWindowFocus: true,
   })
   const items = Array.from(new Map(feed.data?.pages.flatMap(page => page.items.map(item => [item._id, item] as const))).values())
   return <main className="page">

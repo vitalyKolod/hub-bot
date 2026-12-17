@@ -10,7 +10,7 @@ import { Button } from './ui/button'
 import { REGEXP_ONLY_DIGITS } from 'input-otp'
 import { post } from '@/lib/data'
 import { HubError } from '@/lib/api'
-import { authHeader, telegramWebApp } from '@/lib/telegram'
+import { authHeader, telegramAppLink, telegramWebApp } from '@/lib/telegram'
 
 type Challenge = { url: string; expiresAt: string; issued: boolean }
 function refreshAccount(logout = false) {
@@ -219,6 +219,11 @@ function BrowserLogin() {
               } else {
                 tick(Date.now())
                 open(true)
+                const native = telegramAppLink(data.url)
+                if (native && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault()
+                  window.location.assign(native)
+                }
               }
             }}
           >

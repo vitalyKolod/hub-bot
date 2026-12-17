@@ -50,3 +50,10 @@ export function haptic(type:'selection'|'success'|'error'='selection') {
   if (!feedback) return
   try { if(type==='selection') feedback.selectionChanged(); else feedback.notificationOccurred(type) } catch { /* Unsupported clients are a no-op. */ }
 }
+
+// Accept only the public contact and bot start links returned by HUB.
+export function telegramAppLink(url: string) {
+  const match = /^https:\/\/t\.me\/([A-Za-z0-9_]+)(?:\?start=([A-Za-z0-9_-]+))?$/.exec(url)
+  if (!match) return null
+  return 'tg://resolve?domain=' + match[1] + (match[2] ? '&start=' + match[2] : '')
+}
