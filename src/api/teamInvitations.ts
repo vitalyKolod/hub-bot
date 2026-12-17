@@ -4,7 +4,6 @@ import { TeamInviteModel } from '../models/TeamInvite.js'
 import { TeamModel } from '../models/Team.js'
 import { UserModel } from '../models/User.js'
 import { releaseTargetedInvite } from '../services/teamInvite.service.js'
-import { hasActiveTeamSubscription } from '../services/team.service.js'
 import { WebError, type requireTeam } from './client.js'
 
 const active = () => ({
@@ -29,7 +28,6 @@ async function candidates(uid: number, input: unknown, excluded: number[]) {
 type Team = Awaited<ReturnType<typeof requireTeam>>
 
 export async function checkRecipient(team: Team, target: unknown, purchase = false) {
-  if (!hasActiveTeamSubscription(team)) throw new WebError('Продли подписку команды')
   if (typeof target !== 'number' || !Number.isSafeInteger(target) || target <= 0)
     throw new WebError('Выбери участника из списка')
   if (target === team.ownerId || team.members.some(m => m.telegramId === target))
@@ -63,7 +61,6 @@ export async function manageInvites(team: Awaited<ReturnType<typeof requireTeam>
     }))
   }
   if (body.action === 'search') {
-    if (!hasActiveTeamSubscription(team)) throw new WebError('Продли подписку команды')
     return candidates(uid, body.query, [uid, ...team.members.map(m => m.telegramId)])
   }
   const code = typeof body.code === 'string' ? body.code : ''
@@ -110,7 +107,7 @@ export async function invitationNotices(uid: number) {
       })
       continue
     }
-    const by = sender?.fio || sender?.username || 'Владелец команды'
+    const by = sender?.fio || sender?.username || 'Администратор команды'
     notices.push({ sourceId: String(slot._id), title: 'Приглашение в «' + team.name + '»', text: by + ' приглашает тебя в команду',
       teamName: team.name, inviter: by, inviteCode: slot.code, time: slot.updatedAt })
   }

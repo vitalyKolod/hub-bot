@@ -43,7 +43,7 @@ export async function reviewQueue(access: ResolvedAdminAccess) {
         ...item,
         kind: 'device',
         title: 'Замена устройства · ' + (valid ? old.name + ' на ' : '') + details,
-        blockedReason: valid ? undefined : 'В этом потоке больше нет устройства для замены. Заявку нужно отклонить, чтобы владелец команды мог подать новую.',
+        blockedReason: valid ? undefined : 'В этом потоке больше нет устройства для замены. Заявку нужно отклонить, чтобы администратор команды мог подать новую.',
       }
     }
     const action = { add: 'Добавить', release: 'Освободить', move: 'Перенести' }[r.action]

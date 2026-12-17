@@ -31,9 +31,9 @@ export async function registerDevice(uid: number, body: { endpoint?: string; key
   return true
 }
 
-export async function notifyDevices(uid: number | null, title: string, href: string) {
+export async function notifyDevices(uid: number | number[] | null, title: string, href: string) {
   if (!vapidDetails) return
-  const cursor = Device.find(uid === null ? {} : { uid }).lean().cursor()
+  const cursor = Device.find(uid === null ? {} : { uid: Array.isArray(uid) ? { $in: uid } : uid }).lean().cursor()
   await cursor.eachAsync(async device => {
     const { endpoint, p256dh, auth } = device
     try {

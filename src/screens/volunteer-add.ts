@@ -3,6 +3,7 @@
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 
+import { webNavigation } from '../state/ui.js'
 import { getProduct } from '../config/products.js'
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
@@ -10,7 +11,8 @@ import type { ScreenView } from '../core/render.js'
 export function addVolunteerScreen(userId: number, teamId: string): ScreenView {
   const kb = new InlineKeyboard()
 
-  kb.text(
+  if (!webNavigation.getStore()) kb.text('Выбрать участника', 'team:' + teamId + ':search').row()
+  else kb.text(
     'ОПЛАТИТЬ',
     packCb({
       a: 'pay_product',
@@ -30,32 +32,7 @@ export function addVolunteerScreen(userId: number, teamId: string): ScreenView {
     .plain('Как это работает:')
     .plain('\n\n')
 
-  let steps = new FormattedString('')
-
-  steps = steps
-    .emoji('1️⃣', '5188325338291122405')
-    .plain(' Вы оплачиваете добавление одного участника.\n\n')
-
-    .emoji('2️⃣', '5190877111505661578')
-    .plain(' После подтверждения оплаты бот пришлёт вам персональную ссылку-приглашение.\n\n')
-
-    .emoji('3️⃣', '5190668586548473202')
-    .plain(' Вы отправляете эту ссылку человеку, которого хотите добавить.\n\n')
-
-    .emoji('4️⃣', '5190528261376978203')
-    .plain(
-      ' Он переходит по ссылке, проходит короткую регистрацию (если ещё не регистрировался) и сразу попадает в вашу команду.'
-    )
-
-  message = message.blockquote(steps, true).plain('\n\n')
-
-  message = message
-    .emoji('⚠️', '5213181173026533794')
-    .bold('Важно:')
-    .plain(
-      ' ссылка одноразовая — после первого принятия она станет недействительной.'
-    )
-    .plain('\n\n')
+  message = message.plain('Выберите зарегистрированного пользователя ХАБа и оплатите место. После подтверждения оплаты приглашение будет доступно только выбранному участнику.\n\n')
 
   const item = getProduct('add_member')!
   const price = item.priceRub == null ? 'по договорённости' : item.priceRub.toLocaleString('ru-RU') + ' ₽'

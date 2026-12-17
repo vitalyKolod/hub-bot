@@ -28,7 +28,7 @@ test('only the current owner can transfer to an active member', async (t) => {
   }
   t.mock.method(TeamModel as any, 'findById', async () => team)
   t.mock.method(AuditLogModel as any, 'create', async (value: any) => value)
-  await assert.rejects(() => transferTeamOwnership('team-id', 99, 20), /только владелец/)
+  await assert.rejects(() => transferTeamOwnership('team-id', 99, 20), /только администратор/)
   await assert.rejects(() => transferTeamOwnership('team-id', 10, 30), /действующего участника/)
   assert.equal(team.ownerId, 10)
   await transferTeamOwnership('team-id', 10, 20)
@@ -39,7 +39,7 @@ test('only the current owner can transfer to an active member', async (t) => {
 test('generateTeamNameForUser follows all fallback rules and normalizes whitespace', () => {
   assert.equal(
     generateTeamNameForUser({ church: '  Спасение  ', city: ' ст.   Ханская ' }),
-    'Спасение · ст. Ханская'
+    'ст. Ханская, Спасение'
   )
   assert.equal(generateTeamNameForUser({ church: '\nСпасение\t' }), 'Спасение')
   assert.equal(generateTeamNameForUser({ city: '  Краснодар ' }), 'Команда · Краснодар')

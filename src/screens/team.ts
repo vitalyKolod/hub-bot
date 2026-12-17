@@ -2,7 +2,7 @@ import { FormattedString } from '@grammyjs/parse-mode'
 import { InlineKeyboard } from 'grammy'
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
-import { getTeamById, hasActiveTeamSubscription } from '../services/team.service.js'
+import { getTeamById } from '../services/team.service.js'
 import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
 import { DEVICE_ICON, listFlowDevices } from '../services/proPresenterDevice.service.js'
 import { propData } from '../services/teamFlows.js'
@@ -69,7 +69,7 @@ export async function teamScreen(userId: number, input: string | { teamId: strin
   const activeContentCount = PRODUCTS.filter(product => active(team.subscriptions.get(product.id))).length
   let contentQuote = new FormattedString('').emoji('🖥', '5373330964372004748').plain(' Контент для экранов\n\n').bold(`Подписок ${activeContentCount}/${PRODUCTS.length}\n`)
   for (const product of PRODUCTS) contentQuote = contentQuote.plain('\n').concat(productLine(product.name, product.icon, team.subscriptions.get(product.id), byProduct.get(product.id))).plain('\n')
-  const message = header(team.name).bold('⛪ ПОДПИСКИ\n\n').expandableBlockquote(propQuote).plain('\n\n━━━━━━━━━━━━━━\n').expandableBlockquote(contentQuote).plain('\n━━━━━━━━━━━━━━\n').bold('👑 Владелец\n').plain(`${owner?.fio || 'Не найден'}${team.ownerId === userId ? ' (ВЫ)' : ''}\n━━━━━━━━━━━━━━\n`).bold('Состав команды:\n').bold(`👥 Участников: ${team.members.length}`)
+  const message = header(team.name).bold('⛪ ПОДПИСКИ\n\n').expandableBlockquote(propQuote).plain('\n\n━━━━━━━━━━━━━━\n').expandableBlockquote(contentQuote).plain('\n━━━━━━━━━━━━━━\n').bold('👑 Администратор команды\n').plain(`${owner?.fio || 'Не найден'}${team.ownerId === userId ? ' (ВЫ)' : ''}\n━━━━━━━━━━━━━━\n`).bold('Состав команды:\n').bold(`👥 Участников: ${team.members.length}`)
   const kb = new InlineKeyboard()
   kb.text('ProPresenter', packCb({ a: 'open', s: 'team_propresenter', p: teamId })).icon('5251272469175631339').row()
   kb.text('КОНТЕНТ ДЛЯ ЭКРАНОВ', packCb({ a: 'open', s: 'team_content', p: teamId })).icon('5373330964372004748').row()
@@ -184,14 +184,18 @@ export async function teamMembersScreen(userId: number, input: string): Promise<
       .plain(`\n┗ Username: ${profile?.username ? `@${profile.username}` : 'Не указан'}`)
       .plain(`\n┗ ID: ${member.telegramId}\n`)
   }
-  const message = header(team.name).bold('👑 Владелец\n').plain(`${owner?.fio || 'Не найден'}${team.ownerId === userId ? ' (ВЫ)' : ''}\n━━━━━━━━━━━━━━\n`).expandableBlockquote(quote)
+  const message = header(team.name).bold('👑 Администратор команды\n').plain(`${owner?.fio || 'Не найден'}${team.ownerId === userId ? ' (ВЫ)' : ''}\n━━━━━━━━━━━━━━\n`).expandableBlockquote(quote)
   const kb = new InlineKeyboard()
   if (page > 0) kb.text('◀️ Предыдущие', packCb({ a: 'open', s: 'team_members', p: `${teamId}:${page - 1}` }))
   if (page < lastPage) kb.text('Следующие ▶️', packCb({ a: 'open', s: 'team_members', p: `${teamId}:${page + 1}` }))
   if (page > 0 || page < lastPage) kb.row()
-  if (team.ownerId === userId && hasActiveTeamSubscription(team)) kb.text('ДОБАВИТЬ УЧАСТНИКА', packCb({ a: 'open', s: 'add_volunteer', p: teamId })).icon('5258362837411045098').row()
+  if (team.ownerId === userId) kb.text('ДОБАВИТЬ УЧАСТНИКА', packCb({ a: 'open', s: 'add_volunteer', p: teamId })).icon('5258362837411045098').row()
   if (team.ownerId === userId && team.members.some(member => member.telegramId !== userId && member.status === 'active')) {
-    kb.text('ПЕРЕДАТЬ ВЛАДЕНИЕ', packCb({ a: 'open', s: 'owner_pick', p: teamId })).icon('6129805886383723340').row()
+    kb.text('ПЕРЕДАТЬ ПРАВА', packCb({ a: 'open', s: 'owner_pick', p: teamId })).icon('6129805886383723340').row()
+  }
+  if (team.ownerId === userId) {
+    kb.text('Изменить название', 'team:' + teamId + ':rename').row()
+    kb.text('Удалить команду', 'team:' + teamId + ':delete').row()
   }
   navigation(kb)
   return { photo: './public/my-teams.png', caption: message.caption, caption_entities: message.caption_entities, keyboard: kb }
@@ -200,7 +204,7 @@ export async function teamMembersScreen(userId: number, input: string): Promise<
 export async function teamOwnerTransferScreen(userId: number, input: string): Promise<ScreenView> {
   const [teamId, pageText] = input.split(':')
   const team = await getTeamById(teamId)
-  if (!team || team.ownerId !== userId) throw new Error('Передать владение может только владелец команды')
+  if (!team || team.ownerId !== userId) throw new Error('Передать права может только администратор команды')
   const members = team.members.filter(member => member.telegramId !== userId && member.status === 'active')
   const pageSize = 5
   const lastPage = Math.max(0, Math.ceil(members.length / pageSize) - 1)
@@ -218,18 +222,18 @@ export async function teamOwnerTransferScreen(userId: number, input: string): Pr
   if (page < lastPage) kb.text('Следующие ▶️', packCb({ a: 'open', s: 'owner_pick', p: `${teamId}:${page + 1}` }))
   if (page > 0 || page < lastPage) kb.row()
   kb.text('◀️ НАЗАД', packCb({ a: 'open', s: 'team_members', p: teamId }))
-  return { photo: './public/my-teams.png', caption: members.length ? 'Выберите участника, которому передать владение:' : 'Нет участников для передачи владения.', keyboard: kb }
+  return { photo: './public/my-teams.png', caption: members.length ? 'Выберите участника, которому передать права администратора:' : 'Нет участников для передачи прав администратора.', keyboard: kb }
 }
 
 export async function teamOwnerConfirmScreen(userId: number, input: string): Promise<ScreenView> {
   const [teamId, targetText] = input.split(':')
   const targetId = Number(targetText)
   const team = await getTeamById(teamId)
-  if (!team || team.ownerId !== userId) throw new Error('Передать владение может только владелец команды')
+  if (!team || team.ownerId !== userId) throw new Error('Передать права может только администратор команды')
   if (!team.members.some(member => member.telegramId === targetId && member.status === 'active')) throw new Error('Участник не найден')
   const target = await UserModel.findOne({ telegramId: targetId })
   const kb = new InlineKeyboard()
     .text('ПОДТВЕРДИТЬ ПЕРЕДАЧУ', packCb({ a: 'own', p: `${teamId}:${targetId}` })).icon('6129805886383723340').row()
     .text('◀️ НАЗАД', packCb({ a: 'open', s: 'owner_pick', p: teamId }))
-  return { photo: './public/my-teams.png', caption: `Передать владение командой «${team.name}» участнику ${target?.fio || targetId}? После передачи управлять командой сможет новый владелец.`, keyboard: kb }
+  return { photo: './public/my-teams.png', caption: `Передать права администратора команды «${team.name}» участнику ${target?.fio || targetId}? После передачи управлять командой сможет новый администратор.`, keyboard: kb }
 }

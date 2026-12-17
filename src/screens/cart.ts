@@ -11,7 +11,7 @@ export async function cartScreen(userId: number, teamId: string): Promise<Screen
 
   if (team?.ownerId !== userId) return {
     photo: './public/cart.png',
-    caption: 'Корзина доступна только владельцу команды.',
+    caption: 'Корзина доступна только администратору команды.',
     keyboard: new InlineKeyboard().text('◀️ Назад', packCb({ a: 'back' })),
   }
   const cart = await getOrCreateCart(teamId)

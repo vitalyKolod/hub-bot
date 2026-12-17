@@ -2,9 +2,9 @@
 import { disablePush } from './device-notices'
 
 import Image from 'next/image'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, ArrowUpRight, Clock3, LogOut, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Clock3, CircleCheck, CircleX, LoaderCircle, LogOut, ShieldCheck } from 'lucide-react'
 import { InputOTP, InputOTPGroup, InputOTPSlot } from './ui/input-otp'
 import { Button } from './ui/button'
 import { REGEXP_ONLY_DIGITS } from 'input-otp'
@@ -69,10 +69,22 @@ function BrowserLogin() {
   const [opened, open] = useState(false),
     [code, enter] = useState('')
   const [now, tick] = useState(() => Date.now())
+  const submitting = useRef(false)
+  const input = useRef<HTMLInputElement>(null)
   const check = useMutation({
-    mutationFn: () => post('/api/auth/verify', { code }),
-    onSuccess: () => refreshAccount(),
+    mutationFn: (code: string) => post('/api/auth/verify', { code }),
+    onError: () => { submitting.current = false },
   })
+  useEffect(() => {
+    if (check.isError) {
+      input.current?.focus({ preventScroll: true })
+      input.current?.select()
+    }
+    if (!check.isSuccess) return
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const timer = setTimeout(() => refreshAccount(), reduced ? 350 : 900)
+    return () => clearTimeout(timer)
+  }, [check.isError, check.isSuccess])
   const reset = useMutation({
     mutationFn: () => post('/api/auth/cancel'),
     onSuccess: () => {
@@ -83,9 +95,10 @@ function BrowserLogin() {
     },
   })
   const { data, refetch } = challenge
+  const locked = check.isPending || check.isSuccess || reset.isPending
   const waiting = opened || data?.issued
   const seconds = data ? Math.max(0, Math.ceil((Date.parse(data.expiresAt) - now) / 1000)) : 0
-  const expired = data && (seconds === 0 || (check.error instanceof HubError && check.error.status === 410))
+  const expired = data && !check.isPending && !check.isSuccess && (seconds === 0 || (check.error instanceof HubError && check.error.status === 410))
   useEffect(() => {
     if (!data || expired) return
     if (!waiting) {
@@ -112,35 +125,47 @@ function BrowserLogin() {
   if (waiting && data)
     return (
       <form
+        data-verification={check.status}
         onSubmit={(e) => {
           e.preventDefault()
-          if (code.length === 6 && !check.isPending) check.mutate()
+          if (code.length !== 6 || locked || submitting.current) return
+          submitting.current = true
+          check.mutate(code)
         }}
       >
         <button
           type="button"
           className="signin-back"
-          disabled={check.isPending || reset.isPending}
+          disabled={locked}
           onClick={() => reset.mutate()}
         >
           <ArrowLeft size={16} />
           Назад
         </button>
         <h2>Код из Telegram</h2>
-        <p>Нажми «Старт» в боте ХАБ. Если ты впервые здесь, заверши регистрацию. Бот пришлёт шесть цифр.</p>
+        <div className="signin-instructions" id="code-hint">
+          {check.error || reset.error ? (
+            <p role="alert"><CircleX aria-hidden size={19}/>{check.error?.message || reset.error?.message}</p>
+          ) : <p>Нажми «Старт» в боте ХАБ. Если ты впервые здесь, заверши регистрацию. Бот пришлёт шесть цифр.</p>}
+        </div>
         <InputOTP
+          ref={input}
+          aria-describedby="code-hint"
+          aria-invalid={check.isError}
+          containerClassName="signin-code"
           pushPasswordManagerStrategy="none"
           aria-label="Код из Telegram"
           autoFocus
           autoComplete="one-time-code"
           maxLength={6}
           value={code}
-          disabled={check.isPending}
+          disabled={locked}
           pattern={REGEXP_ONLY_DIGITS}
           pasteTransformer={(text) => text.replace(/\D/g, '')}
           onChange={(v) => {
+            if (submitting.current || reset.isPending) return
             enter(v)
-            check.reset()
+            if (check.isError) check.reset()
           }}
         >
           <InputOTPGroup>
@@ -149,13 +174,15 @@ function BrowserLogin() {
             ))}
           </InputOTPGroup>
         </InputOTP>
-        {(check.error || reset.error) && <p role="alert">{check.error?.message || reset.error?.message}</p>}
         <Button
           type="submit"
           className="signin-primary"
-          disabled={code.length !== 6 || check.isPending || reset.isPending}
+          aria-live="polite"
+          aria-busy={check.isPending}
+          disabled={code.length !== 6 || locked}
         >
-          {check.isPending ? 'Проверяем…' : 'Войти в ХАБ'}
+          {check.isSuccess ? <><CircleCheck aria-hidden/>Код подтверждён</> :
+            check.isPending ? <><LoaderCircle aria-hidden/>Проверяем…</> : 'Войти в ХАБ'}
         </Button>
         <div className="between signin-time">
           <a href={data.url} target="_blank" rel="noreferrer">

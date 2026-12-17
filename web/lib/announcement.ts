@@ -19,3 +19,13 @@ export function linkAllowed(value: string) {
     return /^https?:\/\//i.test(value) && !url.username && !url.password && value.length <= 2048
   } catch { return false }
 }
+
+export type Audience =
+  | { mode: 'everyone' }
+  | { mode: 'stream'; service: 'propresenter' | 'yandex_360'; stream: string }
+  | { mode: 'any' | 'only' | 'all'; products: string[] }
+
+export type AudienceOptions = {
+  products: { id: string; name: string; content: boolean }[]
+  streams: Record<'propresenter' | 'yandex_360', { id: string; name: string }[]>
+}

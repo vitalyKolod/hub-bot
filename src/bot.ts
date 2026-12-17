@@ -1,3 +1,4 @@
+import { canContact, syncUsername } from './services/telegramContact.js'
 import { isLibrarySender, syncPack } from './services/contentLibrary.service.js'
 import { pendingLogin } from './services/browserLogin.service.js'
 import { sendLoginCode, hubKeyboard } from './handlers/browserLogin.js'
@@ -38,6 +39,7 @@ import { buildAdminKeyboard } from './flows/registration/admin.js'
 import dotenv from 'dotenv'
 import { getOrCreateUser } from './services/user.service.js'
 import { activateVolunteer } from './services/volunteer.service.js'
+import { handleTeamTools, handleTeamInput } from './handlers/teamTools.js'
 import { UserModel } from './models/User.js'
 import { runReminders, runYandex360Reminders } from './services/reminder.service.js'
 dotenv.config()
@@ -64,7 +66,6 @@ import {
   activateTeamSubscription,
   rejectTeamSubscription,
   getTeamById,
-  hasActiveTeamSubscription,
   isOwner,
   transferTeamOwnership,
 } from './services/team.service.js'
@@ -221,6 +222,7 @@ export type MyContext = Context &
     // }
     waitingForReceipt?: boolean
     volunteerId?: number
+    teamInput?: { id: string; kind: 'rename' | 'search' }
     waitingForVolunteer?: boolean
     editingField?: 'fio' | 'city' | 'church' | 'prop_stream_no' | 'screens_end_date'
 
@@ -500,6 +502,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
   )
 
   bot.use(async (ctx, next) => {
+    if (ctx.message?.text?.startsWith('/') && ctx.session) ctx.session.teamInput = undefined
     if (ctx.chat?.type === 'private' && ctx.message?.text?.startsWith('/') && ctx.session.supportDraft) {
       ctx.session.supportDraft = undefined
       ctx.session.inSupportMode = false
@@ -507,9 +510,24 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     return next()
   })
 
+  if (channel === 'telegram') bot.use(async (ctx, next) => {
+    if (ctx.chat?.type === 'private' && ctx.from && ctx.from.id === ctx.chat.id)
+      await syncUsername(ctx.from.id, ctx.from.username).catch(() => console.warn('Username update failed'))
+    return next()
+  })
+
   bot.command('start', async (ctx) => {
     const payload = ctx.match
     const userId = ctx.from.id
+    if (typeof payload === 'string' && payload.startsWith('dm_')) {
+      if (channel !== 'telegram' || ctx.chat.type !== 'private') return
+      const target = Number(/^dm_([1-9]\d{0,15})$/.exec(payload)?.[1])
+      if (!await canContact(userId, target)) return ctx.reply('Контакт недоступен.')
+      const contact = await UserModel.findOne({ telegramId: target }).select('fio').lean()
+      return ctx.reply([contact?.fio, 'ID ' + target].filter(Boolean).join(' · '), {
+        reply_markup: new InlineKeyboard().url('Открыть профиль', 'tg://user?id=' + target),
+      })
+    }
     const ticket = typeof payload === 'string' && payload.startsWith('web_') ? payload.slice(4) : null
     if (ticket !== null) {
       if (channel !== 'telegram' || ctx.chat.type !== 'private') return
@@ -558,22 +576,13 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
 
         await ctx.reply(reasonText[check.reason] || '❌ Приглашение недействительно.')
         // не return — продолжаем обычный /start ниже
+      } else if (profile.reg === 'done') {
+        await UserModel.updateOne({ telegramId: userId }, { pendingInviteCode: code })
+        goTo(userId, 'team_invite')
+        await renderScreen(ctx, userId, 'team_invite', code, { forceNew: true })
+        return
       } else {
-        await UserModel.updateOne(
-          { telegramId: userId },
-          { pendingInviteCode: code },
-          { upsert: true }
-        )
-
-        // 👇 НОВОЕ: если человек уже зарегистрирован — сразу показываем приглашение
-        const profile = await getOrCreateUser(userId)
-        if (profile.reg === 'done') {
-          goTo(userId, 'team_invite')
-          await renderScreen(ctx, userId, 'team_invite', code, { forceNew: true })
-          return
-        }
-        // если ещё не зарегистрирован — падаем ниже, в обычный онбординг,
-        // код уже сохранён и всплывёт после завершения регистрации
+        await ctx.reply('Сначала зарегистрируйтесь в ХАБе. Затем попросите администратора команды выбрать вас в списке участников.')
       }
     }
 
@@ -696,6 +705,12 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
   // ====================== CALLBACK QUERY ======================
   bot.on('callback_query:data', async (ctx) => {
     const data = ctx.callbackQuery.data
+    ctx.session.teamInput = undefined
+    if (channel === 'telegram' && data.startsWith('team:')) {
+      await handleTeamTools(ctx, data)
+      await ctx.answerCallbackQuery().catch(() => {})
+      return
+    }
     if (data.startsWith('chat_access:')) {
       await ctx.answerCallbackQuery({ text: 'Откройте экран команды заново — кнопки чатов обновились.', show_alert: true })
       return
@@ -893,8 +908,8 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     }
 
     if (data === 'confirm_registration') {
+      await ack()
       await handleConfirmRegistration(ctx, userId)
-      await ctx.answerCallbackQuery()
       return
     }
 
@@ -1178,9 +1193,9 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
         await transferTeamOwnership(teamId, userId, Number(targetText))
         goTo(userId, 'team_members', teamId)
         await renderScreen(ctx, userId, 'team_members', teamId)
-        await ctx.answerCallbackQuery({ text: 'Владение передано' })
+        await ctx.answerCallbackQuery({ text: 'Права администратора переданы' })
       } catch (error) {
-        await ctx.answerCallbackQuery({ text: error instanceof Error ? error.message : 'Не удалось передать владение', show_alert: true })
+        await ctx.answerCallbackQuery({ text: error instanceof Error ? error.message : 'Не удалось передать права администратора', show_alert: true })
       }
       return
     }
@@ -1234,14 +1249,6 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
 
         if (!team || team.ownerId !== userId) {
           await ctx.answerCallbackQuery({ text: 'Нет прав для этой команды', show_alert: true })
-          return
-        }
-
-        if (!hasActiveTeamSubscription(team)) {
-          await ctx.answerCallbackQuery({
-            text: 'Сначала приобретите подписку для команды',
-            show_alert: true,
-          })
           return
         }
       }
@@ -1394,12 +1401,12 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     await ack()
 
     if (parsed.a === 'add_volunteer_contact') {
-      await ctx.reply('Нажмите на кнопку ниже и выберите волонтёра:', {
+      await ctx.reply('Нажмите на кнопку ниже и выберите участника:', {
         reply_markup: {
           keyboard: [
             [
               {
-                text: '📱 Выбрать волонтера',
+                text: '📱 Выбрать участника',
                 request_users: {
                   request_id: 1,
                   user_is_bot: false, // не боты
@@ -1518,6 +1525,10 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
       return
     }
 
+    if (ctx.session.teamInput) {
+      await handleTeamInput(ctx, ctx.message.text)
+      return
+    }
     if (profile.inputMode === INPUT_MODES.CREATE_TEAM) {
       await handleCreateTeamText(ctx, userId)
       return
@@ -1589,10 +1600,10 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     const volunteerTelegramId = shared.users[0].user_id
 
     // Дальше твоя логика
-    const volunteer = await getOrCreateUser(volunteerTelegramId)
+    const volunteer = await UserModel.findOne({ telegramId: volunteerTelegramId })
 
-    if (volunteer.reg !== 'done') {
-      await ctx.reply('❌ Волонтёр ещё не прошёл регистрацию в боте')
+    if (volunteer?.reg !== 'done') {
+      await ctx.reply('❌ Участник ещё не прошёл регистрацию в боте')
       return
     }
 
@@ -1601,7 +1612,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     const check = await canAddVolunteer(ctx.from.id, volunteerTelegramId)
 
     if (!check.ok) {
-      await ctx.reply(`❌ ${check.reason || 'Нельзя добавить этого волонтёра'}`)
+      await ctx.reply(`❌ ${check.reason || 'Нельзя добавить этого участника'}`)
       return
     }
 
@@ -1612,7 +1623,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
       volunteerId: volunteerTelegramId,
     }
 
-    await ctx.reply(`✅ Волонтёр выбран: ${volunteer.fio || 'Без имени'}\n\nПереходим к оплате...`)
+    await ctx.reply(`✅ Участник выбран: ${volunteer.fio || 'Без имени'}\n\nПереходим к оплате...`)
 
     // 👉 переход в оплату
     goTo(ctx.from.id, 'payment')

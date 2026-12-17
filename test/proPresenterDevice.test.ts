@@ -15,7 +15,7 @@ test('only the team owner may request an additional device', async (t) => {
   let created = false
   t.mock.method(ProPresenterDeviceRequestModel as any, 'create', async () => { created = true })
 
-  await assert.rejects(createDeviceRequest({ action: 'add', teamId, requesterId: 11, deviceName: 'MacBook', toFlow: 2 }), /только владелец/)
+  await assert.rejects(createDeviceRequest({ action: 'add', teamId, requesterId: 11, deviceName: 'MacBook', toFlow: 2 }), /только администратор/)
   assert.equal(created, false)
 })
 

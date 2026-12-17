@@ -278,10 +278,10 @@ export class AuditLogService {
         '👥 <b>Команда</b>',
         metadataLine('Название', metadata.teamName),
         `Team ID: <code>${escapeHtml(log.targetTeamId)}</code>`,
-        metadataLine('Владелец', metadata.teamOwnerFio),
-        metadataLine('Username владельца', ownerUsername),
+        metadataLine('Администратор', metadata.teamOwnerFio),
+        metadataLine('Username администратора', ownerUsername),
         metadata.teamOwnerTelegramId
-          ? `ID владельца: <code>${escapeHtml(metadata.teamOwnerTelegramId)}</code>`
+          ? `ID администратора: <code>${escapeHtml(metadata.teamOwnerTelegramId)}</code>`
           : null,
         metadataLine('Участников', metadata.teamMemberCount)
       )

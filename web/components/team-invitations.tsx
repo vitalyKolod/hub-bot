@@ -16,7 +16,7 @@ import { ErrorState } from './ui'
 type Slot = { code: string; recipient?: string; reason?: string }
 export type Invitation = { inviteCode: string; teamName: string; inviter: string }
 
-function Seat({ slot, path, active, id }: { id: string; slot: Slot; path: string; active: boolean }) {
+function Seat({ slot, path, id }: { id: string; slot: Slot; path: string }) {
   const toast = useToast()
   const change = useAction<{ sent?: boolean }>(result => {
     toast(result.sent ? 'Приглашение в уведомлениях участника' : 'Место снова свободно')
@@ -31,8 +31,8 @@ function Seat({ slot, path, active, id }: { id: string; slot: Slot; path: string
   return <div className="invite-seat">
     <strong><UserRoundPlus size={18} /> Свободное место</strong>
     {slot.reason && <p>Приглашение отклонено. Причина — {slot.reason}</p>}
-    {active && <PersonPicker teamId={id} busy={change.isPending} label="Пригласить в ХАБ"
-      onConfirm={target => change.mutate({ path, body: { action: 'send', code: slot.code, target } })} />}
+    <PersonPicker teamId={id} busy={change.isPending} label="Пригласить в ХАБ"
+      onConfirm={target => change.mutate({ path, body: { action: 'send', code: slot.code, target } })} />
     <div className="between">
       <code>{slot.code}</code>
       <button className="textlink" onClick={async () => {
@@ -45,21 +45,21 @@ function Seat({ slot, path, active, id }: { id: string; slot: Slot; path: string
   </div>
 }
 
-export function TeamInvitations({ id, active }: { id: string; active: boolean }) {
+export function TeamInvitations({ id }: { id: string }) {
   const path = '/api/teams/' + id + '/invites'
   const slots = useQuery({ queryKey: [path], queryFn: () => post<Slot[]>(path), refetchInterval: 15000 })
   return <div className="stack mt-5">
     <h2>Добавить участника</h2>
     {slots.isLoading && <div className="skeleton h-20" />}
     {slots.data && <p className="muted">{!slots.data.length
-      ? 'Выбери способ оплаты и волонтёра, затем оплати место. После проверки чека волонтёр получит приглашение в кабинете.'
+      ? 'Выбери способ оплаты и участника, затем оплати место. После проверки чека участник получит приглашение в кабинете.'
       : slots.data.some(slot => !slot.recipient)
         ? 'Место уже оплачено. Найди человека по имени, @нику или ID либо передай ему код для раздела «Мои команды».'
         : 'Приглашения отправлены. Если человек откажется, его место можно будет использовать снова.'}</p>}
     {slots.error ? <ErrorState retry={slots.refetch} message={slots.error.message} /> :
-      slots.data?.map(slot => <Seat id={id} key={slot.code} slot={slot} path={path} active={active} />)}
-    {active ? slots.data && !slots.error && <FlowButton label={slots.data.length ? 'Добавить ещё одного волонтёра' : 'Добавить волонтёра'}
-      entry="add_volunteer" teamId={id} /> : <p className="muted">Для новых приглашений нужна активная подписка.</p>}
+      slots.data?.map(slot => <Seat id={id} key={slot.code} slot={slot} path={path} />)}
+    {slots.data && !slots.error && <FlowButton label={slots.data.length ? 'Добавить ещё одного участника' : 'Добавить участника'}
+      entry="add_volunteer" teamId={id} />}
   </div>
 }
 
@@ -86,7 +86,7 @@ export function InvitationDialog({ invitation, close }: { invitation: Invitation
       <small>Приглашение в команду</small>
       <DialogTitle>{invitation.teamName}</DialogTitle>
       <DialogDescription><strong>{invitation.inviter}</strong> приглашает тебя.</DialogDescription>
-      {declining && <label className="field">Почему ты отказываешься? Ответ увидит владелец.
+      {declining && <label className="field">Почему ты отказываешься? Ответ увидит администратор команды.
         <Textarea maxLength={200} value={reason} onChange={e => setReason(e.target.value)} />
       </label>}
       <button className="accent-button" disabled={respond.isPending || (declining && !reason.trim())}

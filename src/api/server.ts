@@ -1,3 +1,4 @@
+import { canContact, resolveContact } from '../services/telegramContact.js'
 import { pushKey, registerDevice } from '../services/webPush.js'
 import { analyzeLesson } from './lessonAnalysis.js'
 import { changeTutorial, tutorialCatalog, tutorialMedia, uploadTutorial } from './tutorials.js'
@@ -8,7 +9,8 @@ import { supportUploads } from './supportUploads.js'
 import { browserRoutes, browserUser } from './auth/browser.js'
 import { overview, directory, paymentRows, peopleMap, supportContext, supportHistory } from './crm.js'
 import { analytics, reportDetails } from './analytics.js'
-import { dismissNotice, markSeen, inbox, publication, publish } from './notifications.js'
+import { audienceOptions } from './audience.js'
+import { newsFeed, changeNews, dismissNotice, markSeen, inbox, publication, publish } from './notifications.js'
 import { getProduct } from '../config/products.js'
 import http from 'node:http'
 import https from 'node:https'
@@ -144,6 +146,15 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
       }
+      const contact = path.match(/^\/api\/telegram\/([1-9]\d{0,15})$/)
+      if (contact && request.method === 'GET') {
+        const target = Number(contact[1])
+        if (!await canContact(uid, target)) throw new WebError('Контакт недоступен', 403)
+        const result = await resolveContact(telegram, target).catch(() => {
+          throw new WebError('Telegram не отвечает. Попробуй ещё раз.', 503)
+        })
+        return sendJson(response, 200, { data: result })
+      }
       if (path === '/api/push' && request.method === 'GET')
         return sendJson(response, 200, { data: { publicKey: pushKey || null } })
       if (path === '/api/push' && request.method === 'POST') {
@@ -242,9 +253,24 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           return sendJson(response, 200, { data: await dismissNotice(uid, body.dismiss, adminFeed) })
         return sendJson(response, 200, { data: await markSeen(uid, body?.at, adminFeed, body?.section === 'support') })
       }
+      if (path === '/api/news' && request.method === 'GET') {
+        const params = new URL(request.url!, 'http://localhost').searchParams
+        const offset = Number(params.get('offset'))
+        if (!Number.isSafeInteger(offset) || offset < 0) throw new WebError('Проверь номер страницы')
+        return sendJson(response, 200, { data: await newsFeed(params.get('limit') === '1' ? 1 : 12, offset) })
+      }
+      const edit = path.match(/^\/api\/admin\/news\/([a-f0-9]{24})$/)
+      if (edit && request.method === 'POST') {
+        if (!adminRequired('broadcasts.send')) return
+        return sendJson(response, 200, { data: await changeNews(uid, edit[1], await readJson(request, 4_000_000)) })
+      }
+      if (path === '/api/admin/audience' && request.method === 'GET') {
+        if (!adminRequired('broadcasts.send')) return
+        return sendJson(response, 200, { data: await audienceOptions() })
+      }
       const news = path.match(/^\/api\/announcements\/([a-f0-9]{24})$/)
       if (news && request.method === 'GET')
-        return sendJson(response, 200, { data: await publication(news[1]) })
+        return sendJson(response, 200, { data: await publication(news[1], uid) })
       if (path === '/api/admin/announcements' && request.method === 'POST') {
         if (!adminRequired('broadcasts.send')) return
         return sendJson(response, 201, { data: await publish(uid, await readJson(request, 4_000_000), telegram) })
@@ -356,6 +382,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           (can('requests.view') || can('streams.view')) && '/admin/review',
           can('support.view') && '/admin/support',
           can('library.manage') && '/admin/library',
+          can('broadcasts.send') && '/admin/news',
           can('tutorials.view') && '/admin/lessons',
           access.role === 'superadmin' && '/admin/logs',
         ])

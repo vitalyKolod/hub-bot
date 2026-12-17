@@ -27,7 +27,7 @@ export default function Teams() {
             {teams.map((t) => (
               <TeamCard key={t.id} team={t} />
             ))}
-            {!teams.length && <p className="muted">Создай команду или введи код от владельца.</p>}
+            {!teams.length && <p className="muted">Создай команду или введи код от администратора команды.</p>}
           </div>
         </section>
         <div className="stack">
@@ -64,7 +64,7 @@ export default function Teams() {
               первого вступления.
             </p>
             <label className="field">
-              <span>Ссылка или код от владельца команды</span>
+              <span>Ссылка или код от администратора команды</span>
               <Input
                 required
                 value={code}

@@ -124,7 +124,7 @@ test('CRM transfers ownership to one active member and Telegram sees the new own
   await assert.rejects(webFlow(api, admin, { ...confirm, token: stale.token }), { status: 409 })
   assert.equal(team.save.mock.callCount(), 1)
   assert.equal(log.mock.calls[0].arguments[0].actorTelegramId, admin.id)
-  await assert.rejects(teamOwnerTransferScreen(10, teamId), /только владелец/)
+  await assert.rejects(teamOwnerTransferScreen(10, teamId), /только администратор/)
   assert.match((await teamOwnerTransferScreen(20, teamId)).caption!, /Выберите участника/)
 
   Object.defineProperty(AdminAccessModel.db, 'readyState', { value: 1, configurable: true })

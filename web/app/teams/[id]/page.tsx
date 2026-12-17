@@ -1,12 +1,14 @@
 'use client'
+import { TelegramContact } from '@/components/telegram-contact'
+import { DeleteTeam, TeamTitle } from '@/components/team-settings'
 import { UserAvatar } from '@/components/user-avatar'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { Confirm } from '@/components/controls'
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { OwnerMark } from '@/components/team-mark'
 import { UsersRound } from 'lucide-react'
-import { Heading, Subscriptions } from '@/components/dashboard'
+import { Heading } from '@/components/dashboard'
 import { useHub, useAction } from '@/lib/data'
 import { useToast } from '@/components/toast'
 import { PageSkeleton, EmptyState } from '@/components/ui'
@@ -15,78 +17,74 @@ export default function TeamPage() {
   const { id } = useParams<{ id: string }>(),
     { teams, team, select, me } = useHub(),
     toast = useToast()
-  const owner = useAction(() => toast('Владение передано'))
+  const back: [string, string] = useSearchParams().get('via') === 'home'
+    ? ['/', 'На главную']
+    : ['/teams', 'К командам']
+  const owner = useAction(() => toast('Права администратора переданы'))
   useEffect(() => {
     select(id)
   }, [id, select])
   if (!teams.some((t) => t.id === id))
     return (
       <main className="page">
-        <EmptyState title="Команда недоступна" action={<Link href="/teams">К командам</Link>} />
+        <EmptyState title="Команда недоступна" action={<Link href={back[0]}>{back[1]}</Link>} />
       </main>
     )
   if (!team || team.id !== id) return <PageSkeleton />
-  const mine = team.viewerRole === 'owner',
-    active = team.subscriptions.some((s) => s.status === 'active')
+  const mine = team.viewerRole === 'owner'
   return (
     <main className="page">
-      <Heading title={team.name} tools={false} />
+      <Heading back={back} tools={false} title={mine ? <TeamTitle key={id} id={id} name={team.name} /> : team.name} />
 
-      <div className="grid2">
-        <section className="card panel">
-          <h2>
-            <UsersRound />
-            Состав · {team.membersCount}
-          </h2>
-          <div className="rows">
-            {team.members.map((m) => (
-              <div key={m.telegramId} className="row flex-wrap">
-                <span className="person-mark">
-                  <UserAvatar key={m.telegramId} id={m.telegramId} name={m.name}
-                    scope={'/api/teams/' + team.id + '/members/' + m.telegramId + '/avatar'} />
-                  {m.role === 'owner' && <OwnerMark />}
-                </span>
-                <div className="grow">
-                  <strong>
-                    {me.permissions.includes('users.view')
-                      ? <Link className="person-name" href={'/admin/users/' + m.telegramId + '?from=/teams/' + team.id}>{m.name}</Link>
-                      : <a className="person-name" target="_blank" rel="noreferrer"
-                          href={m.username ? 'https://t.me/' + encodeURIComponent(m.username) : 'tg://user?id=' + m.telegramId}>
-                          {m.name}</a>}
-                    {m.telegramId === me.telegramId ? ' (вы)' : ''}
-                  </strong>
-                  <small>
-                    {m.username ? '@' + m.username + ' · ' : ''}ID {m.telegramId}
-                  </small>
-                </div>
-                {m.role !== 'owner' && mine &&
-                  m.status === 'active' && (
-                    <Confirm
-                      title="Передать права владельца?"
-                      description={
-                        m.name +
-                        ' получит управление подписками и составом команды «' +
-                        team.name +
-                        '». Ты останешься участником.'
-                      }
-                      run={() =>
-                        owner.mutate({ path: '/api/teams/' + id + '/owner', body: { target: m.telegramId } })
-                      }
-                    >
-                      <button className="textlink" disabled={owner.isPending}>
-                        Передать права
-                      </button>
-                    </Confirm>
-                )}
+      <section className="card panel">
+        <h2>
+          <UsersRound />
+          Состав · {team.membersCount}
+        </h2>
+        <div className="rows">
+          {team.members.map((m) => (
+            <div key={m.telegramId} className="row flex-wrap">
+              <span className="person-mark">
+                <UserAvatar key={m.telegramId} id={m.telegramId} name={m.name}
+                  scope={'/api/teams/' + team.id + '/members/' + m.telegramId + '/avatar'} />
+                {m.role === 'owner' && <OwnerMark />}
+              </span>
+              <div className="grow">
+                <strong>
+                  {me.permissions.includes('users.view')
+                    ? <Link className="person-name" href={'/admin/users/' + m.telegramId + '?from=/teams/' + team.id}>{m.name}</Link>
+                    : <TelegramContact className="person-name" id={m.telegramId}>{m.name}</TelegramContact>}
+                  {m.telegramId === me.telegramId ? ' (вы)' : ''}
+                </strong>
+                <small>
+                  {m.username ? '@' + m.username + ' · ' : ''}ID {m.telegramId}
+                </small>
               </div>
-            ))}
-          </div>
-          {mine && <TeamInvitations id={id} active={active} />}
-        </section>
-        <div className="stack">
-          <Subscriptions />
+              {m.role !== 'owner' && mine &&
+                m.status === 'active' && (
+                  <Confirm
+                    title="Передать права администратора?"
+                    description={
+                      m.name +
+                      ' получит управление подписками и составом команды «' +
+                      team.name +
+                      '». Ты останешься участником.'
+                    }
+                    run={() =>
+                      owner.mutate({ path: '/api/teams/' + id + '/owner', body: { target: m.telegramId } })
+                    }
+                  >
+                    <button className="textlink" disabled={owner.isPending}>
+                      Передать права
+                    </button>
+                  </Confirm>
+              )}
+            </div>
+          ))}
         </div>
-      </div>
+        {mine && <TeamInvitations id={id} />}
+      </section>
+      {mine && <div className="grid mx-[calc(var(--pad)+1px)]"><DeleteTeam key={id} id={id} name={team.name} /></div>}
     </main>
   )
 }

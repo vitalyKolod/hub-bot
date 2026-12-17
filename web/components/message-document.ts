@@ -111,3 +111,12 @@ export function dropPosition(editor: HTMLElement, x: number, y: number, guide: H
   guide.hidden=false
   return r
 }
+
+export function restoreMessage(node: MessageNode): Node {
+  if (typeof node === 'string') return document.createTextNode(node)
+  if (node.tag === 'photo') return photoElement(node)
+  const element = document.createElement(node.tag)
+  if (node.tag === 'a' && node.href) element.setAttribute('href', node.href)
+  element.append(...node.children.map(restoreMessage))
+  return element
+}

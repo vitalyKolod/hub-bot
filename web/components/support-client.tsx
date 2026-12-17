@@ -1,9 +1,10 @@
+import { TelegramContact } from '@/components/telegram-contact'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { supportNavigation } from '@/lib/support-navigation'
-import { ChevronRight, Crown, ExternalLink, History, ReceiptText, UsersRound } from 'lucide-react'
+import { ChevronRight, Crown, History, ReceiptText, UsersRound } from 'lucide-react'
 import { useData, useHub } from '@/lib/data'
 import type { Conversation } from '@/lib/types'
 import { CopyId, FlowButton } from './flow'
@@ -85,10 +86,7 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
             <small>{[person.city, person.church].filter(Boolean).join(' · ')}</small>
             <div className="client-meta">
               {person.createdAt && <small>В ХАБ с {day(person.createdAt)}</small>}
-              <a className="textlink" target="_blank" rel="noreferrer"
-                href={person.username ? 'https://t.me/' + encodeURIComponent(person.username) : 'tg://user?id=' + ticket.userId}>
-                {person.username ? '@' + person.username : 'Telegram'} <ExternalLink size={13} />
-              </a>
+              <TelegramContact id={ticket.userId} username={person.username} />
             </div>
           </div>
         </div>
@@ -120,7 +118,7 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
             <div className="between"><strong title={team.name}>{team.name}</strong><ChevronRight size={16} /></div>
             {team.members ? <ul className="client-members">
               {team.members.map(m => <li key={m.id}><span title={m.name}>{m.name}</span>
-                {m.owner && <Crown size={15} aria-label="Владелец команды" />}
+                {m.owner && <Crown size={15} aria-label="Администратор команды" />}
               </li>)}
             </ul> : <small>Участников · {team.count}</small>}
             {team.subscriptions?.length === 0 && <small>Нет активных подписок</small>}

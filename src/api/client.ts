@@ -1,3 +1,6 @@
+import { adminDeleteTeam, adminUpdateTeamName } from '../services/adminPanel.service.js'
+import { hasAdminPermission } from '../services/adminAccess.service.js'
+import { advanceDeletion, deletionKey, deletionWarning, startDeletion } from '../services/teamDeletion.js'
 import { auditLogService } from '../services/auditLog.service.js'
 import type { Api } from 'grammy'
 import {
@@ -36,7 +39,7 @@ export async function requireTeam(id: string, userId: number, owner = false) {
   const team = /^[a-f0-9]{24}$/i.test(id) ? await getTeamById(id) : null
   if (!team || (!isTeamMember(team, userId) && team.ownerId !== userId))
     throw new WebError('Команда недоступна', 404)
-  if (owner && team.ownerId !== userId) throw new WebError('Действие доступно владельцу команды', 403)
+  if (owner && team.ownerId !== userId) throw new WebError('Действие доступно администратору команды', 403)
   return team
 }
 export async function clientAction(
@@ -60,7 +63,7 @@ export async function clientAction(
   if (path === '/api/me/shortcuts' || path === '/api/me/vote') {
     let update
     if (path === '/api/me/shortcuts') {
-      const allowed = ['/teams', '/library', '/catalog', '/cart', '/payments', '/support', '/guide', '/learning']
+      const allowed = ['/teams', '/subscriptions', '/news', '/library', '/catalog', '/payments', '/support', '/guide', '/learning']
       const items = body.shortcuts
       if (!Array.isArray(items) || items.length > 3 || new Set(items).size !== items.length ||
         !items.every(item => allowed.includes(item))) throw new WebError('Выбери до трёх разных разделов')
@@ -126,10 +129,35 @@ export async function clientAction(
       .catch(() => console.warn('Invite notification failed'))
     return { id: team.id }
   }
-  const match = path.match(/^\/api\/teams\/([a-f0-9]{24})\/(owner|cart|chat|invites)$/i)
+  const match = path.match(/^\/api\/teams\/([a-f0-9]{24})\/(owner|cart|chat|invites|rename|delete)$/i)
   if (!match) throw new WebError('Действие не найдено', 404)
   const [, id, action] = match
+  if (action === 'delete') {
+    const admin = body.admin === true
+    if (admin) {
+      if (!await hasAdminPermission(userId, 'teams.edit')) throw new WebError('Недостаточно прав', 403)
+    } else await requireTeam(id, userId, true)
+    const key = deletionKey('web', admin, userId, id)
+    if (body.step === 'start') return { token: startDeletion(key), warning: deletionWarning }
+    if (body.step !== 'confirm' && body.step !== 'cancel' && body.step !== 'delete') throw new WebError('Неверный шаг')
+    const result = advanceDeletion(key, body.token, body.step)
+    if (!result) throw new WebError('Подтверждение недействительно. Начни заново.', 409)
+    if (body.step === 'confirm') return { token: result }
+    if (body.step === 'delete') await adminDeleteTeam(id, admin ? userId : undefined, admin ? undefined : userId)
+    return { ok: true }
+  }
   const team = await requireTeam(id, userId, action !== 'chat')
+  if (action === 'rename') {
+    try {
+      const name = validateTeamName(typeof body.name === 'string' ? body.name : '', 3)
+      const result = await adminUpdateTeamName(id, name, undefined, userId)
+      if (!result.matchedCount) throw new WebError('Команда недоступна', 403)
+      return { name }
+    } catch (error) {
+      if (error instanceof TeamNameValidationError) throw new WebError(error.message)
+      throw error
+    }
+  }
   if (action === 'invites') return manageInvites(team, userId, body)
   if (action === 'owner') {
     const target = Number(body.target)
@@ -137,7 +165,7 @@ export async function clientAction(
       throw new WebError('Выбери участника команды')
     await transferTeamOwnership(id, userId, target)
     await telegram
-      .sendMessage(target, `Теперь ты владелец команды «${team.name}»`)
+      .sendMessage(target, `Теперь ты администратор команды «${team.name}»`)
       .catch(() => console.warn('Ownership notification failed'))
     return { ok: true }
   }

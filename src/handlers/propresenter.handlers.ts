@@ -39,7 +39,7 @@ export async function handlePropNoStream(ctx: MyContext, userId: number, teamId:
   if (await stopIfTeamAlreadyHasStream(ctx, teamId)) return
   const team = await getTeamById(teamId)
   if (!team || team.ownerId !== userId) {
-    await ctx.answerCallbackQuery({ text: 'Подать заявку может только владелец команды', show_alert: true })
+    await ctx.answerCallbackQuery({ text: 'Подать заявку может только администратор команды', show_alert: true })
     return
   }
   ctx.session.propWaitlistDraft = { teamId, step: 'count' }
@@ -109,7 +109,7 @@ export async function handlePropConfirmStream(ctx: MyContext, userId: number, pa
     .plain('📡 ').bold('ЗАЯВКА НА ПРОВЕРКУ ПОТОКА')
     .plain('\n━━━━━━━━━━━━━━\n\nКоманда заявляет, что состоит в ')
     .bold(`Потоке №${flowNumber}`)
-    .plain('.\n\n👤 ').bold('Владелец:').plain(` ${owner.fio || 'не указано'}`)
+    .plain('.\n\n👤 ').bold('Администратор команды:').plain(` ${owner.fio || 'не указано'}`)
     .plain('\n😎 ').bold('Юзернейм:').plain(` ${owner.username ? '@' + owner.username.replace(/^@/, '') : 'не указано'}`)
     .plain('\n🆔 ').bold('ID:').plain(' ').code(String(userId))
     .plain('\n👥 ').bold('Команда:').plain(` ${team.name}`)

@@ -9,7 +9,7 @@ const proPresenterWaitlistSchema = new mongoose.Schema(
     },
 
     requestedBy: {
-      type: Number, // telegramId владельца, оставившего заявку
+      type: Number, // telegramId администратора, оставившего заявку
       required: true,
     },
 

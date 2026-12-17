@@ -126,9 +126,9 @@ async function migrate() {
   }
 
   // ============================================================
-  // 2. Определяем кандидатов-владельцев:
+  // 2. Определяем кандидатов-администраторов:
   //    - есть хотя бы одна своя подписка в статусе active/pending/expired
-  //    - ИЛИ у него есть волонтёры (значит он управляет командой,
+  //    - ИЛИ у него есть участники (значит он управляет командой,
   //      даже если его личная подписка сейчас неактивна)
   // ============================================================
   function hasOwnSubscription(u: RawUser): boolean {
@@ -147,7 +147,7 @@ async function migrate() {
     return hasOwnSubscription(u) || volunteers.length > 0
   })
 
-  log(`👑 Кандидатов в владельцы команд: ${candidateOwners.length}`)
+  log(`👑 Кандидатов на роль администратора команды: ${candidateOwners.length}`)
 
   // ============================================================
   // 3. Список 'draft' и прочих неизвестных статусов — на ручную проверку
@@ -208,7 +208,7 @@ async function migrate() {
         )
       }
 
-      // ---- участники: волонтёры ----
+      // ---- участники команды ----
       // Считаем текущий состав команды независимо от DRY_RUN: если team ещё
       // не создана физически (dry-run для новой команды), эффективный состав —
       // это просто [owner]. Это даёт dry-run отчёту верно предсказывать реальный запуск.
@@ -221,7 +221,7 @@ async function migrate() {
         if (!v.telegramId) continue
         if (currentMemberIds.has(v.telegramId)) continue
 
-        log(`   ➕ [${DRY_RUN ? 'PLAN' : 'ADD'}] волонтёр ${v.fio || v.telegramId} -> в команду`)
+        log(`   ➕ [${DRY_RUN ? 'PLAN' : 'ADD'}] участник ${v.fio || v.telegramId} -> в команду`)
         currentMemberIds.add(v.telegramId)
 
         if (!DRY_RUN && team) {
@@ -296,7 +296,7 @@ async function migrate() {
 
       if (!isNewTeam) teamsUpdated++
     } catch (err) {
-      console.error(`🔥 Ошибка миграции владельца ${owner.telegramId}:`, err)
+      console.error(`🔥 Ошибка миграции администратора ${owner.telegramId}:`, err)
       errors++
     }
   }

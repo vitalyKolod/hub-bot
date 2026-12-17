@@ -68,7 +68,7 @@ export function generateTeamNameForUser(user: {
   const city = normalizeTeamName(user.city)
   const fio = normalizeTeamName(user.fio)
 
-  if (church && city) return fitGeneratedTeamName(`${church} · ${city}`)
+  if (church && city) return fitGeneratedTeamName(`${city}, ${church}`)
   if (church) return fitGeneratedTeamName(church)
   if (city) return fitGeneratedTeamName(`Команда · ${city}`)
   if (fio) return fitGeneratedTeamName(`Команда ${fio}`)
@@ -79,27 +79,6 @@ export type CreateTeamForUserInput = {
   userId: number
   name: unknown
   createdByAdminId?: number
-}
-
-/** В команде есть хотя бы одна действующая подписка. */
-export function hasActiveTeamSubscription(team: {
-  subscriptions?: Map<string, { status?: string; expiresAt?: Date | null }>
-}) {
-  if (!team.subscriptions) return false
-
-  const now = Date.now()
-  for (const subscription of team.subscriptions.values()) {
-    const expiresAt = subscription?.expiresAt
-    if (
-      subscription?.status === 'active' &&
-      expiresAt &&
-      new Date(expiresAt).getTime() > now
-    ) {
-      return true
-    }
-  }
-
-  return false
 }
 
 /** Активную подписку нельзя купить повторно до начала окна продления. */
@@ -149,7 +128,7 @@ export async function createTeamForUser({
       metadata: { teamName: team.name, ownerTelegramId: userId },
     })
   } else {
-    await auditLogService.createLog({
+    await recordOperationalEvent({
       type: 'team.created',
       actorType: 'user',
       actorTelegramId: userId,
@@ -191,7 +170,7 @@ export async function getTeam(teamId: string) {
 }
 
 /**
- * Проверка владельца
+ * Проверка администратора
  */
 export async function isOwner(teamId: string, userId: number) {
   const team = await TeamModel.findById(teamId)
@@ -203,7 +182,7 @@ export async function isOwner(teamId: string, userId: number) {
 
 export async function transferTeamOwnership(teamId: string, currentOwnerId: number, newOwnerId: number) {
   const team = await TeamModel.findById(teamId)
-  if (!team || team.ownerId !== currentOwnerId) throw new Error('Передать владение может только владелец команды')
+  if (!team || team.ownerId !== currentOwnerId) throw new Error('Передать права может только администратор команды')
   if (newOwnerId === currentOwnerId || !team.members.some(member => member.telegramId === newOwnerId && member.status === 'active')) {
     throw new Error('Выберите действующего участника команды')
   }
@@ -357,6 +336,7 @@ export async function addMemberToTeam(
   telegramId: number,
   actor: AuditActor = { actorType: 'user', actorTelegramId: telegramId }
 ) {
+  if (!await UserModel.exists({ telegramId, reg: 'done' })) throw new Error('Сначала завершите регистрацию в ХАБе')
   const team = await TeamModel.findOneAndUpdate(
     { _id: teamId, ownerId: { $ne: telegramId }, 'members.telegramId': { $ne: telegramId } },
     { $push: { members: { telegramId, role: 'member', status: 'active' } } },

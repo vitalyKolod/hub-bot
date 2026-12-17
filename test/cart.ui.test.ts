@@ -60,7 +60,7 @@ test('product and catalog keep cart navigation; cart uses product icon and safe 
     const menu = await contentMenuScreen(1, 'team')
     assert.deepEqual(buttons(menu.keyboard).slice(-2), ['🛒 Перейти в корзину · 2', '◀️ НАЗАД'])
     const denied = await cartScreen(2, 'team')
-    assert.match(denied.caption, /только владельцу/)
+    assert.match(denied.caption, /только администратору/)
     assert.equal(buttons(denied.keyboard).length, 1)
     const screen = await cartScreen(1, 'team')
     assert.ok(screen.caption_entities?.some((entity: any) => entity.type === 'custom_emoji' && entity.custom_emoji_id === '5251299351375937406'))

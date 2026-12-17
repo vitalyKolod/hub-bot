@@ -28,7 +28,7 @@ export function renewalPollKeyboard(campaignId: string) {
 }
 
 function renewalPollText(flowNumber: number, cycleEndsAt: Date) {
-  return `📡 Поток ProPresenter №${flowNumber}\nПодписка действует до ${cycleEndsAt.toLocaleDateString('ru-RU')}.\n\nБудете продлевать? Ответить и оплатить может только владелец команды. После ответа «Да» бот уточнит решение и предложит выбрать устройства в личном чате.`
+  return `📡 Поток ProPresenter №${flowNumber}\nПодписка действует до ${cycleEndsAt.toLocaleDateString('ru-RU')}.\n\nБудете продлевать? Ответить и оплатить может только администратор команды. После ответа «Да» бот уточнит решение и предложит выбрать устройства в личном чате.`
 }
 
 export async function syncRenewalPollKeyboard(api: Api, campaign: any) {
@@ -223,7 +223,7 @@ export async function voteForSeat(api: Api, campaignId: string, teamId: string, 
   if (!campaign || campaign.status !== 'active') throw new Error('Этот опрос уже закрыт')
   const seats = await eligibleSeats(campaignId, telegramId)
   const seat = seats.find((item) => item.teamId === teamId)
-  if (!seat) throw new Error('Голосовать может только владелец подписки этой команды')
+  if (!seat) throw new Error('Голосовать может только администратор этой команды')
   if (seat.paymentStatus === 'paid') throw new Error('Оплата уже подтверждена; голос менять нельзя')
   if (seat.vote !== vote) {
     seat.vote = vote
@@ -260,7 +260,7 @@ export async function declineTeamDevices(api: Api, campaignId: string, teamId: s
   const campaign = await getRenewalCampaign(campaignId)
   if (!campaign || campaign.status !== 'active' || campaign.billingMode !== 'device') throw new Error('Этот опрос уже закрыт')
   const seat = (await eligibleSeats(campaignId, telegramId)).find((item) => item.teamId === teamId)
-  if (!seat) throw new Error('Ответить может только владелец команды')
+  if (!seat) throw new Error('Ответить может только администратор команды')
   let changed = false
   for (const device of seat.devices) {
     if (device.active === false || device.paymentStatus !== 'none' || device.vote === 'no') continue

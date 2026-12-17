@@ -10,7 +10,7 @@ export function TeamCard({ team }: { team: Team }) {
       <div className="grow">
         <strong>{team.name}</strong>
         <small>
-          {team.viewerRole === 'owner' ? 'Владелец' : 'Участник'} ·{' '}
+          {team.viewerRole === 'owner' ? 'Администратор команды' : 'Участник команды'} ·{' '}
           {count(team.membersCount, ['участник', 'участника', 'участников'])}
         </small>
       </div>

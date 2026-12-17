@@ -1,3 +1,5 @@
+import type { Audience } from '../../web/lib/announcement.js'
+import { resolveAudience } from './audience.js'
 import type { Api } from 'grammy'
 import { deliverPublication, telegramParts } from '../services/telegramPublication.js'
 import { recordOperationalEvent } from '../services/auditLog.service.js'
@@ -21,6 +23,7 @@ const Announcement = mongoose.model(
       title: { type: String, required: true },
       text: { type: String, required: true },
       kind: { type: String, enum: ['update', 'broadcast'], default: 'update' },
+      recipients: { type: [Number], default: undefined, select: false },
       author: Number,
       rich: Boolean,
       content: { type: mongoose.Schema.Types.Mixed, select: false },
@@ -33,12 +36,35 @@ const Read = mongoose.model(
   new mongoose.Schema({ uid: { type: Number, unique: true }, seenAt: Date, adminSeenAt: Date, supportSeenAt: Date, adminSupportSeenAt: Date,
     dismissed: [String], adminDismissed: [String] }),
 )
-export async function publication(id: string) {
-  const item = await Announcement.findOne({ _id: id, rich: true }).select('+content').lean()
+function visible(uid: number) {
+  return { $or: [{ recipients: { $exists: false } }, { recipients: uid }] }
+}
+
+export async function newsFeed(limit: 1 | 12, offset: number) {
+  const rows = await Announcement.find({ kind: 'update' }).sort({ createdAt: -1, _id: -1 })
+    .select('title text createdAt updatedAt rich').skip(offset).limit(limit + 1).lean()
+  return { items: rows.slice(0, limit), more: rows.length > limit }
+}
+
+export async function changeNews(uid: number, id: string, body: { action?: string; title?: string; content?: unknown }) {
+  const filter = { _id: id, kind: 'update' }
+  const title = typeof body?.title === 'string' ? body.title.trim() : ''
+  const remove = body?.action === 'delete'
+  if (!remove && (body?.action !== 'edit' || !title || title.length > 90)) throw new WebError('Проверь новость')
+  const item = remove ? await Announcement.findOneAndDelete(filter) :
+    await Announcement.findOneAndUpdate(filter, { $set: { title, rich: true, ...parsePublication(body.content) } })
+  if (!item) throw new WebError('Новость недоступна', 404)
+  void recordOperationalEvent({ type: 'admin.publication', actorType: 'admin', actorTelegramId: uid,
+    notify: false, metadata: { operation: remove ? item.title : title, result: remove ? 'Удалено' : 'Изменено' } })
+  return { ok: true }
+}
+
+export async function publication(id: string, uid: number) {
+  const item = await Announcement.findOne({ _id: id, rich: true, ...visible(uid) }).select('+content').lean()
   if (!item?.content) throw new WebError('Публикация недоступна', 404)
   return item.content
 }
-export async function publish(uid: number, body: { content?: unknown; kind?: unknown; title?: unknown; text?: unknown; telegram?: boolean; requestId?: string }, api?: Api) {
+export async function publish(uid: number, body: { audience?: Audience; content?: unknown; kind?: unknown; title?: unknown; text?: unknown; telegram?: boolean; requestId?: string }, api?: Api) {
   const rich = body?.content === undefined ? undefined : parsePublication(body.content)
   const title = typeof body?.title === 'string' ? body.title.trim() : '',
     text = rich?.text ?? (typeof body?.text === 'string' ? body.text.trim() : '')
@@ -46,16 +72,19 @@ export async function publish(uid: number, body: { content?: unknown; kind?: unk
     throw new WebError('Проверь заголовок и текст')
   const kind = body.kind ?? 'update'
   if (kind !== 'update' && kind !== 'broadcast') throw new WebError('Проверь тип публикации')
+  if (kind === 'update' && (body.audience !== undefined || body.telegram)) throw new WebError('Новость доступна всем в ХАБе')
   const send = body.telegram === true
   if (send && (!api || !rich || !body.requestId)) throw new WebError('Проверь настройки отправки в Telegram')
   if (body.requestId !== undefined && (typeof body.requestId !== 'string' || !/^[a-f0-9-]{36}$/i.test(body.requestId)))
     throw new WebError('Открой редактор заново')
   const parts = send && rich ? telegramParts(rich.content, title, kind === 'update') : undefined
   if (parts && parts.messages.length > 3) throw new WebError('Слишком много длинных ссылок для Telegram. Перенеси их в кнопки.')
-  const recipients = send ? await UserModel.distinct('telegramId', { reg: 'done' }) : []
+  const targets = body.audience === undefined ? null : await resolveAudience(body.audience)
+  if (targets?.length === 0) throw new WebError('Нет получателей с такими условиями')
+  const recipients = send ? targets ?? await UserModel.distinct('telegramId', { reg: 'done' }) : []
   const id = body.requestId && createHash('sha256').update(uid + ':' + body.requestId).digest('hex').slice(0, 24)
   try {
-    await Announcement.create({ ...(id && { _id: id }), title, text, author: uid, kind, rich: !!rich, content: rich?.content })
+    await Announcement.create({ ...(id && { _id: id }), title, text, author: uid, kind, recipients: targets ?? undefined, rich: !!rich, content: rich?.content })
   } catch (error) {
     if (id && (error as { code?: number }).code === 11000) return { ok: true }
     throw error
@@ -67,7 +96,7 @@ export async function publish(uid: number, body: { content?: unknown; kind?: unk
   if (api && parts) {
     void deliverPublication(api, recipients, parts).then(log)
   } else void log()
-  void notifyDevices(null, title, '/?inbox=1').catch(() => console.warn('Push unavailable'))
+  void notifyDevices(targets, title, '/?inbox=1').catch(() => console.warn('Push unavailable'))
   return { ok: true }
 }
 export async function dismissNotice(uid: number, id: unknown, crm: boolean) {
@@ -102,7 +131,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
     invitations,
   ] = await Promise.all([
     Read.findOne({ uid }).lean(),
-    crm ? [] : Announcement.find().sort({ createdAt: -1, _id: -1 }).limit(8).lean(),
+    crm ? [] : Announcement.find(visible(uid)).sort({ createdAt: -1, _id: -1 }).limit(8).lean(),
     crm ? [] : PaymentModel.find({ userId: uid })
       .select('status productId updatedAt teamId amount currency rejectionReason')
       .sort({ updatedAt: -1 })

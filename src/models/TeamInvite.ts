@@ -21,7 +21,7 @@ const teamInviteSchema = new mongoose.Schema(
       default: 'active',
     },
 
-    // кто оплатил и создал приглашение (обычно = владелец команды)
+    // кто оплатил и создал приглашение (обычно = администратор команды)
     createdBy: {
       type: Number,
       required: true,

@@ -378,7 +378,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       if (!target) throw new WebError('Выбери одного действующего участника команды')
       const { adminTransferOwnership } = await import('../services/adminPanel.service.js')
       const team = await adminTransferOwnership(card.id, target.id, uid, { expectedOwnerId: card.owner.id })
-      if (!team) throw new WebError('Состав или владелец изменились. Открой команду заново.', 409)
+      if (!team) throw new WebError('Состав или администратор команды изменились. Открой команду заново.', 409)
       input = { callback: 'ap:t:' + card.id }
     } else if (field && !field.menu && body.value !== undefined) {
       if (typeof body.value !== 'string' || !body.value.trim() || body.value.length > 4000)
@@ -406,6 +406,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       input = { callback: match[1] ? 'ap:u:' + match[1] : 'ap:t:' + match[3] }
     }
     forgetFlow(flow)
+    delete flow.ui.userDeleted
     delete flow.ui.deleteUser
     delete flow.ui.card
     delete flow.ui.rolePicker
@@ -447,6 +448,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     return {
       text,
       card: flow.ui.card,
+      userDeleted: flow.ui.userDeleted,
       deleteUser: flow.ui.deleteUser,
       ...serializeAccess(flow.ui, buttons),
       fields: serializeFields(flow, buttons),

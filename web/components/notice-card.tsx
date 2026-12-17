@@ -92,7 +92,7 @@ export function NoticeDialog({ item, close, go }: { item?: CardNotice; close: (r
         <ol>
           <li>Создай команду</li>
           <li>Выбери подписку в каталоге</li>
-          <li>Пригласи волонтёров</li>
+          <li>Пригласи участников</li>
         </ol>
         <button className="accent-button" onClick={() => go('/teams', 'team-create')}>Создать команду</button>
         <button className="notice-secondary" onClick={() => go('/teams', 'team-join')}>У меня есть приглашение</button>

@@ -24,7 +24,7 @@ function setup(t: any, members = 1) {
     ]),
   }
   t.mock.method(TeamModel as any, 'findById', async () => team)
-  t.mock.method(UserModel as any, 'findOne', async () => ({ telegramId: 10, fio: 'Владелец' }))
+  t.mock.method(UserModel as any, 'findOne', async () => ({ telegramId: 10, fio: 'Администратор' }))
   t.mock.method(UserModel as any, 'find', async () => team.members.map((member: any) => ({ telegramId: member.telegramId, fio: `Участник ${member.telegramId}`, username: `user${member.telegramId}` })))
   t.mock.method(PaymentModel as any, 'find', () => ({ sort: async () => [] }))
   t.mock.method(ProPresenterDeviceModel as any, 'find', () => ({ sort: async () => [{ name: 'Mac', flowNumber: 2 }] }))
@@ -142,6 +142,15 @@ test('ProPresenter credentials are restricted to team members', async (t) => {
   await assert.rejects(() => teamProPresenterScreen(999, teamId), /только участникам команды/)
 })
 
+test('only the owner can invite a volunteer before buying a subscription', async t => {
+  const team = setup(t, 2)
+  team.subscriptions.clear()
+  const canInvite = async (id: number) => buttons(await teamMembersScreen(id, teamId))
+    .some((button: any) => parseCb(button.callback_data)?.s === 'add_volunteer')
+  assert.equal(await canInvite(10), true)
+  assert.equal(await canInvite(11), false)
+})
+
 test('member details page through more than five people without a membership cap', async (t) => {
   setup(t, 11)
   const first = await teamMembersScreen(10, teamId)
@@ -157,7 +166,7 @@ test('member details page through more than five people without a membership cap
 test('owner transfer offers active teammates with confirmation and hides from members', async (t) => {
   setup(t, 3)
   const members = await teamMembersScreen(10, teamId)
-  assert.ok(buttons(members).some((button: any) => button.text === 'ПЕРЕДАТЬ ВЛАДЕНИЕ' && button.icon_custom_emoji_id))
+  assert.ok(buttons(members).some((button: any) => button.text === 'ПЕРЕДАТЬ ПРАВА' && button.icon_custom_emoji_id))
   const list = await teamOwnerTransferScreen(10, teamId)
   const option = buttons(list).find((button: any) => button.text === 'Участник 11')
   assert.equal(parseCb(option.callback_data)?.s, 'owner_ok')
@@ -166,8 +175,8 @@ test('owner transfer offers active teammates with confirmation and hides from me
   assert.equal(parseCb(buttons(confirm)[0].callback_data)?.a, 'own')
   assert.ok(Buffer.byteLength(buttons(confirm)[0].callback_data) <= 64)
   const memberView = await teamMembersScreen(11, teamId)
-  assert.ok(!buttons(memberView).some((button: any) => button.text === 'ПЕРЕДАТЬ ВЛАДЕНИЕ'))
-  await assert.rejects(() => teamOwnerTransferScreen(11, teamId), /только владелец/)
+  assert.ok(!buttons(memberView).some((button: any) => button.text === 'ПЕРЕДАТЬ ПРАВА'))
+  await assert.rejects(() => teamOwnerTransferScreen(11, teamId), /только администратор/)
 })
 
 test('a paid invite remains valid when the team already has five members', async (t) => {

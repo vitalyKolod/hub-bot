@@ -1,4 +1,5 @@
 'use client'
+import { TelegramContact } from '@/components/telegram-contact'
 import { UserAvatar } from './user-avatar'
 import { ExternalLink } from 'lucide-react'
 import { date, useHub } from '@/lib/data'
@@ -55,18 +56,7 @@ export function Contact({
             <Link className="secondary-button" onNavigate={onNavigate} href={'/admin/users/' + person.telegramId + from}>
               {payment ? 'Профиль' : 'Профиль и управление'}
             </Link>
-            <a
-              target="_blank"
-              rel="noreferrer"
-              className="textlink"
-              href={
-                person.username
-                  ? 'https://t.me/' + encodeURIComponent(person.username)
-                  : 'tg://user?id=' + person.telegramId
-              }
-            >
-              Telegram <ExternalLink size={14} />
-            </a>
+            <TelegramContact id={person.telegramId}>Telegram <ExternalLink size={14} /></TelegramContact>
           </div>
         </>
       )}

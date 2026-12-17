@@ -44,9 +44,9 @@ test('owned team uses Team members and subscriptions and displays volunteers', (
     },
   ])
 
-  assert.match(profile.text, /Роль: Владелец/)
+  assert.match(profile.text, /Роль: Администратор команды/)
   assert.match(profile.text, /Подписок: 2/)
-  assert.match(profile.text, /Волонтёров: 1/)
+  assert.match(profile.text, /Участников: 1/)
   assert.match(profile.text, /Иван Иванов/)
 })
 
@@ -60,8 +60,8 @@ test('membership in another team is displayed as volunteer', () => {
     },
   ])
 
-  assert.match(profile.text, /Роль: Волонтёр/)
-  assert.doesNotMatch(profile.text, /Волонтёры:/)
+  assert.match(profile.text, /Роль: Участник команды/)
+  assert.doesNotMatch(profile.text, /Участники:/)
 })
 
 test('profile never exposes technical user fields', () => {
@@ -77,7 +77,7 @@ test('profile never exposes technical user fields', () => {
 
 test('owned team limits volunteers to five and renders the remainder', () => {
   const volunteers = Array.from({ length: 13 }, (_, index) =>
-    member(index + 101, `Волонтёр ${index + 1}`)
+    member(index + 101, `Участник ${index + 1}`)
   )
   const profile = buildProfileMessage(100, user, [
     {
@@ -87,8 +87,8 @@ test('owned team limits volunteers to five and renders the remainder', () => {
     },
   ])
 
-  assert.match(profile.text, /Волонтёр 5/)
-  assert.doesNotMatch(profile.text, /Волонтёр 6/)
+  assert.match(profile.text, /Участник 5/)
+  assert.doesNotMatch(profile.text, /Участник 6/)
   assert.match(profile.text, /\+ ещё 8/)
 })
 

@@ -1,4 +1,6 @@
 'use client'
+import { TelegramContact } from '@/components/telegram-contact'
+import { useRouter } from 'next/navigation'
 import { TeamMark } from './team-mark'
 import { RenewalList, type RenewalGroup } from './renewal-list'
 import { ProStreamPanel, type ProStream } from './pro-stream-panel'
@@ -86,6 +88,7 @@ type Step = {
   proStream?: ProStream
   renewalGroups?: RenewalGroup[]
   proStreams?: ProStreamList
+  userDeleted?: boolean
   deleteUser?: { id: number; name: string; owned: number; memberships: number }
   card?: AdminCard
   fields?: DetailFields
@@ -376,6 +379,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
     toast = useToast(),
     client = useQueryClient()
   const [step, setStep] = useState<Step>()
+  const router = useRouter()
   const [deletion, setDeletion] = useState<Step>()
   const previousHeight = useRef(0)
   useLayoutEffect(() => {
@@ -415,6 +419,14 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
       if (result.proStream?.view === 'teams' && data.teamId)
         toast((data.previousFlow ? 'Команда перенесена в поток №' : 'Команда добавлена в поток №') + result.proStream.number)
       if (step?.order && result.order) previousHeight.current = ref.current?.offsetHeight || 0
+      if (result.userDeleted) {
+        setDeletion(undefined)
+        client.removeQueries({ type: 'inactive', predicate: q => String(q.queryKey[0]).startsWith('/api/admin/directory?') })
+        router.replace('/admin/users')
+        void client.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith('/api/') })
+        toast('Пользователь удалён')
+        return
+      }
       setDeletion(result.deleteUser ? result : undefined)
       if (!result.deleteUser) setStep(result)
       ref.current?.scrollTo(0, 0)
@@ -590,7 +602,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     copy={step.card.kind === 'user' ? <CopyId value={String(step.card.person.id)} /> : undefined}
                     run={(button, value) => action.mutate({ data: { token: step.token, action: button.index, value } },
                       button.kind === 'owner' ? {
-                        onSuccess: () => toast('Владение передано'),
+                        onSuccess: () => toast('Права администратора переданы'),
                         onError: error => toast(error.message),
                       } : undefined)} />
                 ) : inline && clean(step.text).trim() === label ? null : mode === 'receipt' ? (
@@ -676,6 +688,10 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                           pending={action.isPending || unavailable(b)}
                           run={() => choose(b)}
                         />
+                      ) : b.url?.match(/^tg:\/\/user\?id=[1-9]\d{0,15}$/) ? (
+                        <TelegramContact key={b.index} id={Number(b.url.split('=')[1])} className="secondary-button">
+                          {clean(b.text)} <ExternalLink size={15} />
+                        </TelegramContact>
                       ) : b.url?.startsWith('/') ? (
                         <Link className="secondary-button" key={b.index} href={b.url}>{clean(b.text)}</Link>
                       ) : b.url ? (
@@ -746,7 +762,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                 При следующем запуске бота он сможет зарегистрироваться заново.
               </AlertDialogDescription>
               <div className="delete-effects">
-                <p><b>{target.owned}</b> Собственные команды. Удалятся вместе с данными и подписками.</p>
+                <p><b>{target.owned}</b> Собственные команды. Удалятся вместе с подписками без возврата средств.</p>
                 <p><b>{target.memberships}</b> Другие команды. Пользователь потеряет доступ к ним.</p>
               </div>
               <strong className="text-red-300">Отменить удаление нельзя.</strong>

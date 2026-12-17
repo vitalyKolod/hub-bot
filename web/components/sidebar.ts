@@ -24,10 +24,15 @@ export function sidebarGroups<T extends CabinetItem | CrmItem>(defaults: readonl
     current.items.push({ item, label })
     remaining.delete(item[0])
   }
+  const legacyMenu = saved?.some(row => row.path === '/cart')
   for (const { path, label } of saved ?? []) {
     if (!path) current = { title: label, items: [] }
     const item = remaining.get(path)
     if (item) add(item, label)
+    if (legacyMenu && path === '/teams') {
+      const subscriptions = remaining.get('/subscriptions')
+      if (subscriptions) add(subscriptions, subscriptions[1])
+    }
   }
   // Include new sections even when the user saved an older menu.
   for (const group of defaults) {

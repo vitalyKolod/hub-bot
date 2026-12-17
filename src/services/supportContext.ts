@@ -2,14 +2,14 @@ import { getProduct } from '../config/products.js'
 
 export const SUPPORT_CATEGORIES = {
   payment: '💳 Оплата', subscription: '📦 Подписка / доступ',
-  team: '👥 Команда / волонтёры', propresenter: '📡 ProPresenter',
+  team: '👥 Команда / участники', propresenter: '📡 ProPresenter',
   yandex360: '✉️ Яндекс 360', hub: '⚙️ Работа ХАБ', other: '❓ Другое',
 } as const
 export type SupportCategory = keyof typeof SUPPORT_CATEGORIES
 export const SUPPORT_ISSUES: Record<SupportCategory, Record<string, string>> = {
   payment: { payment_rejected: '❌ Оплата отклонена', payment_failed: '💳 Не получается оплатить', payment_pending: '⏳ Чек долго на проверке', pricing: '💰 Вопрос по стоимости', payment_access: '🔐 Оплатил, но доступ не появился', other: '❓ Другое' },
   subscription: { no_access: '🚫 Нет доступа', no_invite: '🔗 Не пришла ссылка / приглашение', credentials: '🔑 Не работают данные для входа', renewal: '🔄 Продление', expiry: '📅 Срок подписки', other: '❓ Другое' },
-  team: { add_member: '➕ Добавить волонтёра', join: '🚪 Не получается вступить', no_invite: '🔗 Не пришло приглашение', member: '👤 Проблема с участником', subscription: '📦 Проблема с подпиской команды', other: '❓ Другое' },
+  team: { add_member: '➕ Добавить участника', join: '🚪 Не получается вступить', no_invite: '🔗 Не пришло приглашение', member: '👤 Проблема с участником', subscription: '📦 Проблема с подпиской команды', other: '❓ Другое' },
   propresenter: { stream: '📡 Проблема с потоком', credentials: '🔑 Не подходят данные для входа', request: '📝 Вопрос по заявке на поток', chat: '💬 Не работает чат / приглашение', renewal: '🔄 Продление', other: '❓ Другое' },
   yandex360: { add_email: '➕ Добавить email', change_email: '✏️ Изменить email', access: '🔐 Проблема с доступом', stream: '📅 Вопрос по потоку', other: '❓ Другое' },
   hub: { bot: '🤖 Бот работает неправильно', team: '👥 Проблема с командой', notifications: '🔔 Не приходят уведомления', interface: '📱 Проблема с интерфейсом', other: '❓ Другое' },

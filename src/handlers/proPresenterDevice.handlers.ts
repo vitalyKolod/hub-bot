@@ -149,7 +149,7 @@ async function notifyAdmins(ctx: any, request: any) {
     request.action === 'add'
       ? `Устройств команды в потоке: ${currentCount} → ${currentCount + (replaced ? 0 : 1)}\n`
       : ''
-  const text = `🖥 Заявка на устройство · ${action}\n\nКоманда: ${team?.name || request.teamId}\nВладелец: ${request.requestedBy}\nУстройство: ${request.deviceName}\n${replaced ? `Заменяет: ${replaced.name}\n` : ''}${countLine}Текущий поток: ${request.fromFlow ? `№${request.fromFlow}` : '—'}\nЦелевой поток: ${request.toFlow ? `№${request.toFlow}` : '—'}\nСтатус: ⏳ на проверке`
+  const text = `🖥 Заявка на устройство · ${action}\n\nКоманда: ${team?.name || request.teamId}\nАдминистратор команды: ${request.requestedBy}\nУстройство: ${request.deviceName}\n${replaced ? `Заменяет: ${replaced.name}\n` : ''}${countLine}Текущий поток: ${request.fromFlow ? `№${request.fromFlow}` : '—'}\nЦелевой поток: ${request.toFlow ? `№${request.toFlow}` : '—'}\nСтатус: ⏳ на проверке`
   const kb = new InlineKeyboard()
     .text('✅ Подтвердить', `dv:approve:${request.id}`)
     .row()
@@ -374,7 +374,7 @@ export async function handleDeviceCallback(ctx: any, data: string): Promise<bool
       if (team.ownerId !== ctx.from.id && !isMember)
         throw new Error('Устройства доступны только участникам команды')
     } else if (team.ownerId !== ctx.from.id)
-      throw new Error('Действия с устройствами доступны только владельцу команды')
+      throw new Error('Действия с устройствами доступны только администратору команды')
     if (action === 'slot' || action === 'seats') {
       const flowNumber = Number(second)
       if (!Number.isSafeInteger(flowNumber) || flowNumber < 1) throw new Error('Поток не найден')

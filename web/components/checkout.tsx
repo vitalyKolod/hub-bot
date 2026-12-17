@@ -54,7 +54,7 @@ const standardStages = [
   { title: 'Чек', Icon: ReceiptText },
 ]
 function Stages({ active, member }: { active: number; member: boolean }) {
-  const stages = member ? [...standardStages.slice(0, 2), { title: 'Волонтёр', Icon: UserRoundCheck },
+  const stages = member ? [...standardStages.slice(0, 2), { title: 'Участник', Icon: UserRoundCheck },
     ...standardStages.slice(2)] : standardStages
   const last = stages.length - 1
   return (
@@ -81,8 +81,8 @@ function Stages({ active, member }: { active: number; member: boolean }) {
 }
 const guide = [
   { Icon: CreditCard, title: 'Выбери способ оплаты', text: 'Рубли или USDT.' },
-  { Icon: UserRoundCheck, title: 'Выбери волонтёра', text: 'Найди его в ХАБе по имени, нику или Telegram ID.' },
-  { Icon: Link2, title: 'Оплати место и прикрепи чек', text: 'После проверки волонтёр получит приглашение в кабинете.' },
+  { Icon: UserRoundCheck, title: 'Выбери участника', text: 'Найди его в ХАБе по имени, нику или Telegram ID.' },
+  { Icon: Link2, title: 'Оплати место и прикрепи чек', text: 'После проверки участник получит приглашение в кабинете.' },
 ]
 function MemberGuide() {
   return (
@@ -353,7 +353,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
         {(error || order.notice) && <p role="alert">{error || order.notice}</p>}
         {member && order.recipient && <PersonCard person={order.recipient} />}
         {picking && teamId ? <>
-          <h3>Выбери волонтёра</h3>
+          <h3>Выбери участника</h3>
           <PersonPicker teamId={teamId} label="Перейти к переводу" busy={busy}
             onConfirm={id => selectPerson(method, id)} />
         </> : done ? (
@@ -362,7 +362,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
             <strong>Чек на проверке</strong>
             <p>
               {member
-                ? 'После подтверждения оплаты выбранный волонтёр получит приглашение в кабинете. Повторно отправлять ссылку не нужно.'
+                ? 'После подтверждения оплаты выбранный участник получит приглашение в кабинете. Повторно отправлять ссылку не нужно.'
                 : 'Статус заказа появится в разделе «Платежи».'}
             </p>
             <Button asChild className="checkout-cta">
@@ -416,7 +416,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
             {intro && (
               <small className="checkout-foot">
                 <LockKeyhole />
-                Вступить сможет только выбранный волонтёр
+                Вступить сможет только выбранный участник
               </small>
             )}
             {choices.some((b) => b.kind === 'paid') && (

@@ -42,25 +42,25 @@ export async function sendRegistrationAdminNotification(ctx: any, userId: number
   )
 }
 
-export async function finishRegistration(ctx: any, userId: number) {
+export async function welcomeToHub(ctx: any, userId: number, teamName: string, fromWeb: boolean) {
+  const url = process.env.HUB_WEB_ORIGIN || process.env.MINI_APP_URL
+  const web = url ? new URL(url) : undefined
   await ctx.api.sendMessage(
     userId,
-    `🎉 *Регистрация завершена!*
-
-Добро пожаловать в ХАБ!
-
-Теперь вы можете:
-
-- 👥 Создавать команды
-- 📦 Приобретать подписки
-- 🤝 Вступать в существующие команды
-
-Приятного использования!`,
-    {
-      parse_mode: 'Markdown',
-    }
+    '🎉 Регистрация завершена! Добро пожаловать в ХАБ.' +
+      '\n\nМы создали команду «' + teamName + '». Ты администратор этой команды. Название можно изменить в разделе «Мои команды».' +
+      (web
+        ? '\n\nВ веб-версии ХАБа можно управлять командами, приглашать участников и подключать подписки.' +
+          (fromWeb ? ' Вернись на открытую страницу и введи код из следующего сообщения.'
+            : ' Для входа выбери «Войти через Telegram».' + (web.protocol === 'https:' ? '' : ' ' + web.origin))
+        : '\n\nТеперь можно подключить подписку или вступить в другую команду.'),
+    web?.protocol === 'https:' && !fromWeb
+      ? { reply_markup: new InlineKeyboard().url('Открыть веб-версию ХАБа', web.href) }
+      : {}
   )
+}
 
+export async function finishRegistration(ctx: any, userId: number) {
   goHome(userId)
 
   await renderScreen(ctx, userId, 'main', undefined, {

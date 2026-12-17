@@ -2,6 +2,7 @@
 // Экраны и обработка callback/текста для админ-панели.
 // Подключение — см. WIRING.md (несколько вставок в bot.ts).
 
+import { confirmTeamDeletion } from './teamDeletion.js'
 import { webNavigation } from '../state/ui.js'
 import { UserModel } from '../models/User.js'
 import { InlineKeyboard, type Context } from 'grammy'
@@ -744,8 +745,11 @@ async function publishWaitlistStream(ctx: Context, flowNumber: number, draft: Re
 
 // ==================== ЮЗЕРЫ: список / поиск ====================
 
-async function showUserList(ctx: Context, page: number, renderOptions: RenderOptions = {}) {
+async function showUserList(ctx: Context, page: number, renderOptions: RenderOptions = {}): Promise<void> {
   const { users, total, totalPages } = await ap.adminListUsers(page)
+  if (page > 0 && !users.length) return showUserList(ctx, Math.max(0, totalPages - 1))
+  getSession(ctx).usersPage = page
+  getSession(ctx).usersSearch = undefined
 
   const kb = new InlineKeyboard()
 
@@ -771,9 +775,10 @@ async function promptSearchUsers(ctx: Context) {
 }
 
 async function runUserSearch(ctx: Context, query: string) {
+  getSession(ctx).usersSearch = query
   const users = await ap.adminSearchUsers(query)
   if (users.length === 0) {
-    await ctx.reply('Ничего не найдено.')
+    await render(ctx, 'Ничего не найдено.', new InlineKeyboard().text('К списку', apCb('ul', 0)), false)
     return
   }
   const kb = new InlineKeyboard()
@@ -782,7 +787,7 @@ async function runUserSearch(ctx: Context, query: string) {
     kb.text(label.slice(0, 60), apCb('u', u.telegramId)).row()
   }
   kb.text('‹ Меню', apCb('menu'))
-  await ctx.reply(`Найдено: ${users.length}`, { reply_markup: kb })
+  await render(ctx, `Найдено: ${users.length}`, kb, false)
 }
 
 // ==================== КАРТОЧКА ЮЗЕРА ====================
@@ -1009,7 +1014,7 @@ async function showDeleteUserConfirm(ctx: Context, telegramId: number) {
     `Пользователь: *${escapeMd(cleanProfileValue(user.fio, 'без имени'))}*\n` +
     `ID: \`${telegramId}\`\n\n` +
     'Будут удалены профиль пользователя, его обращения, связанные приглашения, запись участника Яндекс 360 и его заявки.\n' +
-    `Собственные команды: ${ownedTeamsCount} — будут удалены вместе с данными и подписками в базе.\n` +
+    `Собственные команды: ${ownedTeamsCount} — будут удалены вместе с подписками без возврата средств.\n` +
     `Участие в чужих командах: ${membershipsCount} — пользователь будет исключён.\n\n` +
     'Это не бан: если пользователь снова запустит бота, профиль создастся заново.\n\n' +
     '*Это действие нельзя отменить.*'
@@ -1036,7 +1041,11 @@ async function deleteUserFromAdmin(ctx: Context, telegramId: number) {
       ...result,
       deletedAt: new Date(),
     })
-    await showUserList(ctx, 0, { replaceOnFailure: true })
+    const ui = webNavigation.getStore()
+    if (ui) ui.userDeleted = true
+    const session = getSession(ctx)
+    if (session.usersSearch) await runUserSearch(ctx, session.usersSearch)
+    else await showUserList(ctx, session.usersPage || 0, { replaceOnFailure: true })
   } catch (error) {
     console.error('Admin user deletion failed:', {
       adminTelegramId: ctx.from?.id,
@@ -1085,8 +1094,11 @@ async function showRemoveUserFromTeamMenu(ctx: Context, telegramId: number) {
 
 // ==================== КОМАНДЫ: список / поиск ====================
 
-async function showTeamList(ctx: Context, page: number) {
+async function showTeamList(ctx: Context, page: number): Promise<void> {
   const { teams, total, totalPages } = await ap.adminListTeams(page)
+  if (page > 0 && !teams.length) return showTeamList(ctx, Math.max(0, totalPages - 1))
+  getSession(ctx).teamsPage = page
+  getSession(ctx).teamsSearch = undefined
 
   const kb = new InlineKeyboard()
   for (const t of teams) {
@@ -1107,13 +1119,14 @@ async function showTeamList(ctx: Context, page: number) {
 async function promptSearchTeams(ctx: Context) {
   getSession(ctx).adminPanelInput = { mode: 'search_team' } as ApInput
   const kb = new InlineKeyboard().text('‹ Назад', apCb('tl', 0))
-  await render(ctx, 'Введи название команды или telegram ID владельца:', kb, false)
+  await render(ctx, 'Введи название команды или telegram ID администратора:', kb, false)
 }
 
 async function runTeamSearch(ctx: Context, query: string) {
+  getSession(ctx).teamsSearch = query
   const teams = await ap.adminSearchTeams(query)
   if (teams.length === 0) {
-    await ctx.reply('Ничего не найдено.')
+    await render(ctx, 'Ничего не найдено.', new InlineKeyboard().text('К списку', apCb('tl', 0)), false)
     return
   }
   const kb = new InlineKeyboard()
@@ -1121,7 +1134,7 @@ async function runTeamSearch(ctx: Context, query: string) {
     kb.text(`${t.name} · ${t.members.length}👤`.slice(0, 60), apCb('t', t._id.toString())).row()
   }
   kb.text('‹ Меню', apCb('menu'))
-  await ctx.reply(`Найдено: ${teams.length}`, { reply_markup: kb })
+  await render(ctx, `Найдено: ${teams.length}`, kb, false)
 }
 
 // ==================== КАРТОЧКА КОМАНДЫ (как у юзеров + админ-блок) ====================
@@ -1176,7 +1189,7 @@ async function showTeamCard(
   let text = new FormattedString('')
     .plain('👥 ')
     .bold(team.name)
-    .plain('\n👑 Владелец: ')
+    .plain('\n👑 Администратор команды: ')
     .plain(owner?.fio || 'не найден')
     .plain(' (')
     .code(String(team.ownerId))
@@ -1246,7 +1259,7 @@ async function showTeamCard(
   kb.text('➕ Добавить участника', apCb('t', teamId, 'mem', 'add'))
   kb.text('➖ Удалить участника', apCb('t', teamId, 'mem', 'rmmenu'))
   kb.row()
-  kb.text('👑 Передать владение', apCb('t', teamId, 'owner'))
+  kb.text('👑 Передать права администратора', apCb('t', teamId, 'owner'))
   kb.text('✏️ Название', apCb('t', teamId, 'edit', 'name'))
   kb.row()
   kb.url('👤 Открыть Telegram-профиль', `tg://user?id=${team.ownerId}`).row()
@@ -1267,29 +1280,12 @@ async function promptEditTeamName(ctx: Context, teamId: string) {
   await render(ctx, 'Введи новое название команды:', kb, false)
 }
 
-async function showDeleteTeamConfirm(ctx: Context, teamId: string) {
-  const team = await ap.adminGetTeam(teamId)
-  if (!team) throw new Error('Команда не найдена')
-
-  const kb = new InlineKeyboard()
-    .text('✅ Да, удалить полностью', apCb('t', teamId, 'delete_confirm'))
-    .row()
-    .text('‹ Отмена', apCb('t', teamId))
-
-  await render(
-    ctx,
-    `Удалить команду «${team.name}» полностью?\n\nБудут удалены сама команда, её корзина, приглашения и заявки на поток. Пользователи команды останутся в базе. Действие необратимо.`,
-    kb,
-    false
-  )
-}
-
 async function promptTransferOwnership(ctx: Context, teamId: string) {
   getSession(ctx).adminPanelInput = { mode: 'transfer_ownership', teamId } as ApInput
   const kb = new InlineKeyboard().text('‹ Назад', apCb('t', teamId))
   await render(
     ctx,
-    'Введи telegram ID нового владельца (если он не в команде — добавится автоматически):',
+    'Введи telegram ID нового администратора (если он не в команде — добавится автоматически):',
     kb,
     false
   )
@@ -1306,7 +1302,7 @@ async function showRemoveMemberMenu(ctx: Context, teamId: string) {
   if (!team) return
   const kb = new InlineKeyboard()
   for (const m of team.members) {
-    if (m.telegramId === team.ownerId) continue // владельца тут не удаляем
+    if (m.telegramId === team.ownerId) continue // администратора тут не удаляем
     const mu = await ap.adminGetUser(m.telegramId)
     kb.text(`❌ ${mu?.fio || m.telegramId}`, apCb('t', teamId, 'mem', 'rm', m.telegramId)).row()
   }
@@ -1642,7 +1638,7 @@ async function showStreamTeamsMenu(ctx: Context, flowNumber: number, campaignId?
     const label = `👥 ${t.name} (${owner?.fio || t.ownerId})`
     const callback = campaignId ? apCb('ct', campaignId, t._id.toString()) : apCb('stream', flowNumber, 'team', t._id.toString())
     if (ui?.streamRows) ui.streamRows[callback] = {
-      name: t.name, ...(showProfiles && { personId: t.ownerId, owner: owner?.fio || 'Владелец' }),
+      name: t.name, ...(showProfiles && { personId: t.ownerId, owner: owner?.fio || 'Администратор' }),
     }
     kb.text(label.slice(0, 60), callback).row()
   }
@@ -1806,11 +1802,13 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
           await showTeamCard(ctx, teamId, undefined, openSeparately ? { forceNew: true } : {})
         } else if (next === 'edit') {
           await promptEditTeamName(ctx, teamId)
-        } else if (next === 'delete') {
-          await showDeleteTeamConfirm(ctx, teamId)
-        } else if (next === 'delete_confirm') {
-          await ap.adminDeleteTeam(teamId, ctx.from?.id)
-          await showTeamList(ctx, 0)
+        } else if (['delete', 'next', 'wait', 'final', 'cancel', 'delete_confirm'].includes(next)) {
+          if (webNavigation.getStore()) throw new Error('Открой удаление из карточки команды')
+          const team = await ap.adminGetTeam(teamId)
+          if (!team) return true
+          await confirmTeamDeletion(ctx, teamId, team.name, true, next, rest[2],
+            () => showTeamCard(ctx, teamId), () => session.teamsSearch
+              ? runTeamSearch(ctx, session.teamsSearch) : showTeamList(ctx, session.teamsPage || 0))
         } else if (next === 'owner') {
           await promptTransferOwnership(ctx, teamId)
         } else if (next === 'mem') {
@@ -2150,7 +2148,7 @@ export async function handleAdminPanelText(ctx: Context): Promise<boolean> {
         const newOwnerId = Number(text)
         if (!Number.isFinite(newOwnerId)) throw new Error('ID должен быть числом')
         await ap.adminTransferOwnership(input.teamId!, newOwnerId, ctx.from?.id)
-        await confirmAdminInput(ctx, '✅ Владение передано')
+        await confirmAdminInput(ctx, '✅ Права администратора переданы')
         await showTeamCard(replyOnlyCtx(ctx), input.teamId!)
         break
       }

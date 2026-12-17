@@ -123,7 +123,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
   )
 }
 function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?: () => void; open?: () => void }) {
-  const { me, team } = useHub(),
+  const { me } = useHub(),
     path = usePathname()
   const [active, activate] = useActivePath()
   const intent = useListIntent()
@@ -136,10 +136,6 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
         <Icon size={20} />{label}
       </a>
     )
-    if (href === '/cart' && team?.viewerRole !== 'owner')
-      return <button key={href} className="cart-disabled" disabled title="Корзина доступна владельцу команды">
-        <Icon size={20} />{label}
-      </button>
     return (
       <Link
         key={href}
@@ -230,7 +226,7 @@ export function CartLink() {
   const disabled = team?.viewerRole !== 'owner'
   const count = disabled ? 0 : team.cart.length
   return (
-    <button disabled={disabled} title={disabled ? 'Корзина доступна владельцу команды' : undefined}
+    <button disabled={disabled} title={disabled ? 'Корзина доступна администратору команды' : undefined}
       onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
       <ShoppingCart size={21} />
       {!!count && <b>{count}</b>}

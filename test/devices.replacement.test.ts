@@ -26,7 +26,7 @@ test('replacement preserves the paid seat and records old and new hardware names
 
 test('replacement rejects non-owners and pending payments or device requests', async (t) => {
   const owner = t.mock.method(TeamModel as any, 'findById', async () => ({ ownerId: 11 }))
-  await assert.rejects(() => replaceTeamDevice(input), /владелец/)
+  await assert.rejects(() => replaceTeamDevice(input), /администратор/)
   owner.mock.mockImplementation(async () => ({ ownerId: 10 }))
   const payment = t.mock.method(ProPresenterRenewalSeatModel as any, 'exists', async () => true)
   await assert.rejects(() => replaceTeamDevice(input), /чек на проверке/)

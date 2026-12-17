@@ -91,7 +91,7 @@ export function buildProfileMessage(
       const members = Array.isArray(team.members) ? team.members.filter(isActiveMember) : []
       const isOwner = team.ownerId === userId
       const ownMembership = members.find((member) => member.telegramId === userId)
-      const role = isOwner || ownMembership?.role === 'owner' ? 'Владелец' : 'Волонтёр'
+      const role = isOwner || ownMembership?.role === 'owner' ? 'Администратор команды' : 'Участник команды'
       const volunteers = members.filter(
         (member) => member.role !== 'owner' && member.telegramId !== team.ownerId
       )
@@ -103,11 +103,11 @@ export function buildProfileMessage(
         .plain(`\n\n├ Роль: ${role}`)
         .plain(`\n├ Подписок: ${subscriptionCount(team.subscriptions)}`)
 
-      if (isOwner) message = message.plain(`\n├ Волонтёров: ${volunteers.length}`)
+      if (isOwner) message = message.plain(`\n├ Участников: ${volunteers.length}`)
       message = message.plain(`\n└ Участников: ${members.length}`)
 
       if (isOwner && volunteers.length > 0) {
-        message = message.plain('\n\nВолонтёры:\n\n')
+        message = message.plain('\n\nУчастники:\n\n')
         const visible = volunteers.slice(0, MAX_VISIBLE_VOLUNTEERS)
         visible.forEach((volunteer, index) => {
           const isLast = index === visible.length - 1 && volunteers.length <= MAX_VISIBLE_VOLUNTEERS

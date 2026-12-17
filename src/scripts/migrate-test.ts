@@ -20,8 +20,8 @@ async function migrateTest() {
 
   console.log('✅ Подключено к MongoDB')
   console.log(`🧪 ТЕСТОВАЯ ПРОВЕРКА`)
-  console.log(`👤 Владелец: ${TEST_USER_ID}`)
-  console.log(`👤 Волонтёр: ${VOLUNTEER_ID}\n`)
+  console.log(`👤 Администратор команды: ${TEST_USER_ID}`)
+  console.log(`👤 Участник: ${VOLUNTEER_ID}\n`)
 
   // ============================================================
   // USER
@@ -60,7 +60,7 @@ async function migrateTest() {
   // TEAM
   // ============================================================
 
-  console.log('\n\n👥 КОМАНДЫ ВЛАДЕЛЬЦА')
+  console.log('\n\n👥 КОМАНДЫ АДМИНИСТРАТОРА')
   console.log('════════════════════════════════')
 
   const teams = await TeamModel.find({
@@ -103,10 +103,10 @@ async function migrateTest() {
   }
 
   // ============================================================
-  // ВОЛОНТЁР
+  // УЧАСТНИК
   // ============================================================
 
-  console.log('\n\n👤 ВОЛОНТЁР')
+  console.log('\n\n👤 УЧАСТНИК')
   console.log('════════════════════════════════')
 
   const volunteer = await UserModel.findOne({
@@ -114,14 +114,14 @@ async function migrateTest() {
   })
 
   if (!volunteer) {
-    console.log('❌ Волонтёр не найден')
+    console.log('❌ Участник не найден')
   } else {
     console.log('ID:', volunteer.telegramId)
     console.log('ФИО:', volunteer.fio)
     console.log('Церковь:', volunteer.church)
     console.log('isVolunteer:', volunteer.isVolunteer)
 
-    console.log('\n📦 SUBSCRIPTIONS ВОЛОНТЁРА:')
+    console.log('\n📦 SUBSCRIPTIONS УЧАСТНИКА:')
 
     console.dir(volunteer.subscriptions, {
       depth: null,
@@ -133,21 +133,21 @@ async function migrateTest() {
   // ПРОВЕРКА УЧАСТИЯ В КОМАНДЕ
   // ============================================================
 
-  console.log('\n\n🔎 ПРОВЕРКА ВОЛОНТЁРА В КОМАНДАХ')
+  console.log('\n\n🔎 ПРОВЕРКА УЧАСТНИКА В КОМАНДАХ')
   console.log('════════════════════════════════')
 
   for (const team of teams) {
     const member = team.members.find((member) => member.telegramId === VOLUNTEER_ID)
 
     if (member) {
-      console.log(`✅ Волонтёр ${VOLUNTEER_ID} найден в команде "${team.name}"`)
+      console.log(`✅ Участник ${VOLUNTEER_ID} найден в команде "${team.name}"`)
 
       console.dir(member, {
         depth: null,
         colors: true,
       })
     } else {
-      console.log(`❌ Волонтёр ${VOLUNTEER_ID} НЕ найден в команде "${team.name}"`)
+      console.log(`❌ Участник ${VOLUNTEER_ID} НЕ найден в команде "${team.name}"`)
     }
   }
 

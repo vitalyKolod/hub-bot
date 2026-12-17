@@ -8,7 +8,7 @@ function generateCode(): string {
 
 /**
  * Создать новое приглашение для команды.
- * createdBy — обычно владелец, который только что оплатил слот.
+ * createdBy — обычно администратор, который только что оплатил слот.
  */
 export async function createTeamInvite(teamId: string, createdBy: number, paymentId?: string, recipient?: number) {
   if (paymentId) {
@@ -94,7 +94,7 @@ export async function restoreInvite(code: string, usedBy: number) {
 }
 
 /**
- * Все приглашения команды — пригодится для отображения статусов владельцу.
+ * Все приглашения команды — пригодится для отображения статусов администратору.
  */
 export async function getTeamInvites(teamId: string) {
   return TeamInviteModel.find({ teamId }).sort({ createdAt: -1 })

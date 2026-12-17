@@ -114,7 +114,7 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
           </AlertDialogTitle>
           <AlertDialogDescription>
             {action === 'accept' && p.productId === 'add_member'
-              ? 'В составе команды появится свободное место. Бот отправит владельцу ссылку на это же место.'
+              ? 'В составе команды появится свободное место. Бот отправит администратору ссылку на это же место.'
               : action === 'accept' && p.operation === 'renewal'
                 ? 'После подтверждения срок доступа команды продлится.'
                 : description}

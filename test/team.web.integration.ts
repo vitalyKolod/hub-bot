@@ -48,9 +48,8 @@ test('paid membership, targeted invitations, team access and support badges acro
     telegramId, reg: 'done', fio: 'Участник ' + telegramId, username: 'person' + telegramId, city: 'Private',
   })))
   const team = await TeamModel.create({ name: 'Тестовая команда', ownerId: owner,
-    members: [{ telegramId: owner, role: 'owner' }],
-    subscriptions: { propresenter: { status: 'active', expiresAt: new Date(Date.now() + 86400000 * 45),
-      meta: { email: 'demo@example.com', password: 'demo-only', flowNumber: 7, chatLink: 'https://t.me/demo' } } } })
+    members: [{ telegramId: owner, role: 'owner' }] })
+  assert.equal(team.subscriptions.size, 0)
   const ticket = await SupportTicketModel.create({ userId: member, threadId: 55, metadata: { category: 'team' } })
   await SupportMessageModel.create(['user','user','admin'].map((senderType,i) => ({
     senderType, ticketId: ticket.id, senderId: senderType === 'user' ? member : admin, text: 'Тест ' + i, source: 'telegram',
@@ -173,6 +172,8 @@ test('paid membership, targeted invitations, team access and support badges acro
   await call(member, 'invite', { code: again.code, accept: true }, 422)
   assert.equal((await call(owner, invites, {})).length, 0)
   assert.equal((await call(member, 'teams'))[0].viewerRole, 'member')
+  await TeamModel.updateOne({ _id: team._id }, { $set: { subscriptions: { propresenter: { status: 'active', expiresAt: new Date(Date.now() + 86400000 * 45),
+      meta: { email: 'demo@example.com', password: 'demo-only', flowNumber: 7, chatLink: 'https://t.me/demo' } } } } })
   assert.ok(!JSON.stringify(await call(member, 'teams')).includes('demo-only'))
   assert.match((await teamMembersScreen(owner, team.id)).caption || '', /30303/)
   for (const entry of ['pay','checkout','renew','add_volunteer','propresenter'])
@@ -225,6 +226,46 @@ test('paid membership, targeted invitations, team access and support badges acro
   assert.ok(news.publicationId)
   assert.ok(!JSON.stringify(news).includes('base64'))
   assert.deepEqual(await call(member, 'announcements/' + news.publicationId), content)
+  await call(member, 'admin/audience', undefined, 403)
+  await call(admin, 'admin/announcements', { ...draft, audience: {mode:'only',products:[]} }, 422)
+  const { Yandex360MemberModel, Yandex360StreamModel } = await import('../src/models/Yandex360.js')
+  const ya = await Yandex360StreamModel.create({ name: 'Тест' })
+  await Yandex360MemberModel.create({ name: 'Тест', telegramId: other, streamId: ya._id })
+  const extraTeam = await TeamModel.create({ name:'Контент', ownerId: owner, members: [
+    { telegramId: other, status: 'active' }, { telegramId: admin, status: 'pending' },
+  ], subscriptions: { cmg: { status:'active', expiresAt: new Date(Date.now()+86400000) } } })
+  const { resolveAudience } = await import('../src/api/audience.js')
+  assert.deepEqual(await resolveAudience({ mode:'all', products:['cmg','yandex_360'] }), [other])
+  assert.deepEqual(await resolveAudience({ mode:'only', products:['cmg','yandex_360'] }), [])
+  assert.deepEqual(await resolveAudience({ mode:'any', products:['cmg'] }), [owner,other])
+  await extraTeam.deleteOne()
+  const { ProPresenterStreamModel } = await import('../src/models/ProPresenterStream.js')
+  await ProPresenterStreamModel.create({ flowNumber:7, email:'stream@example.org', password:'test' })
+  const streamDraft = { ...draft, title:'Только поток 7', telegram:true, requestId:randomUUID(),
+    content:{ ...content, cover:undefined, message:['Привет'] },
+    audience:{mode:'stream',service:'propresenter',stream:'7'} }
+  await call(admin,'admin/announcements',streamDraft,201)
+  await call(admin,'admin/announcements',streamDraft,201)
+  const messages = () => calls.filter(c => c.method === 'sendMessage' && c.text.includes(streamDraft.title))
+  for (let i=0; i<50 && messages().length<2; i++) await new Promise(resolve=>setTimeout(resolve,20))
+  assert.deepEqual(messages().map(c=>c.chat_id).sort(),[owner,member])
+  assert.deepEqual(await resolveAudience({ mode:'only', products:['propresenter'] }), [owner,member])
+  const audience = { mode:'stream', service:'yandex_360', stream:ya.id }
+  await call(admin, 'admin/announcements', { ...draft, audience, title:'Яндекс' }, 201)
+  const targeted = (await call(other,'inbox')).items.find((n: {title:string})=>n.title==='Яндекс')
+  assert.ok(targeted.publicationId)
+  assert.ok(!(await call(owner,'inbox')).items.some((n: {title:string})=>n.title==='Яндекс'))
+  await call(owner, 'announcements/'+targeted.publicationId, undefined, 404)
+  await call(admin, 'admin/news/'+targeted.publicationId, { action:'delete' }, 404)
+  await call(admin, 'admin/announcements', { ...draft, kind:'update' }, 201)
+  const feed = await call(member, 'news')
+  assert.equal(feed.items.length,2)
+  const id = feed.items[0]._id
+  await call(member,'admin/news/'+id,{action:'delete'},403)
+  await call(admin,'admin/news/'+id,{action:'edit',title:'Изменено',content})
+  assert.equal((await call(owner,'news?limit=1')).items[0].title,'Изменено')
+  await call(admin,'admin/news/'+id,{action:'delete'})
+  await call(owner,'announcements/'+id,undefined,404)
   assert.equal((await call(admin, 'admin/inbox')).pendingPayments, 0)
   assert.equal((await call(owner, invites, {})).length, 0)
   for (const entry of ['users','teams','subscriptions','streams','requests','admins','lessons','yandex','broadcast']) {
