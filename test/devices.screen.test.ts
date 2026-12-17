@@ -44,7 +44,7 @@ test('navigation passes team id as a string and an active volunteer can only vie
   assert.match(volunteer.caption, /MacBook — поток №2/)
   assert.deepEqual(volunteer.keyboard.inline_keyboard.flat().map((button) => button.text), ['◀️ НАЗАД'])
   assert.ok(owner.keyboard.inline_keyboard.flat().some((button) => button.text === 'Добавить устройство'))
-  await assert.rejects(() => devicesScreen(11, { teamId, step: 'add_flow' }), /только владельцу/)
+  await assert.rejects(() => devicesScreen(11, { teamId, step: 'add_flow' }), /только администратору/)
 })
 
 test('move destinations use the same three-column number grid as ProPresenter', async (t) => {

@@ -1,8 +1,8 @@
 import { WebError } from './client.js'
 
-const cabinet = ['/', '/teams', '/library', '/catalog', '/cart', '/payments', '/support', '/guide', '/learning', 'community']
+const cabinet = ['/', '/teams', '/subscriptions', '/news', '/library', '/catalog', '/payments', '/support', '/guide', '/learning', 'community']
 const crm = ['/admin', '/admin/users', '/admin/teams', '/admin/subscriptions', '/admin/payments',
-  '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/library', '/admin/lessons', '/admin/logs']
+  '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/library', '/admin/news', '/admin/lessons', '/admin/logs']
 
 // Only presentation is configurable. Locked entries stay in the list and keep their access checks.
 export function parseSidebar(rows: unknown, admin: boolean) {

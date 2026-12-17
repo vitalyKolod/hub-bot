@@ -5,6 +5,7 @@
 import { UserModel } from '../models/User.js'
 import { TeamModel } from '../models/Team.js'
 import { GroupAccessRevocationModel } from '../models/GroupAccessRevocation.js'
+import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../models/ProPresenterDevice.js'
 import { CartModel } from '../models/Cart.js'
 import { TeamInviteModel } from '../models/TeamInvite.js'
 import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
@@ -178,8 +179,8 @@ export async function adminDeleteUser(telegramId: number, adminTelegramId?: numb
     await adminDeleteTeam(team._id.toString(), adminTelegramId)
   }
 
-  // После передачи владения приглашения и место в очереди принадлежат команде,
-  // а не прежнему владельцу. Сохраняем эти данные и перепривязываем к текущему owner.
+  // После передачи прав администратора приглашения и место в очереди принадлежат команде,
+  // а не прежнему администратору. Сохраняем эти данные и перепривязываем к текущему owner.
   const invitesToReassign = await TeamInviteModel.find({ createdBy: telegramId }).select({
     _id: 1,
     teamId: 1,
@@ -232,7 +233,7 @@ export async function adminDeleteUser(telegramId: number, adminTelegramId?: numb
     SupportTicketModel.deleteMany({ userId: telegramId }),
   ])
 
-  // В старых документах User встречались ссылки на волонтёров, которых уже нет
+  // В старых документах User встречались ссылки на участников, которых уже нет
   // в текущей схеме. Raw collection нужен, потому что strict Mongoose их отбрасывает.
   await Promise.all([
     UserModel.collection.updateMany(
@@ -312,14 +313,15 @@ export async function adminGetTeam(teamId: string) {
   return TeamModel.findById(teamId)
 }
 
-export async function adminUpdateTeamName(teamId: string, name: string, adminTelegramId?: number) {
+export async function adminUpdateTeamName(teamId: string, name: string, adminTelegramId?: number, ownerId?: number) {
+  const actor: AuditActor = ownerId ? { actorType: 'user', actorTelegramId: ownerId } : adminAuditActor(adminTelegramId)
   const team = await TeamModel.findById(teamId).select({ name: 1, ownerId: 1 })
   const nextName = name.trim()
-  const result = await TeamModel.updateOne({ _id: teamId }, { $set: { name: nextName } })
+  const result = await TeamModel.updateOne({ _id: teamId, ...(ownerId && { ownerId }) }, { $set: { name: nextName } })
   if (result.matchedCount) {
     await auditLogService.createLog({
       type: 'team.updated',
-      ...adminAuditActor(adminTelegramId),
+      ...actor,
       targetUserId: team?.ownerId,
       targetTeamId: teamId,
       metadata: {
@@ -335,7 +337,8 @@ export async function adminUpdateTeamName(teamId: string, name: string, adminTel
 }
 
 /** Полностью удалить команду и все служебные документы, которые на неё ссылаются. */
-export async function adminDeleteTeam(teamId: string, adminTelegramId?: number) {
+export async function adminDeleteTeam(teamId: string, adminTelegramId?: number, ownerId?: number) {
+  const actor: AuditActor = ownerId ? { actorType: 'user', actorTelegramId: ownerId } : adminAuditActor(adminTelegramId)
   const team = await TeamModel.findById(teamId).select({
     _id: 1,
     name: 1,
@@ -347,7 +350,12 @@ export async function adminDeleteTeam(teamId: string, adminTelegramId?: number) 
   const invites = await TeamInviteModel.find({ teamId }).select({ code: 1, _id: 0 }).lean()
   const inviteCodes = invites.map((invite) => invite.code)
 
+  const result = await TeamModel.deleteOne({ _id: team._id, ...(ownerId && { ownerId }) })
+  if (!result.deletedCount) throw new Error('Не удалось удалить команду')
   const cleanup: Promise<unknown>[] = [
+    ProPresenterDeviceModel.updateMany({ teamId, status: 'active' },
+      { $set: { status: 'released', releasedAt: new Date() } }).exec(),
+    ProPresenterDeviceRequestModel.updateMany({ teamId, status: 'pending' }, { $set: { status: 'rejected' } }).exec(),
     CartModel.deleteMany({ teamId }).exec(),
     TeamInviteModel.deleteMany({ teamId }).exec(),
     ProPresenterWaitlistModel.deleteMany({ teamId }).exec(),
@@ -363,14 +371,12 @@ export async function adminDeleteTeam(teamId: string, adminTelegramId?: number) 
   }
 
   await Promise.all(cleanup)
-  const result = await TeamModel.deleteOne({ _id: team._id })
-  if (!result.deletedCount) throw new Error('Не удалось удалить команду')
   if (team.subscriptions) {
     for (const [product, sub] of team.subscriptions.entries()) {
       if (!sub || sub.status === 'none') continue
       await auditLogService.createLog({
         type: 'subscription.disabled',
-        ...adminAuditActor(adminTelegramId),
+        ...actor,
         targetUserId: team.ownerId,
         targetTeamId: teamId,
         targetSubscriptionId: buildSubscriptionTargetId(teamId, product),
@@ -387,7 +393,7 @@ export async function adminDeleteTeam(teamId: string, adminTelegramId?: number) 
   }
   await auditLogService.createLog({
     type: 'team.deleted',
-    ...adminAuditActor(adminTelegramId),
+    ...actor,
     targetUserId: team.ownerId,
     targetTeamId: teamId,
     metadata: { teamName: team.name, ownerTelegramId: team.ownerId },
@@ -395,7 +401,7 @@ export async function adminDeleteTeam(teamId: string, adminTelegramId?: number) 
   return true
 }
 
-// ---- владелец ----
+// ---- администратор ----
 
 export async function adminTransferOwnership(
   teamId: string,
@@ -409,7 +415,7 @@ export async function adminTransferOwnership(
   if (selection && (team?.ownerId !== selection.expectedOwnerId ||
     newOwnerTelegramId === selection.expectedOwnerId || member?.status !== 'active')) return null
   if (!team) throw new Error('Команда не найдена')
-  if (!(await UserModel.exists({ telegramId: newOwnerTelegramId }))) {
+  if (!(await UserModel.exists({ telegramId: newOwnerTelegramId, reg: 'done' }))) {
     if (selection) return null
     throw new Error('Пользователь не найден')
   }
@@ -447,7 +453,7 @@ export async function adminTransferOwnership(
       field: 'ownerId',
       previousOwnerTelegramId,
       newOwnerTelegramId,
-      change: 'владелец изменён',
+      change: 'администратор изменён',
     },
   })
   return team
@@ -462,7 +468,7 @@ export async function adminAddTeamMember(
 ) {
   const team = await TeamModel.findById(teamId)
   if (!team) throw new Error('Команда не найдена')
-  if (!(await UserModel.exists({ telegramId }))) throw new Error('Пользователь не найден')
+  if (!(await UserModel.exists({ telegramId, reg: 'done' }))) throw new Error('Пользователь ещё не зарегистрирован в ХАБе')
 
   const already = team.members.some((m: any) => m.telegramId === telegramId)
   if (already) return team
@@ -488,7 +494,7 @@ export async function adminRemoveTeamMember(
   if (!team) throw new Error('Команда не найдена')
 
   if (team.ownerId === telegramId) {
-    throw new Error('Нельзя удалить владельца — сначала передай владение другому участнику')
+    throw new Error('Нельзя удалить администратора — сначала передай права администратора другому участнику')
   }
 
   const wasMember = team.members.some((m: any) => m.telegramId === telegramId)

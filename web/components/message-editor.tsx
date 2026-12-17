@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type DragEvent } from 'react'
 import { Bold, Italic, Underline, Strikethrough, Code, Quote, List, Link2, Copy, Scissors, ClipboardPaste, Trash2, ImagePlus } from 'lucide-react'
 import { linkAllowed, type MessageNode } from '@/lib/announcement'
-import { afterPhoto, dropPosition, keepBreak, photoElement, readPhoto, selectRange, serialize } from './message-document'
+import { restoreMessage, afterPhoto, dropPosition, keepBreak, photoElement, readPhoto, selectRange, serialize } from './message-document'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { useToast } from './toast'
 
@@ -16,10 +16,13 @@ const commands = [
   ['link','Добавить ссылку',Link2,'K'],['delete','Удалить',Trash2,'Del'],
 ] as const
 
-export function MessageEditor({ change, busy, loading }: {
+export function MessageEditor({ initial, change, busy, loading }: {
+  initial: MessageNode[]
   change: (nodes: MessageNode[]) => void; busy: boolean; loading: (value: boolean) => void
 }) {
   const body = useRef<HTMLDivElement>(null)
+  const original = useRef(initial)
+  useEffect(() => { body.current?.replaceChildren(...original.current.map(restoreMessage)) }, [])
   const file = useRef<HTMLInputElement>(null)
   const saved = useRef<Range | null>(null)
   const replacing = useRef<HTMLElement | null>(null)

@@ -16,7 +16,7 @@ function normalizeName(value: string) {
 
 async function requireTeamOwner(teamId: string, userId: number) {
   const team = await TeamModel.findById(teamId)
-  if (!team || team.ownerId !== userId) throw new Error('Управлять устройствами может только владелец команды')
+  if (!team || team.ownerId !== userId) throw new Error('Управлять устройствами может только администратор команды')
   return team
 }
 

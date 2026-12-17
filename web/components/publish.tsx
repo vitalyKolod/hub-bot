@@ -2,15 +2,16 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { ArrowDown, ArrowUp, Eye, ImagePlus, Megaphone, Monitor, PencilLine, Plus, Smartphone, SquareMousePointer, Trash2, Type, X } from 'lucide-react'
-import { useAction } from '@/lib/data'
+import { AudiencePicker, describeAudience } from './audience'
+import { useAction, useData } from '@/lib/data'
 import { FlowButton } from './flow'
-import { announcementLabel, linkAllowed, type Publication } from '@/lib/announcement'
+import { announcementLabel, linkAllowed, type Publication, type Audience, type AudienceOptions } from '@/lib/announcement'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger, DialogDescription } from './ui/dialog'
 import { useToast } from './toast'
 import { PublicationBody } from './publication'
 import { MessageEditor } from './message-editor'
 import { readPhoto } from './message-document'
-import type { AnnouncementKind } from './notice-card'
+
 
 const parts = {
   cover: ['Обложка', ImagePlus],
@@ -19,16 +20,22 @@ const parts = {
   buttons: ['Кнопки', SquareMousePointer],
 } as const
 
-function Composer({ close }: { close: () => void }) {
+type Draft = { id: string; title: string; content: Publication }
+type EditorProps = { news?: boolean; draft?: Draft }
+
+function Composer({ close, news, draft }: EditorProps & { close: () => void }) {
   const toast = useToast()
-  const [kind, setKind] = useState<AnnouncementKind>('broadcast')
-  const [labels, rename] = useState({ broadcast: announcementLabel(false), update: announcementLabel(true) })
+  const kind = news ? 'update' : 'broadcast'
+  const [caption, rename] = useState(draft?.content.label || announcementLabel(!!news))
+  const [audience, change] = useState<Audience>({mode:'everyone'})
+  const options = useData<AudienceOptions>('/api/admin/audience', 60000, !news)
+  const recipients = describeAudience(audience, options.data)
   const [telegram, sendToTelegram] = useState(false)
   const [requestId] = useState(() => crypto.randomUUID())
-  const [title, setTitle] = useState('')
-  const [content, set] = useState<Publication>({ order:['cover','title','message','buttons'], message:[], buttons:[] })
-  const label = labels[kind].trim()
-  const payload = { kind, title, content: { ...content, label }, telegram, requestId }
+  const [title, setTitle] = useState(draft?.title || '')
+  const [content, set] = useState<Publication>(draft?.content ?? { order:['cover','title','message','buttons'], message:[], buttons:[] })
+  const label = caption.trim()
+  const payload = { kind, title, content: { ...content, label }, telegram, requestId, ...(!news && { audience }), ...(draft && {action:"edit"}) }
   const { order, cover, buttons } = content
   const [mobile, phone] = useState(false)
   const [loading, load] = useState(false)
@@ -38,7 +45,7 @@ function Composer({ close }: { close: () => void }) {
     close()
     toast(telegram ? 'Опубликовано в ХАБе. Итог отправки в Telegram появится в логах.' : 'Опубликовано в ХАБе')
   })
-  const dirty = !!(telegram || label !== announcementLabel(kind === 'update') || title || content.message.length || cover || buttons.length)
+  const dirty = draft ? title !== draft.title || content !== draft.content || caption !== (draft.content.label || announcementLabel(true)) : !!(audience.mode !== "everyone" || telegram || label !== announcementLabel(kind === 'update') || title || content.message.length || cover || buttons.length)
   function leave() {
     if (!send.isPending) {
       if (dirty || loading) ask(true)
@@ -60,6 +67,7 @@ function Composer({ close }: { close: () => void }) {
   }
   function check() {
     const editor=document.querySelector<HTMLElement>('.letter-body')!
+    if (!news && !recipients) return toast('Выбери поток или подписки')
     if (!label) return toast('Добавь подпись над заголовком')
     if (!title.trim()) return toast('Добавь заголовок')
     const text=editor.innerText.trim()
@@ -85,7 +93,7 @@ function Composer({ close }: { close: () => void }) {
         onChange={e=>set({...content,cover:{...cover,caption:e.target.value}})}/>}
     </>,
     title:<input maxLength={90} aria-label="Заголовок" placeholder="Например, фоны для служения" value={title} onChange={e=>setTitle(e.target.value)}/>,
-    message:<MessageEditor change={message=>set(old=>({...old,message}))} busy={loading} loading={load}/>,
+    message:<MessageEditor initial={content.message} change={message=>set(old=>({...old,message}))} busy={loading} loading={load}/>,
     buttons:<>
       {buttons.map((b,i)=><div className="letter-link" key={i}>
         <input aria-label="Название кнопки" placeholder="Название кнопки" maxLength={60} value={b.label}
@@ -103,11 +111,7 @@ function Composer({ close }: { close: () => void }) {
     onPointerDownOutside={e=>{e.preventDefault();leave()}}
     onEscapeKeyDown={e=>{e.preventDefault();if(!document.querySelector('.letter-context'))leave()}}>
     <div className="letter-head">
-      <DialogTitle>Новая публикация</DialogTitle>
-      <div className="letter-toggle">
-        <button aria-pressed={kind==='broadcast'} onClick={()=>setKind('broadcast')}>Рассылка</button>
-        <button aria-pressed={kind==='update'} onClick={()=>setKind('update')}>Обновление</button>
-      </div>
+      <DialogTitle>{draft?'Редактировать новость':news?'Новая новость':'Рассылка'}</DialogTitle>
       <button className="accent-button" disabled={loading || send.isPending} onClick={check}><Eye size={16}/>{loading?'Загрузка…':'Предпросмотр'}</button>
       <button aria-label="Закрыть редактор" onClick={leave}><X size={19}/></button>
     </div>
@@ -121,16 +125,17 @@ function Composer({ close }: { close: () => void }) {
           </div>
         </div>
         <div className="notice-card" data-tone={kind} data-rich data-mobile={mobile}>
-          {card}<button disabled className="accent-button">Прочитано</button><button disabled className="notice-secondary">Позже</button>
+          {card}{!news && <><button disabled className="accent-button">Прочитано</button><button disabled className="notice-secondary">Позже</button></>}
         </div>
         <small>ХАБ · Личный кабинет</small>
       </section>
       <div className="letter-fields">
+        {!news && <AudiencePicker rule={audience} change={change} options={options.data} error={options.error?.message}/>}
         <section className="letter-block">
-          <button type="button" className="letter-telegram" role="switch" aria-checked={telegram}
-            onClick={() => sendToTelegram(!telegram)}>Отправить также в Telegram<span /></button>
+          {!news && <button type="button" className="letter-telegram" role="switch" aria-checked={telegram}
+            onClick={() => sendToTelegram(!telegram)}>Отправить также в Telegram<span /></button>}
           <label>Подпись над заголовком
-            <input maxLength={60} value={labels[kind]} onChange={event => rename({ ...labels, [kind]: event.target.value })} />
+            <input maxLength={60} value={caption} onChange={event => rename(event.target.value)} />
           </label>
         </section>
         <p className="letter-hint">До 6 000 символов, 12 изображений и 10 кнопок. Общий размер до 4 МБ.</p>
@@ -146,16 +151,17 @@ function Composer({ close }: { close: () => void }) {
             {fields[key]}
           </section>
         })}
-        {!dirty && <FlowButton entry="broadcast" secondary label="Файлы и рассылка по потокам в Telegram" />}
+        {!news && !dirty && <FlowButton entry="broadcast" secondary label="Файлы и рассылка по потокам в Telegram" />}
       </div>
     </div>
     <Dialog open={preview} onOpenChange={v=>{if(!send.isPending)show(v)}}>
       <DialogContent className="letter-mini letter-confirm">
         <DialogTitle>Предпросмотр</DialogTitle>
-        <DialogDescription>{telegram ? 'Публикацию увидят все пользователи ХАБа. Зарегистрированным пользователям бот также отправит текст, ссылки и изображения отдельными сообщениями.' : 'Публикацию увидят все пользователи ХАБа. Отправка в Telegram выключена.'}</DialogDescription>
+        <DialogDescription>{news ? 'Новость увидят все пользователи ХАБа.' :
+          recipients + (telegram ? ' · ХАБ и Telegram' : ' · Только ХАБ')}</DialogDescription>
         <div className="notice-card" data-tone={kind} data-rich>{card}</div>
-        <button className="accent-button" disabled={send.isPending} onClick={()=>send.mutate({path:'/api/admin/announcements',body:payload})}>
-          {send.isPending?'Публикация…':telegram?'Опубликовать и отправить в Telegram':'Опубликовать для всех'}</button>
+        <button className="accent-button" disabled={send.isPending} onClick={()=>send.mutate({path:draft?'/api/admin/news/'+draft.id:'/api/admin/announcements',body:payload})}>
+          {send.isPending?'Публикация…':draft?'Сохранить изменения':news?'Опубликовать новость':telegram?'Отправить в ХАБ и Telegram':'Отправить в ХАБ'}</button>
         <button disabled={send.isPending} onClick={()=>show(false)}>К редактированию</button>
         {send.error && <p role="alert">{send.error.message}</p>}
       </DialogContent>
@@ -171,10 +177,10 @@ function Composer({ close }: { close: () => void }) {
   </DialogContent>
 }
 
-export function Publish({disabled=false}:{disabled?:boolean}) {
+export function Publish({disabled=false,news,draft}:EditorProps & {disabled?:boolean}) {
   const [open,set]=useState(false)
   return <Dialog open={open} onOpenChange={v=>{if(v)set(true)}}>
-    <DialogTrigger className="secondary-button" disabled={disabled}><Megaphone size={18}/>Рассылка</DialogTrigger>
-    {open&&<Composer close={()=>set(false)}/>}
+    <DialogTrigger className="secondary-button" disabled={disabled}>{draft?<><PencilLine size={16}/>Редактировать</>:news?<><Plus size={18}/>Добавить новость</>:<><Megaphone size={18}/>Рассылка</>}</DialogTrigger>
+    {open&&<Composer news={news} draft={draft} close={()=>set(false)}/>}
   </Dialog>
 }

@@ -74,7 +74,7 @@ export async function handleRemoveFromCart(ctx: MyContext, userId: number, itemI
 export async function handleCheckoutCart(ctx: MyContext, userId: number, teamId: string) {
   const team = await getTeamById(teamId)
   if (team?.ownerId !== userId) {
-    await ctx.answerCallbackQuery({ text: 'Оплатить может только владелец команды', show_alert: true })
+    await ctx.answerCallbackQuery({ text: 'Оплатить может только администратор команды', show_alert: true })
     return
   }
   const cart = await getOrCreateCart(teamId)

@@ -396,7 +396,7 @@ export async function runReminders(bot: Bot<any>) {
           ? `🎬 Вы находитесь в потоке ProPresenter №${flowNumber}. До окончания подписки осталось ${remaining} дн.\n\nОбсудите продление в чате своего потока, чтобы не потерять доступ.`
           : `⏳ До окончания подписки «${productName}» команды «${team.name}» осталось ${remaining} дн.\n\nДля продления нажмите кнопку ниже.`
 
-      // Если чек по команде уже отправлен, о неоплаченных устройствах владельцу
+      // Если чек по команде уже отправлен, о неоплаченных устройствах администратору
       // напомнит отдельный сценарий сбора продления.
       if (!(await alreadyContributed())) await notifyMembers(bot, team, text, productId)
       team.reminders.push(reminderKey)

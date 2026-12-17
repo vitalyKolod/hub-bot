@@ -1,3 +1,4 @@
+import { checkRecipient } from '../api/teamInvitations.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 import { PAYMENT_ICONS } from '../ui/emoji/icons.js'
@@ -10,7 +11,6 @@ import { getOrCreateUser } from '../services/user.service.js'
 import {
   getTeamById,
   activateTeamSubscription,
-  hasActiveTeamSubscription,
   isTeamProductPurchaseLocked,
 } from '../services/team.service.js'
 import { getProduct } from '../config/products.js'
@@ -34,7 +34,7 @@ export async function startRenewalCheckout(ctx: MyContext, campaignId: string, t
   if (!campaign || !renewalAcceptsNewPayments(campaign)) throw new Error('Приём взносов этого сбора закрыт')
   const seats = await eligibleSeats(campaignId, userId)
   const seat = seats.find((item) => item.teamId === teamId)
-  if (!seat) throw new Error('Оплатить может только владелец подписки этой команды')
+  if (!seat) throw new Error('Оплатить может только администратор этой команды')
   if (campaign.billingMode !== 'device') throw new Error('Этот сбор создан до учёта устройств. Попросите администратора обновить сбор')
   if (seat.paymentStatus === 'paid') throw new Error('Взнос за эту команду уже подтверждён')
   if (seat.paymentStatus === 'pending') throw new Error('Чек этой команды уже находится на проверке')
@@ -61,7 +61,7 @@ export function paymentCard(input: { operation: string; productIds: string[]; ow
     .plain('\n━━━━━━━━━━━━━━\n📦 Товары:\n')
   for (const id of input.productIds) card = card.concat(paymentProductLine(id)).plain('\n')
   return card.plain('━━━━━━━━━━━━━━\n')
-    .emoji('👤', PAYMENT_ICONS.owner).plain(` Владелец: ${input.owner}\n`)
+    .emoji('👤', PAYMENT_ICONS.owner).plain(` Администратор команды: ${input.owner}\n`)
     .emoji('😎', PAYMENT_ICONS.username).plain(` Юзернейм: ${input.username}\n`)
     .emoji('🆔', PAYMENT_ICONS.id).plain(` ID: ${input.userId}\n`)
     .emoji('👥', PAYMENT_ICONS.team).plain(` Команда: ${input.team}\n`)
@@ -275,21 +275,19 @@ export async function handlePayProduct(
   ctx: MyContext,
   userId: number,
   productId: string,
-  teamId: string
+  teamId: string,
+  recipient?: number
 ) {
   const team = await getTeamById(teamId)
   if (!team || team.ownerId !== userId) {
     await ctx.answerCallbackQuery({
-      text: 'Оплатить может только владелец команды',
+      text: 'Оплатить может только администратор команды',
       show_alert: true,
     })
     return
   }
-  if (productId === 'add_member' && !hasActiveTeamSubscription(team)) {
-    await ctx.answerCallbackQuery({
-      text: 'Сначала приобретите подписку для команды',
-      show_alert: true,
-    })
+  if (productId === 'add_member' && !webNavigation.getStore() && !recipient) {
+    await ctx.answerCallbackQuery({ text: 'Откройте команду и выберите зарегистрированного участника заново.', show_alert: true })
     return
   }
   if (productId === 'propresenter') {
@@ -322,6 +320,7 @@ export async function handlePayProduct(
     paymentId: new Types.ObjectId().toString(),
     product: productId,
     teamId,
+    ...(recipient && { volunteerId: recipient }),
     method: null,
   }
   const currentSubscription = team.subscriptions.get(productId)
@@ -456,6 +455,7 @@ export async function handleReceiptUpload(ctx: MyContext) {
     if (!payment || !team || team.ownerId !== userId) {
       throw new Error('Данные оплаты устарели. Откройте команду и начните оплату заново.')
     }
+    if (payment.product === 'add_member' && !webNavigation.getStore()) await checkRecipient(team, payment.volunteerId, true)
     if (payment.product !== 'cart' && !getProduct(payment.product)) {
       throw new Error('Товар не найден. Начните оплату заново.')
     }
@@ -463,7 +463,7 @@ export async function handleReceiptUpload(ctx: MyContext) {
       const campaign = await getRenewalCampaign(payment.renewalCampaignId)
       const seats = await eligibleSeats(payment.renewalCampaignId, userId)
       if (!campaign || !renewalAcceptsNewPayments(campaign) || !seats.some((seat) => seat.teamId === validTeamId)) {
-        throw new Error('Сбор продления закрыт или вы больше не владелец этой подписки')
+        throw new Error('Сбор продления закрыт или вы больше не администратор этой команды')
       }
       const seat = await getRenewalSeat(payment.renewalCampaignId, validTeamId!)
       if (!seat) throw new Error('Устройства команды не найдены в сборе')
@@ -581,7 +581,7 @@ export async function handleReceiptUpload(ctx: MyContext) {
       threadId = await createReceiptTopic(operationText)
       const persistentPayment = await createPayment({
         id: payment.paymentId, userId, teamId: validTeamId!, productId: payment.product, currency,
-        inviteRecipient: payment.product === 'add_member' ? ctx.session.webInviteRecipient : undefined,
+        inviteRecipient: payment.product === 'add_member' ? payment.volunteerId ?? ctx.session.webInviteRecipient : undefined,
         paymentMethod: methodText, operation: payment.renewalCampaignId || operationFor(payment.product).includes('Продление') ? 'renewal' : 'purchase', receipt,
         renewalCampaignId: payment.renewalCampaignId,
         renewalDeviceIds: payment.renewalDeviceIds,

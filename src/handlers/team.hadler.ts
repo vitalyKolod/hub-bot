@@ -117,7 +117,7 @@ export async function handleAcceptTeamInvite(ctx: MyContext, userId: number, cod
 }
 
 export async function handleDeclineTeamInvite(ctx: MyContext, userId: number, code: string) {
-  // Обычная ссылка остаётся активной. Для адресного приглашения возвращаем место владельцу.
+  // Обычная ссылка остаётся активной. Для адресного приглашения возвращаем место администратору.
   await releaseTargetedInvite(code, userId, 'Участник отказался в Telegram')
   await UserModel.updateOne({ telegramId: userId, pendingInviteCode: code }, { pendingInviteCode: null })
 

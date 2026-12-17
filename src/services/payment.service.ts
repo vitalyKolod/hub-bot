@@ -138,7 +138,7 @@ export async function acceptPayment(paymentId: string, adminId: number): Promise
       const sub = team.subscriptions.get('propresenter')
       if (!campaign || !['active', 'completed'].includes(campaign.status) || team.ownerId !== payment.userId ||
           (campaign.billingMode !== 'device' && (!['active', 'expired'].includes(sub?.status || '') || Number((sub?.meta as any)?.flowNumber) !== campaign.flowNumber))) {
-        throw new Error('Владелец, поток или период продления изменились. Проверьте платёж вручную.')
+        throw new Error('Администратор, поток или период продления изменились. Проверьте платёж вручную.')
       }
       await setRenewalPaymentStatus(payment.renewalCampaignId, payment.teamId, payment.id, 'paid', payment.renewalDeviceIds)
       await applyLateRenewalPayment(payment.renewalCampaignId, payment.teamId, payment.renewalDeviceIds || [])

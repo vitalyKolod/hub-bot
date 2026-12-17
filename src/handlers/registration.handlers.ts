@@ -1,3 +1,4 @@
+import { createTeam, generateTeamNameForUser } from '../services/team.service.js'
 import { sendLoginCode } from './browserLogin.js'
 import { InlineKeyboard } from 'grammy'
 import { UserModel } from '../models/User.js'
@@ -6,6 +7,7 @@ import {
   buildConfirmationMessage,
   confirmationKeyboard,
   finishRegistration,
+  welcomeToHub,
   REGISTRATION_FIELDS,
   sendRegistrationAdminNotification,
 } from '../flows/registration/index.js'
@@ -76,7 +78,16 @@ export async function handleConfirmRegistration(ctx: MyContext, userId: number) 
     return
   }
 
-  const profile = await getOrCreateUser(userId)
+  const profile = existingProfile
+  const teamName = generateTeamNameForUser(profile)
+  try {
+    await createTeam(userId, teamName)
+  } catch (error) {
+    await UserModel.updateOne({ telegramId: userId, reg: 'done' },
+      { $set: { reg: existingProfile.reg, regStep: existingProfile.regStep } })
+    await ctx.reply('Не удалось создать команду. Подтверди регистрацию ещё раз.')
+    throw error
+  }
 
   await auditLogService.createLog({
     type: 'user.registered',
@@ -105,16 +116,18 @@ export async function handleConfirmRegistration(ctx: MyContext, userId: number) 
     })
   }
 
-  if (ctx.session?.webLogin && ctx.chat?.type === 'private' && ctx.from?.id === userId) {
-    const ticket = ctx.session.webLogin
-    ctx.session.webLogin = undefined
-    await sendLoginCode(ctx, ticket)
+  const ticket = ctx.chat?.type === 'private' && ctx.from?.id === userId ? ctx.session?.webLogin : undefined
+  try {
+    await welcomeToHub(ctx, userId, teamName, !!ticket)
+  } finally {
+    if (ticket) {
+      ctx.session.webLogin = undefined
+      await sendLoginCode(ctx, ticket)
+    }
   }
   if (profile.pendingInviteCode) {
     goTo(userId, 'team_invite')
-    await renderScreen(ctx, userId, 'team_invite', profile.pendingInviteCode, {
-      forceNew: true,
-    })
+    await renderScreen(ctx, userId, 'team_invite', profile.pendingInviteCode, { forceNew: true })
   } else {
     await finishRegistration(ctx, userId)
   }

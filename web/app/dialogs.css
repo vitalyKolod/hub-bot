@@ -1006,6 +1006,32 @@ button.view-check:hover {
 .profile-heading:has(form) .tool-del { display: none; }
 .card-edit { gap: 5px; width: 100%; }
 .card-edit > span { flex: 0 1 auto; }
+.team-title { display: flex; align-items: center; gap: 5px; flex: 1 1 0; min-width: 0; }
+.team-title h1 { min-width: 0; overflow-wrap: anywhere; }
+.team-title-editor { position: relative; flex: 1; }
+.team-title-editor span { display: block; visibility: hidden; white-space: pre-wrap; }
+.team-title-editor textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  resize: none;
+  caret-color: var(--accent);
+}
+.team-title-editor:focus-within { box-shadow: 0 2px var(--accent); }
+.team-title .card-tool { width: 40px; height: 40px; }
+.team-title .card-tool svg { width: 18px; height: 18px; }
+@media (max-width: 480px) {
+  .heading .team-title h1 { font-size: clamp(16px, 5vw, 21px); }
+}
 .card-edit :is(input,textarea):focus-visible {
   outline: none;
   border-color: var(--accent);

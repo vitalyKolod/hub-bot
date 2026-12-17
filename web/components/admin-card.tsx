@@ -1,6 +1,8 @@
 'use client'
+import { TelegramContact } from '@/components/telegram-contact'
+import { DeleteTeam } from './team-settings'
 import { Fragment, useState, type ReactNode } from 'react'
-import { CalendarDays, FileText, KeyRound, Mail, MessageCircle, Tag, Wallet, AtSign, Settings, ChevronRight, BadgeCheck, Check, Church, Crown, ExternalLink, MapPin, Monitor, SquarePen, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { CalendarDays, FileText, KeyRound, Mail, MessageCircle, Tag, Wallet, AtSign, Settings, ChevronRight, BadgeCheck, Check, Church, Crown, MapPin, Monitor, SquarePen, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import type { Option } from './checkout'
 import { UserAvatar } from './user-avatar'
 import {
@@ -54,16 +56,14 @@ function Editable({ label, value, save, busy, secret, draftValue }: {
   </div>
 }
 
-function PersonLine({ person, crown, link, profile }: { person: Person; crown?: boolean; link?: string; profile?: string }) {
+function PersonLine({ person, crown, profile }: { person: Person; crown?: boolean; profile?: string }) {
   return <div className="card-person">
     <span className="person-mark"><UserAvatar id={person.id} name={person.name} />{crown && <OwnerMark />}</span>
     <div>
       {profile ? <Link className="record-name person-profile" href={profile}>
         <strong>{person.name}</strong><ChevronRight size={16} />
       </Link> : <strong>{person.name}</strong>}
-      <small>{link ? <a href={link} className="card-link" target="_blank" rel="noreferrer">
-        {person.username ? '@' + person.username : 'Telegram'} <ExternalLink size={12} />
-      </a> : person.username && '@' + person.username}{(link || person.username) && ' · '}ID {person.id}</small>
+      <small><TelegramContact id={person.id} username={person.username} className="card-link" /> · ID {person.id}</small>
     </div>
   </div>
 }
@@ -75,17 +75,17 @@ function OwnerPicker({ team, busy, transfer }: {
   const candidates = team.members.filter(m => m.canOwn)
   return <AlertDialog onOpenChange={open => { if (open) select(undefined) }}>
     <AlertDialogTrigger asChild>
-      <button className="card-command" disabled={busy}><Crown />Передать владение</button>
+      <button className="card-command" disabled={busy}><Crown />Передать права администратора</button>
     </AlertDialogTrigger>
     <AlertDialogContent className="hub-confirm owner-picker">
-      <AlertDialogTitle>Передать владение</AlertDialogTitle>
+      <AlertDialogTitle>Передать права администратора</AlertDialogTitle>
       <AlertDialogDescription>
         {candidates.length
-          ? 'Выбери нового владельца команды «' + team.name + '». ' + team.owner.name + ' останется участником.'
+          ? 'Выбери нового администратора команды «' + team.name + '». ' + team.owner.name + ' останется участником.'
           : 'В команде нет других активных участников.'}
       </AlertDialogDescription>
       {candidates.length > 0 &&
-        <div className="owner-options" role="radiogroup" aria-label="Новый владелец">
+        <div className="owner-options" role="radiogroup" aria-label="Новый администратор команды">
           {candidates.map(m => <label key={m.id}>
             <input type="radio" name="owner" checked={selected === m.id} onChange={() => select(m.id)} />
             <UserAvatar id={m.id} name={m.name} />
@@ -133,10 +133,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
     const button = get(kind)
     return button && <button className="card-command" disabled={busy || (!!button.permission && !me.permissions.includes(button.permission))} onClick={() => run(button)}>{icon}{label}</button>
   }
-  const link = buttons.find(b => b.url)?.url
-  const telegram = link && <a className="card-link" href={link} target="_blank" rel="noreferrer">
-    {person.username ? '@' + person.username : 'Открыть профиль'} <ExternalLink size={14} />
-  </a>
+  const telegram = <TelegramContact id={person.id} username={person.username} className="card-link" refresh />
   const group = user ? 'Команды' : 'Состав'
   return <section className="record-card" aria-busy={busy}>
     <div className={user ? 'record-heading profile-heading' : 'record-heading'}>
@@ -144,11 +141,11 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
         <TeamMark name={card.name} />}
       {user ? field('fio', 'ФИО', person.name) : field('name', 'название команды', card.name)}
       {user && tool('del', 'Удалить пользователя', Trash2)}
-      <div className="record-tools">{user ? copy : tool('delete', 'Удалить команду', Trash2)}</div>
+      <div className="record-tools">{user ? copy : <DeleteTeam id={card.id} name={card.name} admin disabled={busy || !edit} />}</div>
     </div>
     {user ? <>
       <dl className="record-fields">
-        <dt><AtSign /> Telegram</dt><dd>{telegram || '—'}</dd>
+        <dt><AtSign /> Telegram</dt><dd>{telegram}</dd>
         <dt><MapPin /> Город</dt><dd>{field('city', 'город', card.city)}</dd>
         <dt><Church /> Церковь</dt><dd>{field('church', 'церковь', card.church)}</dd>
         <dt><BadgeCheck /> Регистрация</dt><dd>{card.registered ? 'Завершена' : 'Не завершена'}</dd>
@@ -156,7 +153,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
           <dd>{command('yandex', 'Добавить', <Plus />)}</dd></>}
       </dl>
     </> : <>
-      <PersonLine person={person} crown link={link} profile={profile(person.id)} />
+      <PersonLine person={person} crown profile={profile(person.id)} />
       <div className="record-section">Подписки</div>
       {card.products.map(p => <div key={p.id} className="record-row">
         <ProductIcon id={p.id} />

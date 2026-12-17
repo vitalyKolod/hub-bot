@@ -8,6 +8,7 @@ process.env.SUNDAY_SCREENS_GROUP_ID ||= '-100126'
 process.env.PROP_WAITLIST_THREAD_ID ||= '10'
 process.env.PROP_STREAM_VERIFY_THREAD_ID ||= '11'
 
+import { TeamModel } from '../src/models/Team.js'
 import { UserModel } from '../src/models/User.js'
 import { AuditLogModel } from '../src/models/AuditLog.js'
 import { registerScreens } from '../src/core/render.js'
@@ -26,7 +27,7 @@ import {
 const profile = {
   telegramId: 42,
   username: 'volunteer',
-  fio: 'Волонтер тест',
+  fio: 'Участник тест',
   city: 'Майкоп',
   church: 'Спасение',
   reg: 'in_progress',
@@ -48,7 +49,7 @@ test('registration notification uses the admin group general feed', async (t) =>
 
   assert.equal(sent?.[0], Number(process.env.ADMIN_GROUP_ID))
   assert.equal('message_thread_id' in sent?.[2], false)
-  assert.match(sent?.[1], /Волонтер тест/)
+  assert.match(sent?.[1], /Участник тест/)
   assert.match(sent?.[1], /@volunteer/)
   assert.doesNotMatch(sent?.[1], /verify:/)
   const buttons = sent?.[2].reply_markup.inline_keyboard.flat()
@@ -110,13 +111,19 @@ test('editing one field keeps the other fields and returns to confirmation', asy
 
   assert.deepEqual(update, { $set: { city: 'Москва' } })
   assert.equal(ctx.session.editingField, undefined)
-  assert.match(replies.at(-1)[0], /Волонтер тест/)
+  assert.match(replies.at(-1)[0], /Участник тест/)
   assert.match(replies.at(-1)[0], /Спасение/)
   assert.deepEqual(keyboardCallbacks(replies.at(-1)[1].reply_markup), ['confirm_registration', 'edit_registration'])
 })
 
 test('notification failure does not roll back completed registration', async (t) => {
   let storedReg = 'in_progress'
+  const created: any[] = []
+  t.mock.method(UserModel as any, 'exists', async () => true)
+  t.mock.method(TeamModel as any, 'create', async (data: any) => {
+    created.push(data)
+    return { ...data, _id: 'team' }
+  })
   t.mock.method(UserModel as any, 'findOne', async () => ({ ...profile, reg: storedReg }))
   t.mock.method(UserModel as any, 'updateOne', async () => {
     storedReg = 'done'
@@ -136,6 +143,9 @@ test('notification failure does not roll back completed registration', async (t)
   await handleConfirmRegistration(ctx, 42)
 
   assert.equal(storedReg, 'done')
+  await handleConfirmRegistration(ctx, 42)
+  assert.deepEqual(created, [{ name: 'Майкоп, Спасение', ownerId: 42,
+    members: [{ telegramId: 42, role: 'owner', status: 'active' }] }])
 })
 
 test('registration admin keyboard keeps profile and verification without conversation', async () => {

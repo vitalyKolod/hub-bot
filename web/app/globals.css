@@ -2777,6 +2777,76 @@ button.approve:hover {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px #ff812e25;
 }
+.signin-instructions {
+  display: grid;
+  align-items: center;
+  margin-top: 16px;
+  min-height: 4.8em;
+  font-size: 15px;
+}
+.signin .signin-instructions p { margin: 0; font-size: inherit }
+.signin-instructions [role='alert'] { display: flex; gap: 10px; color: #ff8989 }
+.signin-instructions svg { flex: none; margin-top: 2px }
+.signin-form .signin-code { opacity: 1 }
+.signin-form [data-verification='pending'] .signin-primary {
+  opacity: 1;
+  background: #ffae72;
+}
+.signin-form [data-verification='success'] .signin-primary {
+  opacity: 1;
+  background: #67e5a5;
+  color: #062d1b;
+  box-shadow: 0 0 28px #46e69824;
+}
+.signin-form [data-verification='success'] [data-slot='input-otp-slot'] {
+  color: #8af6bd;
+  background: #102a20;
+  border-color: #54d694;
+  box-shadow: 0 0 0 2px #54d69418;
+}
+.signin-form [data-verification='error'] [data-slot='input-otp-slot'] {
+  color: #ff9696;
+  background: #30191b;
+  border-color: #f66b72;
+  box-shadow: 0 0 0 2px #f66b721a;
+}
+@media (max-width: 800px) {
+  .signin-instructions { font-size: 14px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .signin-form [data-verification='pending'] .signin-primary svg { animation: code-spin .8s linear infinite }
+  .signin-form [data-verification='success'] .signin-primary svg { animation: code-check .48s ease-out both }
+  .signin-form [data-verification='success'] [data-slot='input-otp-slot'] {
+    animation: code-wave .4s cubic-bezier(.22,.7,.33,1) both;
+    animation-delay: var(--wave-delay, 0ms);
+  }
+  .signin-code [data-slot='input-otp-slot']:nth-child(2) { --wave-delay: 50ms }
+  .signin-code [data-slot='input-otp-slot']:nth-child(3) { --wave-delay: 100ms }
+  .signin-code [data-slot='input-otp-slot']:nth-child(4) { --wave-delay: 150ms }
+  .signin-code [data-slot='input-otp-slot']:nth-child(5) { --wave-delay: 200ms }
+  .signin-code [data-slot='input-otp-slot']:nth-child(6) { --wave-delay: 250ms }
+  .signin-form [data-verification='error'] [data-slot='input-otp-group'] { animation: code-shake .38s ease-out }
+  .signin-form [data-verification='error'] [role='alert'] svg { animation: code-check .35s ease-out }
+}
+@keyframes code-spin { to { transform: rotate(360deg) } }
+@keyframes code-check {
+  from { opacity: 0; transform: scale(.55) }
+  60% { opacity: 1; transform: scale(1.16) }
+  to { transform: scale(1) }
+}
+@keyframes code-wave {
+  from { color: white; border-color: #353535; background: #1a1a1a; box-shadow: none }
+  40% { transform: translateY(-5px); box-shadow: 0 0 18px #54d69455; background: #194a35 }
+  to { transform: translateY(0) }
+}
+@keyframes code-shake {
+  0%, 100% { transform: translateX(0) }
+  18% { transform: translateX(-6px) }
+  36% { transform: translateX(5px) }
+  54% { transform: translateX(-4px) }
+  72% { transform: translateX(3px) }
+  88% { transform: translateX(-1px) }
+}
 @media (max-width: 800px) {
   .signin {
     display: flex;
@@ -3722,3 +3792,54 @@ a[href="/support"] { --tone: var(--accent); }
   .mobile-header:has(.team-select) .brand span { display:none; }
   .mobile-header .team-select { max-width:46vw; }
 }
+
+/* CRM palette follows the active navigation, including dialogs mounted on body. */
+body:has(.rail .crm-links) {
+  --accent: #ff626b;
+  --color-ring: var(--accent);
+  --color-primary: var(--accent);
+  --crm-fill: #cf273c;
+  --crm-tint: #ff465d1c;
+  --hot: var(--accent);
+}
+.rail:has(.crm-links) {
+  background-color: #181114;
+  border-color: #382126;
+}
+.rail:has(.crm-links) .brand span,
+.crm-links .hub-section-title,
+.crm-dock [aria-current] { color: var(--accent); }
+.crm-links .account { background-color: #281b20; }
+.crm-links .hub-section a:is([aria-current='page'], :has(.nav-pending)) {
+  background-color: var(--crm-fill);
+  color: #fff;
+}
+body:has(.rail .crm-links) :is(.mobile-header, .crm-dock, .hub-menu) {
+  background-color: #1c1216fa;
+  border-color: #402229;
+}
+body:has(.rail .crm-links) .cabinet-return { color: var(--accent); }
+.crm-actions .secondary-button,
+body:has(.rail .crm-links) .heading > .secondary-button {
+  background-color: #38191f;
+  border-color: #81323e;
+  color: #ff9199;
+}
+.crm-actions .secondary-button:hover,
+body:has(.rail .crm-links) .heading > .secondary-button:hover {
+  background-color: #501e29;
+  border-color: var(--accent);
+  color: white;
+}
+.metrics-data .stat:first-child { background: linear-gradient(130deg, #481923, #20171a); }
+.metrics-data .stat:hover { border-color: #943545; }
+.metrics-data .stat[href='/admin/teams'] svg:first-child { color: #b6a4ff; }
+.metrics-data .stat[href='/admin/payments'] svg:first-child { color: #f7b762; }
+.metrics-data .stat[href='/admin/support'] svg:first-child { color: #65d6b0; }
+.metrics-data .stat[href='/admin/review'] svg:first-child { color: var(--sky); }
+body:has(.rail .crm-links) :is(.letter-editor, .letter-mini) { --hot: var(--accent); }
+body:has(.rail .crm-links) :is(.story-icon, .letter-tools .letter-add, .audience-products button[aria-pressed=true]) {
+  background-color: var(--crm-tint);
+}
+body:has(.rail .crm-links) .audience-products button[aria-pressed=true] { border-color: var(--accent); }
+body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { background-color: #ff8189; }

@@ -1,9 +1,10 @@
 'use client'
+import { TelegramContact } from '@/components/telegram-contact'
 import { type AuditActivity } from './audit-charts'
 import { UserAvatar } from './user-avatar'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ExternalLink, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
+import { History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
 import { count, useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -140,18 +141,7 @@ function Details({ row: r }: { row: Row }) {
         {r.church && <small>{r.church}</small>}
       </div>
       <div className="actions user-actions">
-        <a
-          className="textlink"
-          title={r.username ? '@' + r.username : 'Telegram'}
-          target="_blank"
-          rel="noreferrer"
-          href={
-            r.username ? 'https://t.me/' + encodeURIComponent(r.username) : 'tg://user?id=' + r.telegramId
-          }
-        >
-          <span>{r.username ? '@' + r.username : 'Telegram'}</span>
-          <ExternalLink size={13} />
-        </a>
+        <TelegramContact id={r.telegramId} username={r.username} />
       </div>
     </>
   )
@@ -159,14 +149,12 @@ function Details({ row: r }: { row: Row }) {
 export function Directory({ kind }: { kind: Kind }) {
   const { me } = useHub()
   const client = useQueryClient()
-  const key = ['directory-filter', me.telegramId, kind]
-  const [state, update] = useState(() => client.getQueryData<{ q: string; group: string; page: number; period?: string; slot?: string; actor?: string }>(key)
+  const [state, update] = useState(() => client.getQueryData<{ q: string; group: string; page: number; period?: string; slot?: string; actor?: string }>(['directory-filter', me.telegramId, kind])
     ?? { q: '', page: 0, group: 'all' })
   const { q, page, group, period = 'days=all', slot = '', actor = '' } = state
   function apply(patch: Partial<typeof state>) {
     const next = { ...state, page: 0, ...patch }
     if (patch.period !== undefined || patch.q !== undefined || patch.group !== undefined) next.slot = ''
-    client.setQueryData(key, next)
     update(next)
   }
   const path =
@@ -187,21 +175,31 @@ export function Directory({ kind }: { kind: Kind }) {
   const data = query.data,
     pages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1
   const list = useRef<HTMLElement>(null)
+  if (kind !== 'logs' && data && !query.isPlaceholderData && !query.isFetching && page >= pages)
+    update({ ...state, page: pages - 1 })
+  useEffect(() => {
+    client.setQueryData(['directory-filter', me.telegramId, kind], state)
+  }, [client, me.telegramId, kind, state])
   const returnKey = 'directory-return:' + me.telegramId + ':' + kind
   useEffect(() => {
     if (kind === 'logs' || !data || query.isPlaceholderData) return
     const id = sessionStorage.getItem(returnKey)
     if (!id) return
-    const row = Array.from(list.current?.querySelectorAll('article') ?? []).find(el => el.dataset.record === id)
-    if (!row) return
+    const rows = Array.from(list.current?.querySelectorAll('article') ?? [])
+    const [selected, nearby] = id.split(':')
+    const row = rows.find(el => el.dataset.record === selected) ?? rows.find(el => el.dataset.record === nearby)
+    if (!row) {
+      if (!query.isFetching) sessionStorage.removeItem(returnKey)
+      return
+    }
     const frame = requestAnimationFrame(() => {
       sessionStorage.removeItem(returnKey)
       row.scrollIntoView({ block: 'center', behavior: 'instant' })
       row.querySelector('a')?.focus({ preventScroll: true })
-      row.classList.add('returned-row')
+      if (row.dataset.record === selected) row.classList.add('returned-row')
     })
     return () => cancelAnimationFrame(frame)
-  }, [kind, returnKey, data, query.isPlaceholderData])
+  }, [kind, returnKey, data, query.isPlaceholderData, query.isFetching])
   function changePage(page: number) {
     apply({ page })
     list.current?.scrollIntoView({ block: 'start' })
@@ -216,7 +214,7 @@ export function Directory({ kind }: { kind: Kind }) {
           change={value => apply({ q: value })}
           label={
             kind === 'teams'
-              ? 'Название, ID команды или владельца'
+              ? 'Название, ID команды или администратора'
               : kind === 'users'
                 ? 'ID, имя, ник, город или церковь'
                 : 'Событие или ID'
@@ -260,7 +258,11 @@ export function Directory({ kind }: { kind: Kind }) {
                 }}
                 onClickCapture={event => {
                   if (kind !== 'logs' && (event.target as Element).closest('a[href^="/admin/"]') && !event.metaKey && !event.ctrlKey)
-                    sessionStorage.setItem(returnKey, id)
+                  {
+                    const row = event.currentTarget
+                    const nearby = row.nextElementSibling?.getAttribute('data-record') || row.previousElementSibling?.getAttribute('data-record')
+                    sessionStorage.setItem(returnKey, nearby ? id + ':' + nearby : id)
+                  }
                 }}>
                 <Details row={r} />
                 <time>

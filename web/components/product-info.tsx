@@ -74,7 +74,7 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
               <FlowButton entry="team_propresenter" label="Устройства и чаты потоков" teamId={team.id} />
             )}
             {team.viewerRole !== 'owner' ? (
-              <p className="muted">Оплатить подписку может владелец команды.</p>
+              <p className="muted">Оплатить подписку может администратор команды.</p>
             ) : !p.cartable && sub?.status === 'pending' ? (
               <Link href="/payments" className="textlink">
                 Платёж на проверке

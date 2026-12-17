@@ -7,14 +7,9 @@ import Link from 'next/link'
 import {
   UsersRound,
   ChevronRight,
-  ArrowUpRight,
   CalendarClock,
   Plus,
   Layers3,
-  Mail,
-  Radio,
-  Headphones,
-  BookOpen,
 } from 'lucide-react'
 import { useHub, date, count } from '@/lib/data'
 import type { Subscription } from '@/lib/types'
@@ -28,7 +23,7 @@ export function Heading({
   tools = true,
   children,
 }: {
-  title: string
+  title: string | React.ReactElement
   back?: [string, string]
   tools?: boolean
   children?: React.ReactNode
@@ -37,7 +32,7 @@ export function Heading({
     <header className="page-heading">
       <BackLink key={back?.[0]} custom={back} />
       <div className="heading">
-        <h1>{title}</h1>
+        {typeof title === 'string' ? <h1>{title}</h1> : title}
         <div className="tools">
           {tools && <TeamSelect />}
           <div className="desktop-tools toolbar">
@@ -62,7 +57,7 @@ export function BackLink({ custom }: { custom?: [string, string] } = {}) {
           ? ['/admin', 'В CRM']
           : path.startsWith('/support/')
             ? ['/support', 'К обращениям']
-            : ['/guide', '/payments', '/profile', '/library', '/learning', '/subscriptions', '/teams', '/catalog', '/support'].includes(path)
+            : ['/news', '/guide', '/payments', '/profile', '/library', '/learning', '/subscriptions', '/teams', '/catalog', '/support'].includes(path)
               ? ['/', 'На главную']
               : null)
   return back ? (
@@ -118,7 +113,7 @@ export function Hero() {
         ) : (
           <p className="muted">Создай команду или присоединись по приглашению.</p>
         )}
-        <Link className="accent-button" href={team ? '/teams/' + team.id : '/teams'}>
+        <Link className="accent-button" href={team ? '/teams/' + team.id + '?via=home' : '/teams'}>
           {team ? 'Управлять командой' : 'Добавить команду'}
           {team ? <ChevronRight size={17} /> : <Plus size={18} />}
         </Link>
@@ -232,42 +227,6 @@ export function Subscriptions({ limit }: { limit?: number }) {
           }}
         />
       )}
-    </section>
-  )
-}
-export function QuickLinks() {
-  const {
-    me: { communityUrl: community },
-  } = useHub()
-  return (
-    <section className="card panel">
-      <h2>Быстрый доступ</h2>
-      <div className="rows">
-        {(
-          [
-            ['/catalog/yandex_360', 'Яндекс 360', Mail],
-            ['/guide', 'Инструкции', BookOpen],
-            [community, 'ХАБ Комьюнити', Radio],
-            ['/support', 'Поддержка', Headphones],
-          ] as const
-        ).map(([url, label, Icon]) => (
-          <Link className="row" href={url} key={url} target={url === community ? '_blank' : undefined}>
-            {url.includes('yandex_360') ? (
-              <span className="mini-mark">
-                <ProductIcon id="yandex_360" />
-              </span>
-            ) : (
-              <Icon className="muted" size={21} />
-            )}
-            <strong className="grow">{label}</strong>
-            {url === community ? (
-              <ArrowUpRight className="end" size={18} />
-            ) : (
-              <ChevronRight className="end" size={18} />
-            )}
-          </Link>
-        ))}
-      </div>
     </section>
   )
 }

@@ -4,6 +4,7 @@ import test from 'node:test'
 import { CartModel } from '../src/models/Cart.js'
 import { ProPresenterWaitlistModel } from '../src/models/ProPresenterWaitlist.js'
 import { SupportTicketModel } from '../src/models/SupportTicket.js'
+import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../src/models/ProPresenterDevice.js'
 import { TeamModel } from '../src/models/Team.js'
 import { TeamInviteModel } from '../src/models/TeamInvite.js'
 import { UserModel } from '../src/models/User.js'
@@ -130,6 +131,12 @@ test('adminDeleteUser removes owned data while preserving surviving-team resourc
     return { modifiedCount: 1 }
   })
   t.mock.method(ProPresenterWaitlistModel as any, 'deleteOne', async () => ({ deletedCount: 1 }))
+  for (const model of [ProPresenterDeviceModel, ProPresenterDeviceRequestModel]) {
+    t.mock.method(model as any, 'updateMany', (filter: any) => {
+      assert.equal(filter.teamId, 'owned-team')
+      return execQuery({ modifiedCount: 1 })
+    })
+  }
   t.mock.method(CartModel as any, 'deleteMany', () => execQuery({ deletedCount: 1 }))
   t.mock.method(SupportTicketModel as any, 'deleteMany', async () => ({ deletedCount: 3 }))
   t.mock.method(UserModel.collection as any, 'updateMany', async () => ({ modifiedCount: 1 }))

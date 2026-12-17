@@ -46,9 +46,11 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const { issueCode } = await import('../src/services/browserLogin.service.js')
   const info = { id: 123456, is_bot: true, username: 'hub_test_bot', first_name: 'HUB' }
   const bot = new Bot<any>(token, { botInfo: info as any })
+  let username: string | undefined = 'new_handle'
   const messages: any[] = []
   bot.api.config.use(async (_, method, payload) => {
     messages.push({ method, ...payload })
+    if (method === 'getChat') return { ok: true, result: { id: payload.chat_id, type: 'private', username } } as any
     return {
       ok: true,
       result:
@@ -129,6 +131,10 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
     await handleRegistrationText(ctx, id, answer)
   await start(id, 'confirm_registration', true)
   const { packCb } = await import('../src/core/callback.js')
+  const welcome = messages.findIndex(m => m.text?.includes('веб-версии ХАБа'))
+  const codeMessage = messages.findIndex(m => m.protect_content)
+  assert.ok(welcome >= 0 && codeMessage === welcome + 1)
+  assert.ok(messages.slice(codeMessage + 1).some(m => m.method === 'sendPhoto'))
   const beforeDeniedAction = messages.length
   await start(id, packCb({ a: 'cart_accept', p: '507f1f77bcf86cd799439011' }), true)
   assert.ok(messages.slice(beforeDeniedAction).some(m =>
@@ -142,9 +148,28 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const me = await call('/me', session)
   assert.equal(me.data.telegramId, id)
   assert.equal(me.data.fio, 'Тестовый участник')
+  const initialTeams = (await call('/teams', session)).data
+  assert.equal(initialTeams.length, 1)
+  assert.equal(initialTeams[0].name, 'Тверь, Новая жизнь')
+  assert.equal(initialTeams[0].viewerRole, 'owner')
   assert.equal((await call('/admin/overview', session)).status, 403)
   assert.equal((await call('/admin/inbox', session)).status, 403)
+  const target = 987654
+  await UserModel.create({ telegramId: target, username: 'former_handle', reg: 'done' })
+  const contactPath = '/telegram/' + target
+  assert.equal((await call(contactPath, session)).status, 403)
+  await start(id, 'dm_' + target)
+  assert.equal(messages.at(-1).text, 'Контакт недоступен.')
   await AdminAccessModel.create({ telegramId: id, role: 'admin', permissions: ['users.view'] })
+  assert.equal((await call(contactPath, session)).data.url, 'https://t.me/new_handle')
+  assert.equal((await UserModel.findOne({ telegramId: target }))?.username, username)
+  username = undefined
+  const fallback = (await call(contactPath, session)).data
+  assert.equal(fallback.url, 'https://t.me/hub_test_bot?start=dm_' + target)
+  assert.equal((await UserModel.findOne({ telegramId: target }))?.username, undefined)
+  await start(id, 'dm_' + target)
+  assert.equal(messages.at(-1).reply_markup.inline_keyboard[0][0].url, 'tg://user?id=' + target)
+  await UserModel.deleteOne({ telegramId: target })
   const personal = (await call('/inbox', session)).data
   assert.ok(personal.items.every((i: any) => !i.admin))
   await call('/inbox/read', session, { at: personal.at })
@@ -175,7 +200,8 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const renamed = await flow({ token: card.token, action: rename.index, value: 'Команда теста' })
   assert.equal(renamed.data.card.name, 'Команда теста')
   assert.equal(card.card.id, team.id)
-  assert.equal((await flow({ entry: 'userCard', teamId: String(id) })).data.card.teams[0].id, team.id)
+  const assigned = (await flow({ entry: 'userCard', teamId: String(id) })).data.card.teams
+  assert.deepEqual(assigned.map((t: { id: string }) => t.id).sort(), [initialTeams[0].id, team.id].sort())
   const settings = { entry: 'teamCard', teamId: team.id, product: 'propresenter' }
   assert.equal((await flow(settings)).data.fields.product, 'propresenter')
   assert.equal((await flow({ ...settings, product: 'delete' })).status, 422)
@@ -208,6 +234,7 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const second = await login()
   await start(id, second.payload)
   assert.equal(messages.filter((m) => m.protect_content).length, 2)
+  assert.equal(await TeamModel.countDocuments({ ownerId: id }), 1)
   const incorrect = lastCode() === '111111' ? '222222' : '111111'
   for (let i = 0; i < 5; i++)
     assert.equal((await call('/auth/verify', second.cookie, { code: incorrect })).status, i === 4 ? 410 : 422)

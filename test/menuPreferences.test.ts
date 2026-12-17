@@ -23,9 +23,9 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
       headers: { authorization: 'dev ' + uid, 'content-type': 'application/json' },
     })
   const read = async () => (await (await request('me')).json()).data
-  for (const shortcuts of [['/admin'], ['/teams', '/teams'], ['/library', '/support', '/guide', '/learning']])
+  for (const shortcuts of [['/admin'], ['/cart'], ['/teams', '/teams'], ['/library', '/support', '/guide', '/learning']])
     assert.equal((await request('me/shortcuts', { shortcuts })).status, 422)
-  for (const shortcuts of [['/library', '/teams', '/support'], []]) {
+  for (const shortcuts of [['/library', '/teams', '/support'], ['/subscriptions'], []]) {
     assert.equal((await request('me/shortcuts', { shortcuts, telegramId: 10101 })).status, 200)
     assert.deepEqual((await read()).shortcuts, shortcuts)
   }
@@ -43,9 +43,9 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
     assert.deepEqual(admin.shortcuts, ['/catalog'])
     assert.equal(users.get(20202)?.crmShortcuts, undefined)
   }
-  const cabinet = ['/', '/teams', '/library', '/catalog', '/cart', '/payments', '/support', '/guide', '/learning', 'community']
+  const cabinet = ['/', '/teams', '/subscriptions', '/news', '/library', '/catalog', '/payments', '/support', '/guide', '/learning', 'community']
   const crm = ['/admin/users', '/admin', '/admin/teams', '/admin/subscriptions', '/admin/payments',
-    '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/library', '/admin/lessons', '/admin/logs']
+    '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/library', '/admin/news', '/admin/lessons', '/admin/logs']
   const rows = (paths: string[]) => [{ path: '', label: 'Работа' }, ...paths.map(path => ({ path, label: 'Раздел ' + path }))]
   assert.equal((await request('admin/sidebar', { rows: rows(crm) })).status, 403)
   for (const invalid of [rows(cabinet), rows(crm.slice(1)), rows([...crm, '/admin']), rows(['', ...crm]),

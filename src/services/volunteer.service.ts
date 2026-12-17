@@ -16,26 +16,13 @@ export async function getUserByPhone(phone: string) {
   return UserModel.findOne({ phone })
 }
 
-// ❗ Проверка — можно ли добавить волонтёра
+// ❗ Проверка — можно ли добавить участника
 export async function canAddVolunteer(ownerId: number, volunteerId: number) {
   const owner = await getUserByTelegramId(ownerId)
   const volunteer = await getUserByTelegramId(volunteerId)
 
   if (!owner || !volunteer) {
     return { ok: false, reason: 'user_not_found' }
-  }
-
-  // нет подписки
-  if (owner.subscriptions?.content?.status !== 'active') {
-    return { ok: false, reason: 'no_subscription' }
-  }
-
-  // подписка истекла
-  if (owner.subscriptions?.content?.expiresAt) {
-    const now = new Date()
-    if (owner.subscriptions.content.expiresAt < now) {
-      return { ok: false, reason: 'expired' }
-    }
   }
 
   // лимит 5
@@ -48,7 +35,7 @@ export async function canAddVolunteer(ownerId: number, volunteerId: number) {
     return { ok: false, reason: 'already_added' }
   }
 
-  // волонтер уже у кого-то есть
+  // участник уже у кого-то есть
   const exists = await UserModel.findOne({ volunteers: volunteerId })
   if (exists) {
     return { ok: false, reason: 'already_has_owner' }
@@ -57,7 +44,7 @@ export async function canAddVolunteer(ownerId: number, volunteerId: number) {
   return { ok: true }
 }
 
-// ➕ Добавить волонтёра
+// ➕ Добавить участника
 export async function addVolunteer(ownerId: number, volunteerId: number) {
   const owner = await getUserByTelegramId(ownerId)
 
@@ -84,7 +71,7 @@ export async function addVolunteer(ownerId: number, volunteerId: number) {
   )
 }
 
-//активировать волонтера
+//активировать участника
 
 export async function activateVolunteer(ownerId: number, volunteerId: number) {
   const owner = await getOrCreateUser(ownerId)
@@ -96,7 +83,7 @@ export async function activateVolunteer(ownerId: number, volunteerId: number) {
 
   const expiresAt = owner.subscriptions.content.expiresAt
 
-  // 👉 добавляем в список владельца
+  // 👉 добавляем в список администратора
   if (!owner.subscriptions.volunteers) {
     owner.subscriptions.volunteers = []
   }
@@ -110,7 +97,7 @@ export async function activateVolunteer(ownerId: number, volunteerId: number) {
     })
   }
 
-  // 👉 помечаем волонтёра
+  // 👉 помечаем участника
   volunteer.volunteer = {
     ownerId,
   }
@@ -130,7 +117,7 @@ export async function activateVolunteer(ownerId: number, volunteerId: number) {
   return { ok: true }
 }
 
-// ❌ Удалить волонтёра
+// ❌ Удалить участника
 export async function removeVolunteer(ownerId: number, volunteerId: number) {
   await UserModel.updateOne(
     { telegramId: ownerId },

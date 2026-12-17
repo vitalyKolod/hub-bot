@@ -54,7 +54,7 @@ export async function devicesScreen(
   if (!team || (!isOwner && !isMember))
     throw new Error('Устройства доступны только участникам команды')
   if (!isOwner && params.step && params.step !== 'home')
-    throw new Error('Действия с устройствами доступны только владельцу команды')
+    throw new Error('Действия с устройствами доступны только администратору команды')
   const devices = await listTeamDevices(params.teamId)
   const pending = await listTeamDeviceRequests(params.teamId)
   const reservations = await ProPresenterWaitlistModel.find({ teamId: params.teamId, status: 'assigned' }).sort({ assignedFlowNumber: 1 })

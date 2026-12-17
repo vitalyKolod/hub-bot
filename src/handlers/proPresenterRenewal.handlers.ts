@@ -65,7 +65,7 @@ export async function showRenewalEntry(ctx: any, campaignId: string) {
   }
   const seats = await eligibleSeats(campaignId, ctx.from.id)
   if (!seats.length) {
-    await ctx.reply('Продлить поток может только владелец команды с подпиской ProPresenter в этом потоке.')
+    await ctx.reply('Продлить поток может только администратор команды с подпиской ProPresenter в этом потоке.')
     return
   }
   if (seats.length === 1) {
@@ -167,7 +167,7 @@ export async function handleRenewalCallback(ctx: any, data: string): Promise<boo
       if (campaign.status !== 'active') throw new Error('Голосование завершено; оплату можно открыть в личке')
       if (ctx.chat?.id !== campaign.chatId) throw new Error('Этот опрос относится к другому чату')
       const seats = await eligibleSeats(campaignId, ctx.from.id)
-      if (!seats.length) throw new Error('Голосовать может только владелец подписки команды этого потока')
+      if (!seats.length) throw new Error('Голосовать может только администратор команды с подпиской на этот поток')
       if (seats.length > 1) {
         const kb = new InlineKeyboard()
         for (const seat of seats) kb.text(seat.teamName.slice(0, 45), `pr:g:${campaignId}:${seat.teamId}:${parts[3] === 'n' ? 'n' : 'y'}`).row()

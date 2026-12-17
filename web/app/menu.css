@@ -88,12 +88,7 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
 .feature-preview small:empty { display: none; }
 
 .admin-menu .hub-section-title, .links .admin-menu a { color: #ff8585; }
-.cart-link:disabled, .cart-disabled:disabled { opacity: .42; cursor: not-allowed; }
-.links .cart-disabled {
-  display: flex; align-items: center; gap: 12px; padding: 0 14px;
-  min-height: clamp(40px, 5.4dvh, 46px); color: #b5b4b3; font-weight: 625;
-}
-.dock:not(.crm-dock) .cart-disabled { font-size: clamp(8px, 2.45vw, 10px); }
+.cart-link:disabled { opacity: .42; cursor: not-allowed; }
 .crm-links .account { margin-top: 0; background: #212121; }
 .rail .crm-links .account { padding: 12px 10px; }
 .management .flow-options:not([data-access]) { grid-template-columns: repeat(auto-fit,minmax(min(100%,225px),1fr)); gap: 9px; }

@@ -30,8 +30,12 @@ test('new team member receives chat entry buttons after consuming the paid invit
     team.members.push(update.$push.members)
     return team
   })
+  t.mock.method(UserModel, 'exists', async (filter: any) => {
+    assert.deepEqual(filter, { telegramId: 20, reg: 'done' })
+    return { _id: 'registered' }
+  })
   t.mock.method(UserModel, 'updateOne', async () => ({}))
-  t.mock.method(UserModel, 'findOne', async () => ({ telegramId: 20, fio: 'Волонтёр' }))
+  t.mock.method(UserModel, 'findOne', async () => ({ telegramId: 20, fio: 'Участник' }))
   t.mock.method(auditLogService, 'createLog', async () => ({}))
   const product = getProduct('cmg')!
   const oldGroupId = product.groupId

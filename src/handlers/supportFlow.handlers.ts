@@ -54,7 +54,7 @@ async function display(ctx: any) {
       text = text.replace('\n\n', `\n\n${summary}\n\n`)
     }
   } else {
-    text = { teams: '👥 КОМАНДА / ВОЛОНТЁРЫ\n\nВыберите команду:', payments: '💳 ВЫБЕРИТЕ ОПЛАТУ', subscriptions: '📦 Выберите одну или несколько подписок', products: 'Какой продукт вас интересует?' }[d.step]
+    text = { teams: '👥 КОМАНДА / УЧАСТНИКИ\n\nВыберите команду:', payments: '💳 ВЫБЕРИТЕ ОПЛАТУ', subscriptions: '📦 Выберите одну или несколько подписок', products: 'Какой продукт вас интересует?' }[d.step]
     const page = d.page || 0
     const options = d.options || []
     for (const [offset, option] of options.slice(page * 8, (page + 1) * 8).entries()) {
