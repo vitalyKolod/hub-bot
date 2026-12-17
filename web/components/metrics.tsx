@@ -12,7 +12,7 @@ import {
   ClipboardCheck,
   ChevronRight,
 } from 'lucide-react'
-import { useData } from '@/lib/data'
+import { useData, useHub } from '@/lib/data'
 import { ErrorState } from './ui'
 const CrmReport = lazy(() => import('./crm-report').then(m => ({ default: m.CrmReport })))
 const metrics = [
@@ -25,12 +25,14 @@ const metrics = [
 type Overview = Record<(typeof metrics)[number][0], number | null>
 export function Metrics() {
   const query = useData<Overview>('/api/admin/overview?summary=1', 30000)
+  const { me } = useHub()
+  const charts = me.permissions.includes('users.view') || me.permissions.includes('payments.view')
   const intent = useListIntent()
   const d = query.data
   if (!d) return query.error ? <ErrorState retry={query.refetch} /> : <div className="skeleton h-64" />
   return (
     <div className="metrics">
-      <div className="metrics-data">
+      {d ? <div className="metrics-data">
         {metrics.map(([key, label, href, Icon]) =>
           d[key] === null ? (
             <button key={key} disabled className="stat card text-left" title="Недостаточно прав">
@@ -50,8 +52,8 @@ export function Metrics() {
             </Link>
           ),
         )}
-      </div>
-      {(d.users !== null || d.pending !== null) && <Suspense fallback={<div className="skeleton h-64" />}><CrmReport /></Suspense>}
+      </div> : <div className="skeleton h-24" />}
+      {charts && <Suspense fallback={<div className="skeleton h-64" />}><CrmReport /></Suspense>}
     </div>
   )
 }

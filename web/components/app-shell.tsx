@@ -234,6 +234,10 @@ export function CartLink() {
   )
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
+  if (usePathname().startsWith('/telegram/')) return children
+  return <AuthenticatedShell>{children}</AuthenticatedShell>
+}
+function AuthenticatedShell({ children }: { children: React.ReactNode }) {
   const me = useQuery({
     queryKey: ['/api/me'],
     queryFn: async () => {
@@ -282,18 +286,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   )
 }
 function Cabinet({ user, children }: { user: User; children: React.ReactNode }) {
-  const crm = usePathname().startsWith('/admin')
+  const pathname = usePathname()
+  const crm = pathname.startsWith('/admin')
   const teams = useData<Team[]>('/api/teams', 10000, !crm)
   const client = useQueryClient()
   useEffect(() => {
-    if (!crm) void client.prefetchQuery(productQuery)
-  }, [client, crm])
+    if (pathname === '/') {
+      const path = '/api/news?limit=1'
+      void client.prefetchQuery({ queryKey: [path], queryFn: () => api(path), staleTime: 3000 })
+    }
+    if (!crm && pathname !== '/news') void client.prefetchQuery(productQuery)
+  }, [client, crm, pathname])
   const [id, select] = useState(''),
     [menu, setMenu] = useState(false)
   const [cartPath, setCartPath] = useState<string | null>(null)
   const trigger = useRef<HTMLElement | null>(null)
-  const pathname = usePathname(),
-    router = useRouter()
+  const router = useRouter()
   const restricted = crm && crmGroups.some(group => group.items.some(([href, , , permission]) =>
     isCrmPage(pathname, href) && !canOpen(user, href, permission)))
   useEffect(() => {
@@ -349,7 +357,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           </SheetContent>
         </Sheet>
         <div className="workspace">
-          {!crm && !teams.data && !pathname.startsWith('/support') && pathname !== '/payments' ? (
+          {!crm && !teams.data && pathname !== '/news' && !pathname.startsWith('/support') && pathname !== '/payments' ? (
             teams.isLoading ? <PageSkeleton /> : <main className="page">
               <ErrorState message={teams.error?.message} retry={teams.refetch} />
             </main>
