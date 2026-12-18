@@ -34,13 +34,15 @@ function isCrmPage(path: string, href: string) {
   return path === href || (href !== '/admin' && path.startsWith(href + '/'))
 }
 
-function Brand() {
-  return (
-    <Link className="brand" href="/" aria-label="ХАБ">
+function Brand({ crm = false }: { crm?: boolean }) {
+  const content = (
+    <>
       <Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized />
       <span>ХАБ</span>
-    </Link>
+    </>
   )
+  return crm ? <div className="brand">{content}</div> :
+    <Link className="brand" href="/" aria-label="ХАБ">{content}</Link>
 }
 export function TeamSelect() {
   const { team, teams, select } = useHub()
@@ -203,13 +205,18 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
 function Account({ crm = false, close }: { crm?: boolean; close?: () => void }) {
   const { me } = useHub()
   const name = me.fio || me.username || 'Профиль'
-  return (
-    <Link className="account" href="/profile" onClick={close}>
+  const content = (
+    <>
       <UserAvatar />
       <span className="account-name">
         <strong>{name}</strong>
         <small>{crm && me.crmRole ? me.crmRole.label : me.username ? '@' + me.username : 'Telegram'}</small>
       </span>
+    </>
+  )
+  return crm ? <div className="account">{content}</div> : (
+    <Link className="account" href="/profile" onClick={close}>
+      {content}
       <ChevronRight size={17} />
     </Link>
   )
@@ -334,7 +341,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
     <Workspace.Provider value={{ me: user, teams: teams.data || [], team, select, openCart, busyProducts }}>
       <InboxProvider ready={!!teams.data}>
         <aside className="rail">
-          <Brand />
+          <Brand crm={crm} />
           <Account crm={crm} />
           <Navigation />
         </aside>

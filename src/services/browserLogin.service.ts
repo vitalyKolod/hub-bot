@@ -93,6 +93,10 @@ export async function redeemCode(secret: string, code: string, token: string) {
   })
   return { status: 'ok', credential } as const
 }
+export async function browserSessionUsers(ids: number[]) {
+  return Session.distinct('telegramId', { telegramId: { $in: ids }, expiresAt: { $gt: new Date() } })
+}
+
 export async function sessionOwner(credential: string) {
   const session = await Session.findOne({ digest: digest(credential), expiresAt: { $gt: new Date() } }).lean()
   return session?.telegramId

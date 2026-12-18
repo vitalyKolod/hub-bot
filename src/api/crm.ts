@@ -1,3 +1,4 @@
+import { browserSessionUsers } from '../services/browserLogin.service.js'
 import { searchPeople } from './people.js'
 import { auditActivity } from './auditActivity.js'
 import { getProduct } from '../config/products.js'
@@ -124,7 +125,25 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
       UserModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select(profile + ' firstWebVisitAt').lean(),
       UserModel.countDocuments(query),
     ])
-    return { items, total, size }
+    // Older visits predate firstWebVisitAt. Only use evidence from authenticated cabinet actions.
+    const missing = items.filter(user => !user.firstWebVisitAt).map(user => user.telegramId)
+    const [sessions, activity] = missing.length ? await Promise.all([
+      browserSessionUsers(missing),
+      UserModel.distinct('telegramId', {
+        telegramId: { $in: missing },
+        $or: [
+          ...['sidebar', 'crmSidebar', 'shortcuts', 'crmShortcuts', 'completedLessons', 'favoritePacks']
+            .map(field => ({ [field + '.0']: { $exists: true } })),
+          { 'featureVotes.library': { $type: 'bool' } },
+          { 'featureVotes.learning': { $type: 'bool' } },
+        ],
+      }),
+    ]) : [[], []]
+    const visited = new Set([...sessions, ...activity])
+    return {
+      items: items.map(user => ({ ...user, hasWebVisit: !!user.firstWebVisitAt || visited.has(user.telegramId) })),
+      total, size,
+    }
   }
   const streamSearch = kind === 'streamTeams' && access.permissions.includes('streams.assign') &&
     access.permissions.includes('streams.view')

@@ -161,7 +161,7 @@ small {
 .icon-btn:hover,
 .team-select:hover,
 .cart-link:hover,
-.account:hover {
+a.account:hover {
   background: #262626;
   color: white;
 }
@@ -984,6 +984,27 @@ body:has(dialog[open]) {
   font-weight: 500;
   margin-top: 4px;
 }
+.staff-avatar { position: relative; display: inline-flex; flex: none; }
+.management [data-admin-list] .staff-crown {
+  position: absolute;
+  top: -21px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-9deg);
+  color: #ffce63;
+  fill: #e99b26;
+  filter: drop-shadow(0 2px 3px #0008);
+}
+.management [data-admin-list] .secondary-button:has(.staff-crown) { padding-top: 24px; }
+.staff-self {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: #ff74751c;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
 .management [data-admin-list] .accent-button {
   justify-self: start;
   margin-top: 14px;
@@ -1263,6 +1284,7 @@ body:has(dialog[open]) {
   gap: 8px;
 }
 @media (min-width: 981px) {
+  .rail:has(.cabinet-links) { padding-bottom: 0; }
   .rail > .brand { flex: none; }
   .rail .links.hub-links {
     min-height: 0;
@@ -1271,6 +1293,10 @@ body:has(dialog[open]) {
     padding: 4px;
     margin-inline: -4px;
     margin-top: 10px;
+  }
+  .rail .links.cabinet-links {
+    margin-bottom: 0;
+    padding-bottom: 12px;
   }
 }
 @media (min-width: 981px) and (max-width: 1190px) {
@@ -2194,6 +2220,8 @@ body:has(dialog[open]) {
 .identity svg {
   color: var(--accent);
 }
+.identity .web-visit { color: #34d399; }
+.identity .bot-visit { color: var(--muted); }
 .identity .avatar,
 .ticket-initials {
   background: #302219;
@@ -2896,7 +2924,7 @@ button.approve:hover {
     transform: scale(.9);
   }
   @media (hover: hover) and (pointer: fine) {
-    .brand:hover img {
+    a.brand:hover img {
       transform: rotate(-6deg) scale(1.05);
     }
     .hub-links a:hover:not(:active) > svg {

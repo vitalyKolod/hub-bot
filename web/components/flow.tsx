@@ -14,7 +14,7 @@ import { RecordCard, FieldList, type DetailFields, type AdminCard } from './admi
 import { useEffect, useRef, useState, Fragment, useLayoutEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  Copy, Pencil, Settings, Plus, Search, Trash2, Check, UserPlus,
+  Crown, Copy, Pencil, Settings, Plus, Search, Trash2, Check, UserPlus,
   ExternalLink,
   PlayCircle,
   CircleHelp,
@@ -326,6 +326,7 @@ function AccessOption({
   const label = clean(option.text)
   const info = step.rolePicker && me.roleGuide?.find(item => item.label === label)
   const [role, ...person] = label.split(' · ')
+  const developer = role === 'Разработчик'
   const revoke = label === 'Отключить доступ'
   const roleChange = step.rolePicker?.change
   const current = step.rolePicker?.current === label
@@ -353,8 +354,13 @@ function AccessOption({
         </>
       ) : step.text.includes('Администраторы') && person.length > 0 ? (
         <>
-          <UserAvatar id={option.personId} name={person[0].replace(/^@/, '')} />
-          <span>{person.join(' · ')}<small>{role}</small></span>
+          <span className="staff-avatar">
+            <UserAvatar id={option.personId} name={person[0].replace(/^@/, '')} />
+            {developer && <Crown size={30} strokeWidth={1.6} className="staff-crown" aria-hidden />}
+          </span>
+          <span>{person.join(' · ')}<small>{role}
+            {option.personId === me.telegramId && <span className="staff-self">Вы</span>}
+          </small></span>
           <ChevronRight className="ml-auto" size={16} />
         </>
       ) : label}
@@ -465,6 +471,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
   const { me } = useHub()
   const manage = me.permissions.includes('admins.manage')
   const rootAccess = access && step && clean(step.text).trim() === 'Администраторы'
+  const staffFirst = (option: Option) => Number(clean(option.text).startsWith('Разработчик · '))
+  const options = rootAccess ? [...step.buttons].sort((a, b) => staffFirst(b) - staffFirst(a)) : step?.buttons
   const mode = step?.mode
   const back = step?.buttons.find(
     (b) =>
@@ -703,8 +711,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                 >
                   {step.rolePicker && !step.buttons.some(b => clean(b.text) === 'Суперадмин') &&
                     <button className="secondary-button" disabled>Суперадмин</button>}
-                  {step.buttons
-                    .filter(b => !step.proStream || (b.kind !== 'addteam' && b.kind !== 'addDevice'))
+                  {options?.filter(b => !step.proStream || (b.kind !== 'addteam' && b.kind !== 'addDevice'))
                     .filter((b) => !step.fields?.rows.some(row => row.index === b.index) && b !== back && !(inline && /^(?:‹|←)?\s*(?:меню|к управлению)$/i.test(clean(b.text))))
                     .map((b) =>
                       access && !b.url ? (

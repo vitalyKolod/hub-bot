@@ -192,3 +192,27 @@ test('ProPresenter web confirms status, keeps closed streams and assigns only th
   await assert.rejects(directory(access, new URLSearchParams('kind=streamTeams&q=test')), { status: 403 })
   await assert.rejects(webFlow(api, { ...admin, id: 11 }, { entry: 'streams' }), { status: 403 })
 })
+
+test('directory distinguishes web visits, existing sessions and web activity from bot registration', async t => {
+  const access = { telegramId: 42, role: 'adminPlus' as const, permissions: ['users.view' as const], bootstrap: false, active: true }
+  const users = [1, 2, 3, 4].map(telegramId => ({
+    telegramId, reg: 'done', firstWebVisitAt: telegramId === 1 ? new Date() : undefined,
+  }))
+  t.mock.method(UserModel, 'find', () => ({
+    sort() { return this }, skip() { return this }, limit() { return this }, select() { return this }, lean: async () => users,
+  }))
+  t.mock.method(UserModel, 'countDocuments', async () => users.length)
+  t.mock.method(mongoose.model('HubBrowserSession'), 'distinct', async (field, query) => {
+    assert.equal(field, 'telegramId')
+    assert.deepEqual(query.telegramId.$in, [2, 3, 4])
+    assert.ok(query.expiresAt.$gt instanceof Date)
+    return [2]
+  })
+  t.mock.method(UserModel, 'distinct', async (field, query) => {
+    assert.equal(field, 'telegramId')
+    assert.deepEqual(query.telegramId.$in, [2, 3, 4])
+    return [3]
+  })
+  const result = await directory(access, new URLSearchParams('kind=users'))
+  assert.deepEqual(result.items.map(item => 'hasWebVisit' in item && item.hasWebVisit), [true, true, true, false])
+})
