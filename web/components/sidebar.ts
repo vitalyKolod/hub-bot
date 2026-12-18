@@ -30,6 +30,10 @@ export function sidebarGroups<T extends CabinetItem | CrmItem>(defaults: readonl
     if (!path) current = { title: label, items: [] }
     const item = remaining.get(path)
     if (item) add(item, label, hidden)
+    if (path === '/news' && !saved?.some(row => row.path === '/forum')) {
+      const forum = remaining.get('/forum')
+      if (forum) add(forum, forum[1])
+    }
     if (legacyMenu && path === '/teams') {
       const subscriptions = remaining.get('/subscriptions')
       if (subscriptions) add(subscriptions, subscriptions[1])

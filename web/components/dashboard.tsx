@@ -57,7 +57,7 @@ export function BackLink({ custom }: { custom?: [string, string] } = {}) {
           ? ['/admin', 'В CRM']
           : path.startsWith('/support/')
             ? ['/support', 'К обращениям']
-            : ['/news', '/guide', '/payments', '/profile', '/library', '/learning', '/subscriptions', '/teams', '/catalog', '/support'].includes(path)
+            : ['/news', '/forum', '/guide', '/payments', '/profile', '/library', '/learning', '/subscriptions', '/teams', '/catalog', '/support'].includes(path)
               ? ['/', 'На главную']
               : null)
   return back ? (

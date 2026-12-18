@@ -25,7 +25,7 @@ export function rolePermissions(role: AdminRole, selected: readonly string[] = [
 }
 
 // The developer is a protected identity, never an assignable CRM role.
-const developerId = 1364109602
+export const developerId = 1364109602
 export function canReadLogs(access?: ResolvedAdminAccess | null) {
   return access?.active === true && access.telegramId === developerId
 }

@@ -195,8 +195,12 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
       {!!me.permissions.length && <div className="hub-section admin-menu">
         <Link href={crmHome(me)} onClick={close} prefetch={false}><LayoutDashboard size={20} />Админка</Link>
       </div>}
-      <footer>Разработка и сопровождение сервиса<br />
-        <strong>Виталий Колодченко</strong> · <a href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">@vitaly_kolodchenko</a>
+      <footer>
+        <span>Разработка и сопровождение сервиса</span>
+        <a href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">
+          <UserAvatar name="Виталий Колодченко" scope="/api/developer/avatar" />
+          <span><strong>Виталий Колодченко</strong><small>@vitaly_kolodchenko</small></span>
+        </a>
       </footer>
     </nav>
   )
@@ -360,7 +364,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           </SheetContent>
         </Sheet>
         <div className="workspace">
-          {!crm && !teams.data && pathname !== '/news' && !pathname.startsWith('/support') && pathname !== '/payments' ? (
+          {!crm && !teams.data && pathname !== '/forum' && pathname !== '/news' && !pathname.startsWith('/support') && pathname !== '/payments' ? (
             teams.isLoading ? <PageSkeleton /> : <main className="page">
               <ErrorState message={teams.error?.message} retry={teams.refetch} />
             </main>
