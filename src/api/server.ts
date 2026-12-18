@@ -48,7 +48,7 @@ import {
   TelegramWebAppAuthError,
   verifyTelegramWebAppInitData,
 } from './auth/telegramWebAppAuth.js'
-import { canReadLogs, describeRole, roleGuide, getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
+import { canReadLogs, developerId, describeRole, roleGuide, getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
 import { clientAction, purchases, requireTeam, WebError } from './client.js'
 import { SUPPORT_CATEGORIES, SUPPORT_ISSUES, type SupportCategory } from '../services/supportContext.js'
 import { closeSupportTicket, reopenSupportTicket } from '../services/support.service.js'
@@ -211,9 +211,10 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       const avatar = path.match(/^\/api\/admin\/users\/([1-9]\d{0,15})\/avatar$/)
       const memberPhoto = path.match(/^\/api\/teams\/([a-f0-9]{24})\/members\/([1-9]\d{0,15})\/avatar$/i)
       const chatPhoto = path.match(/^\/api\/(admin\/support|support\/conversations)\/([a-f0-9]{24})\/avatars\/([1-9]\d{0,15})$/i)
-      if ((path === '/api/me/avatar' || avatar || memberPhoto || chatPhoto) && request.method === 'GET') {
+      const developerPhoto = path === '/api/developer/avatar'
+      if ((path === '/api/me/avatar' || developerPhoto || avatar || memberPhoto || chatPhoto) && request.method === 'GET') {
         if (avatar && !adminRequired('users.view')) return
-        const target = Number(avatar?.[1] || memberPhoto?.[2] || chatPhoto?.[3] || uid)
+        const target = developerPhoto ? developerId : Number(avatar?.[1] || memberPhoto?.[2] || chatPhoto?.[3] || uid)
         if (memberPhoto) {
           const team = await requireTeam(memberPhoto[1], uid)
           if (!Number.isSafeInteger(target) || (team.ownerId !== target && !isTeamMember(team, target)))

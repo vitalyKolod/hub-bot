@@ -63,7 +63,7 @@ export async function clientAction(
   if (path === '/api/me/shortcuts' || path === '/api/me/vote') {
     let update
     if (path === '/api/me/shortcuts') {
-      const allowed = ['/teams', '/subscriptions', '/news', '/library', '/catalog', '/payments', '/support', '/guide', '/learning']
+      const allowed = ['/teams', '/subscriptions', '/news', '/forum', '/library', '/catalog', '/payments', '/support', '/guide', '/learning']
       const items = body.shortcuts
       if (!Array.isArray(items) || items.length > 3 || new Set(items).size !== items.length ||
         !items.every(item => allowed.includes(item))) throw new WebError('Выбери до трёх разных разделов')

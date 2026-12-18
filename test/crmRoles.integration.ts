@@ -42,11 +42,15 @@ test('CRM sections, saved menus and developer logs respect the current role on e
   const consultant = (await (await request(specialist, 'me')).json()).data
   assert.equal(consultant.roleGuide, undefined)
   assert.equal(consultant.crmRole.label, 'Консультант')
-  assert.deepEqual(consultant.permissions, ['support.view', 'support.reply'])
+  assert.deepEqual(consultant.permissions, ['support.view', 'support.manage', 'support.reply'])
   assert.equal((await request(specialist, 'admin/support')).status, 200)
   await assert.rejects(upsertAdminAccess({ ...input, actorId: specialist, telegramId: 30303, role: 'admin' }), /Недостаточно/)
-  for (const action of ['close', 'reopen'])
-    assert.equal((await request(specialist, 'admin/support/507f1f77bcf86cd799439011/' + action, {})).status, 403)
+  // A missing ticket reaches the status handler (409) only with section access.
+  const checkStatusAccess = async (enabled: boolean) => {
+    for (const action of ['close', 'reopen'])
+      assert.equal((await request(specialist, 'admin/support/507f1f77bcf86cd799439011/' + action, {})).status, enabled ? 409 : 403)
+  }
+  await checkStatusAccess(true)
   await upsertAdminAccess({ ...input, role: 'mentor' })
   for (const path of ['overview', 'analytics', 'directory?kind=logs', 'review', 'payments', 'support', 'audience'])
     assert.equal((await request(specialist, 'admin/' + path)).status, 403, path)
@@ -56,6 +60,7 @@ test('CRM sections, saved menus and developer logs respect the current role on e
   assert.equal((await save()).status, 422)
   for (const enabled of [true, false]) {
     await setAdminPermission({ ...input, permission: 'support.reply', enabled })
+    await checkStatusAccess(enabled)
     assert.equal((await save()).status, enabled ? 200 : 422)
     const me = (await (await request(specialist, 'me')).json()).data
     assert.deepEqual(me.crmRole.extra, enabled ? ['Обращения'] : [])

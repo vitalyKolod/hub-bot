@@ -13,9 +13,24 @@
 .hub-menu .account-name small { font-size: 14px; }
 .hub-links .account { margin-top: 0; min-width: 0; }
 .cabinet-links .hub-community { color: white; margin-top: 12px; background: #262626; }
-.cabinet-links footer { font-size: 11px; line-height: 1.65; color: #bcbcbc; padding: 5px 12px; }
-.cabinet-links footer a { display: inline; padding: 0; font-style: italic; color: white; font-weight: 500; }
-.cabinet-links footer strong { color: white; }
+.cabinet-links footer {
+  border-top: 1px solid #ffffff14;
+  padding: 12px 3px 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #bcbcbc;
+  text-wrap: balance;
+}
+.cabinet-links footer a {
+  margin-top: 6px;
+  padding: 4px 0;
+  gap: 7px;
+  color: white;
+  font-size: 12px;
+}
+.cabinet-links footer .avatar { width: 32px; height: 32px; flex: none; font-size: 12px; }
+.cabinet-links footer small { display: block; color: var(--accent); font-size: 11px; font-weight: 500; }
+.cabinet-links footer a:hover small { text-decoration: underline; }
 .rail .hub-links { grid-template-columns: minmax(0, 1fr); }
 .rail .cabinet-links { font-size: 13px; }
 .cabinet-links svg { flex: none; }

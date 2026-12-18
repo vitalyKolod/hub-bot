@@ -1,4 +1,4 @@
-import { Newspaper, BookOpen, GraduationCap, Headphones, House, Layers3, LayoutGrid, LibraryBig, ReceiptText, UsersRound } from 'lucide-react'
+import { MessagesSquare, Newspaper, BookOpen, GraduationCap, Headphones, House, Layers3, LayoutGrid, LibraryBig, ReceiptText, UsersRound } from 'lucide-react'
 import type { CrmItem } from './crm-items'
 import type { User } from '@/lib/types'
 
@@ -6,6 +6,7 @@ export const navGroups = [
   { title: '', items: [
     ['/', 'Главная', House],
     ['/news', 'Новости', Newspaper],
+    ['/forum', 'Форум', MessagesSquare],
   ] },
   { title: 'Кабинет', items: [
     ['/teams', 'Команды', UsersRound],

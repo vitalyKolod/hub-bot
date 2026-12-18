@@ -9,6 +9,7 @@ import { teamRoles } from '@/lib/team-roles'
 import type { CrmRole } from '@/lib/types'
 
 function RoleGuide({ roles }: { roles: CrmRole[] }) {
+  const { me } = useHub()
   return (
     <Dialog>
       <DialogTrigger className="menu-settings">
@@ -21,7 +22,7 @@ function RoleGuide({ roles }: { roles: CrmRole[] }) {
           <dl>
             {roles.map(role => (
               <div key={role.label}>
-                <dt>{role.label}</dt>
+                <dt>{role.label}{role.label === me.crmRole?.label && <span className="staff-self">Вы</span>}</dt>
                 <dd>{role.description}
                   {!!role.extra.length && <small>Суперадмин может подключить · {role.extra.join(', ')}</small>}
                 </dd>
@@ -54,7 +55,7 @@ export default function Page() {
             <ShieldCheck size={22} />
             <div>
               <small>Моя роль</small>
-              <strong>{role.label}</strong>
+              <strong>{role.label}<span className="staff-self">Вы</span></strong>
               <p>{role.description}</p>
               {!!role.extra.length && <p>Подключено дополнительно · {role.extra.join(', ')}</p>}
               {!list && <CopyId value={String(me.telegramId)} />}

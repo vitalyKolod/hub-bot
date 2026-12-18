@@ -28,7 +28,11 @@ test('only the current user’s Telegram photo is returned, with no public URL o
   assert.ok(address && typeof address !== 'string')
   const url = 'http://127.0.0.1:' + address.port + '/api/me/avatar'
   assert.equal((await request(url)).status, 401)
+  const developer = new URL('/api/developer/avatar?uid=10101', url)
+  assert.equal((await request(developer)).status, 401)
   assert.equal(photos.mock.callCount(), 0)
+  assert.equal((await request(developer, { headers: { authorization: 'dev 20202' } })).status, 204)
+  assert.equal(photos.mock.calls[0]?.arguments[0], 1364109602)
   const hidden = await request(url + '?uid=10101', { headers: { authorization: 'dev 20202' } })
   assert.equal(hidden.status, 204)
   assert.equal((await request(url, { headers: { authorization: 'dev 30303' } })).status, 200)

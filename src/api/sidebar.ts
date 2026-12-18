@@ -1,7 +1,7 @@
 import { canReadLogs, type AdminPermission, type ResolvedAdminAccess } from '../services/adminAccess.service.js'
 import { WebError } from './client.js'
 
-const cabinet = ['/', '/teams', '/subscriptions', '/news', '/library', '/catalog', '/payments', '/support', '/guide', '/learning', 'community']
+const cabinet = ['/', '/teams', '/subscriptions', '/news', '/forum', '/library', '/catalog', '/payments', '/support', '/guide', '/learning', 'community']
 const sections: Record<string, AdminPermission> = {
   '/admin': 'overview.view', '/admin/users': 'users.view', '/admin/teams': 'teams.view',
   '/admin/subscriptions': 'subscriptions.view', '/admin/payments': 'payments.view',

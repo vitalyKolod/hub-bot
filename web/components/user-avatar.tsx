@@ -56,10 +56,10 @@ export function UserAvatar({ id, name, scope, size = 'normal' }: {
   const [failed, setFailed] = useState<string>()
   const direct = own && me.avatarUrl !== failed ? me.avatarUrl : null
   const directory = me.permissions.includes('users.view')
-  const path = own ? '/api/me/avatar' : directory ? '/api/admin/users/' + id + '/avatar' : scope
+  const path = own ? '/api/me/avatar' : directory && id ? '/api/admin/users/' + id + '/avatar' : scope
   const photo = useQuery({
     queryKey: ['telegram-photo', me.telegramId, path],
-    enabled: !!path && visible && !direct && (own || !!id),
+    enabled: !!path && visible && !direct,
     queryFn: ({ signal }) => queuedPhoto(path!, signal),
     staleTime: (query) => query.state.data ? 'static' : 120000,
     refetchInterval: false,
