@@ -8,8 +8,8 @@ import { useToast } from './toast'
 
 const freshFor = 5000
 
-export function useTelegramContact(id: number, enabled: boolean) {
-  const path = '/api/telegram/' + id
+export function useTelegramContact(id: number, enabled: boolean, ticket?: string) {
+  const path = '/api/telegram/' + id + (ticket ? '?ticket=' + encodeURIComponent(ticket) : '')
   return useQuery({
     queryKey: [path], enabled, retry: false, refetchOnWindowFocus: false,
     staleTime: freshFor, refetchInterval: false,
@@ -25,10 +25,10 @@ export function useTelegramContact(id: number, enabled: boolean) {
   })
 }
 
-export function TelegramContact({ id, username, className = 'textlink', refresh = false, children }: {
-  id: number; username?: string; className?: string; refresh?: boolean; children?: React.ReactNode
+export function TelegramContact({ id, ticket, username, className = 'textlink', refresh = false, children }: {
+  id: number; ticket?: string; username?: string; className?: string; refresh?: boolean; children?: React.ReactNode
 }) {
-  const contact = useTelegramContact(id, refresh)
+  const contact = useTelegramContact(id, refresh, ticket)
   const toast = useToast()
   const opening = useRef(false)
   const [busy, setBusy] = useState(false)
@@ -50,7 +50,7 @@ export function TelegramContact({ id, username, className = 'textlink', refresh 
   }
   const handle = contact.data?.username === undefined ? username : contact.data.username
   const web = fallback && contact.isSuccess && fallback === contact.data.url
-  return <a className={className} href={web ? fallback : '/telegram/' + id} target="_blank" rel="noreferrer"
+  return <a className={className} href={web ? fallback : '/telegram/' + id + (ticket ? '?ticket=' + encodeURIComponent(ticket) : '')} target="_blank" rel="noreferrer"
     title={'Открыть Telegram · ID ' + id}
     onPointerEnter={prepare} onFocus={prepare} aria-busy={busy}
     onClick={async event => {

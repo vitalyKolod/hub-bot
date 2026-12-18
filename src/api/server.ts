@@ -146,10 +146,11 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
       }
+      const params = new URL(request.url!, 'http://localhost').searchParams
       const contact = path.match(/^\/api\/telegram\/([1-9]\d{0,15})$/)
       if (contact && request.method === 'GET') {
         const target = Number(contact[1])
-        if (!await canContact(uid, target)) throw new WebError('Контакт недоступен', 403)
+        if (!await canContact(uid, target, params.get('ticket'))) throw new WebError('Контакт недоступен', 403)
         const result = await resolveContact(telegram, target).catch(() => {
           throw new WebError('Telegram не отвечает. Попробуй ещё раз.', 503)
         })
@@ -254,7 +255,6 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, { data: await markSeen(uid, body?.at, adminFeed, body?.section === 'support') })
       }
       if (path === '/api/news' && request.method === 'GET') {
-        const params = new URL(request.url!, 'http://localhost').searchParams
         const offset = Number(params.get('offset'))
         if (!Number.isSafeInteger(offset) || offset < 0) throw new WebError('Проверь номер страницы')
         return sendJson(response, 200, { data: await newsFeed(params.get('limit') === '1' ? 1 : 12, offset) })
@@ -275,7 +275,6 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (!adminRequired('broadcasts.send')) return
         return sendJson(response, 201, { data: await publish(uid, await readJson(request, 4_000_000), telegram) })
       }
-      const params = new URL(request.url!, 'http://localhost').searchParams
       if ((path === '/api/admin/analytics' || path === '/api/admin/analytics/details') && request.method === 'GET') {
         if (!adminRequired('overview.view') || !access) return
         const report = path.endsWith('/details') ? reportDetails : analytics
@@ -319,7 +318,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           const { tickets, ...page } = await ticketPage(params, uid, admin ? access! : undefined)
           const [unread, users] = await Promise.all([
             unreadByTicket(tickets, admin),
-            admin && access?.permissions.includes('users.view') ? peopleMap(tickets.map(t => t.userId)) : null,
+            admin ? peopleMap(tickets.map(t => t.userId)) : null,
           ])
           return sendJson(response, 200, { data: {
             ...page,
@@ -338,7 +337,10 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       )
       if (statusMatch && request.method === 'POST') {
         const admin = statusMatch[1] === 'admin/support'
-        if (admin && !adminRequired('support.manage')) return
+        if (admin) {
+          const closeOnly = statusMatch[3] === 'close' && access?.permissions.includes('support.close')
+          if (!adminRequired(closeOnly ? 'support.close' : 'support.manage')) return
+        }
         if (!admin && !(await SupportTicketModel.exists({ _id: statusMatch[2], userId: uid })))
           throw new WebError('Обращение недоступно', 403)
         const ticket =
@@ -624,9 +626,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (!adminRequired('support.view')) return
         const tickets = await listAllSupportTickets()
         const unread = await unreadByTicket(tickets, true)
-        const users = access?.permissions.includes('users.view')
-          ? await peopleMap(tickets.map((t) => t.userId))
-          : null
+        const users = await peopleMap(tickets.map((t) => t.userId))
         return sendJson(response, 200, {
           data: tickets.map((ticket) => ({
             ...serializeSupportTicket(ticket),
@@ -649,7 +649,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Conversation not found' } })
         const owner = result.ticket.userId
         const [people, memberships] = result.window?.partial ? [] : await Promise.all([
-          access?.permissions.includes('users.view') ? peopleMap([owner]) : undefined,
+          peopleMap([owner]),
           access?.permissions.includes('teams.view') ? getUserTeams(owner) : undefined,
         ])
         const person = people?.get(owner)
@@ -679,6 +679,10 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, { data: totals || {} })
       }
       if (path === '/api/me') {
+        if (!user.firstWebVisitAt) {
+          await UserModel.updateOne({ telegramId: uid, firstWebVisitAt: null },
+            { $set: { firstWebVisitAt: new Date() } }, { timestamps: false })
+        }
         return sendJson(response, 200, {
           data: {
             ...serializeUser(user),

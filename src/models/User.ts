@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 
 const sidebarRow = new mongoose.Schema({
+  hidden: Boolean,
   path: { type: String, default: '' },
   label: { type: String, required: true },
 }, { _id: false })
@@ -14,6 +15,7 @@ const userSchema = new mongoose.Schema(
     },
 
     shortcuts: { type: [String], default: undefined },
+    firstWebVisitAt: Date,
     crmShortcuts: { type: [String], default: undefined },
     sidebar: { type: [sidebarRow], default: undefined },
     crmSidebar: { type: [sidebarRow], default: undefined },

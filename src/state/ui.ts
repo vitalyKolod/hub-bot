@@ -82,6 +82,8 @@ export type YandexStreamSummary = {
 }
 
 export type UiState = {
+  picker?: { kind: 'team'; telegramId: number } | { kind: 'yandex'; streamId: string }
+  teamCreator?: { fio: string; city: string; church: string }
   streamRows?: Record<string, { name: string; owner?: string; personId?: number; seats?: number }>
   renewalGroups?: { title: string; rows: string[] }[]
   proStream?: { number: number; active: boolean } & (
@@ -89,7 +91,7 @@ export type UiState = {
     | { view: 'teams'; teams: number; users: number; capacity: number }
     | { view: 'devices'; devices: number; names: string[] }
   )
-  proStreams?: { number: number; active: boolean; expires: string | null; capacity: number; teams: number; users: number }[]
+  proStreams?: { collecting: boolean; number: number; active: boolean; expires: string | null; capacity: number; teams: number; users: number }[]
   yandex?: { view: 'list'; streams: (YandexStreamSummary & { callback: string })[]; pending: number }
     | { view: 'stream'; stream: YandexStreamSummary; chat: string }
     | { view: 'create' }

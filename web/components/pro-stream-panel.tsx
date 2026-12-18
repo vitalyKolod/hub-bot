@@ -19,10 +19,10 @@ export type ProStream = { number: number; active: boolean } & (
   | { view: 'devices'; devices: number }
 )
 type Candidate = { id: string; name: string; owner?: string; flow?: number }
-type Results = { items: Candidate[]; more: boolean }
-type PickerProps = { number: number; busy: boolean; error?: string; add: (team: Candidate) => void }
+type Results = { items: Candidate[]; more?: boolean; total?: number; size?: number }
+type PickerProps = { number?: number; busy: boolean; error?: string; add: (team: Candidate) => void }
 
-function TeamSearch({ number, busy, error, add }: PickerProps) {
+export function TeamSearch({ number, busy, error, add }: PickerProps) {
   const { me } = useHub()
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
@@ -34,11 +34,12 @@ function TeamSearch({ number, busy, error, add }: PickerProps) {
     const timer = setTimeout(() => setTerm(value), 200)
     return () => clearTimeout(timer)
   }, [value])
+  const kind = number === undefined ? 'teams' : 'streamTeams'
   const result = useQuery({
-    queryKey: ['streamTeams', me.telegramId, term, page],
+    queryKey: [kind, me.telegramId, term, page],
     enabled: term === value,
     queryFn: ({ signal }) => api<Results>('/api/admin/directory?' + new URLSearchParams({
-      kind: 'streamTeams', q: term, page: String(page),
+      kind, q: term, page: String(page),
     }), { signal }),
     retry: false, refetchInterval: false, refetchOnWindowFocus: false,
   })
@@ -47,6 +48,7 @@ function TeamSearch({ number, busy, error, add }: PickerProps) {
     setPage(nextPage)
     select(undefined)
   }
+  const more = result.data?.more ?? (page + 1) * (result.data?.size ?? 15) < (result.data?.total ?? 0)
   return <div className="person-picker">
     <div className="person-query">
       <Search size={18} />
@@ -61,12 +63,13 @@ function TeamSearch({ number, busy, error, add }: PickerProps) {
         <button onClick={() => result.refetch()}><RefreshCw size={16}/>Повторить поиск</button>
       </> : !result.data?.items.length ? 'Команд не найдено. Проверь название или ID.' :
         result.data.items.map(team => {
-          const included = team.flow === number
+          const included = number !== undefined && team.flow === number
+          const start = team.name.toLowerCase().indexOf(term.toLowerCase())
           const selected = chosen?.id === team.id
-          return <button key={team.id} disabled={busy || included} aria-pressed={selected} onClick={() => select(selected ? undefined : team)}>
+          return <button key={team.id} disabled={busy || included || (!!team.flow && !me.permissions.includes('streams.edit'))} aria-pressed={selected} onClick={() => select(selected ? undefined : team)}>
             <TeamMark name={team.name}/>
             <span className="person-info">
-              <strong>{team.name}</strong>
+              <strong>{term && start >= 0 ? <>{team.name.slice(0, start)}<mark>{team.name.slice(start, start + term.length)}</mark>{team.name.slice(start + term.length)}</> : team.name}</strong>
               {team.owner && <small>{team.owner}</small>}
               {team.flow && <small>{included ? 'Уже в этом потоке' : 'Поток №' + team.flow}</small>}
             </span>
@@ -76,17 +79,17 @@ function TeamSearch({ number, busy, error, add }: PickerProps) {
     </div>
     <div className="pro-picker-footer">
       {chosen ? <p className="text-sm break-words">
-        {chosen.flow ? 'Перенести «' + chosen.name + '» из потока №' + chosen.flow + ' в №' + number + '? Доступ к прежнему потоку заменится.'
+        {number === undefined ? 'Добавить пользователя в «' + chosen.name + '»?' : chosen.flow ? 'Перенести «' + chosen.name + '» из потока №' + chosen.flow + ' в №' + number + '? Доступ к прежнему потоку заменится.'
           : 'Добавить «' + chosen.name + '» в поток №' + number + '?'}
-      </p> : (page > 0 || result.data?.more) && term === value ? <div className="flex items-center justify-between gap-2">
+      </p> : (page > 0 || more) && term === value ? <div className="flex items-center justify-between gap-2">
         <button className="secondary-button" disabled={busy || !page} onClick={() => change(query, page - 1)}>Назад</button>
         <small>Стр. {page + 1}</small>
-        <button className="secondary-button" disabled={busy || !result.data?.more} onClick={() => change(query, page + 1)}>Далее</button>
+        <button className="secondary-button" disabled={busy || !more} onClick={() => change(query, page + 1)}>Далее</button>
       </div> : null}
     </div>
     {error && <p role="alert" className="text-sm text-orange-300">{error}</p>}
     <button className="accent-button" disabled={!chosen || busy} onClick={() => chosen && add(chosen)}>
-      <Check size={17}/>{chosen?.flow ? 'Перенести команду' : 'Добавить в поток'}
+      <Check size={17}/>{number === undefined ? 'Добавить в команду' : chosen?.flow ? 'Перенести команду' : 'Добавить в поток'}
     </button>
   </div>
 }
@@ -100,7 +103,8 @@ export function ProStreamPanel({ stream, fields, buttons, busy, run, error }: {
   run: (index: number, data?: { active?: boolean; teamId?: string; previousFlow?: number; value?: string }) => void
 }) {
   const { me } = useHub()
-  const disabled = busy || !me.permissions.includes('streams.edit')
+  const manage = me.permissions.includes('streams.edit')
+  const disabled = busy || !me.permissions.includes('streams.assign')
   const { number, active } = stream
   const get = (kind: string) => buttons.find(b => b.kind === kind)
   const toggle = get('toggle'), teams = get('teams'), devices = get('devices'), renew = get('renew'), remove = get('delete')
@@ -119,19 +123,19 @@ export function ProStreamPanel({ stream, fields, buttons, busy, run, error }: {
         </button>}
       </div>}/>
     <div className="pro-controls">
-      {renew && <button className="accent-button" disabled={disabled} onClick={() => run(renew.index)}>
+      {manage && renew && <button className="accent-button" disabled={disabled} onClick={() => run(renew.index)}>
         <RefreshCw size={17}/>Начать сбор продления
       </button>}
       {buttons.filter(b => b.kind === 'collection').map(b =>
         <button key={b.index} className="secondary-button" disabled={busy} onClick={() => run(b.index)}>
           <ChartNoAxesCombined size={17}/>{b.text.replace(/^📊\s*/, '')}
         </button>)}
-      {toggle && <Confirm title={statusAction + ' №' + number + '?'} run={() => run(toggle.index, { active: !active })}
+      {manage && toggle && <Confirm title={statusAction + ' №' + number + '?'} run={() => run(toggle.index, { active: !active })}
         description={active ? 'Поток останется в списке. Все команды, подписки и устройства сохранятся. Новые команды можно будет добавить после открытия.'
           : 'Поток снова станет активным. В него можно будет добавлять команды.'}>
         <button className="secondary-button" disabled={disabled}><StatusIcon size={17}/>{statusAction}</button>
       </Confirm>}
-      {remove && <button className="secondary-button pro-delete" disabled={disabled} onClick={() => run(remove.index)}>
+      {manage && remove && <button className="secondary-button pro-delete" disabled={disabled} onClick={() => run(remove.index)}>
         <Trash2 size={17}/>Удалить поток
       </button>}
     </div>

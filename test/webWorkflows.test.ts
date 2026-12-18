@@ -261,3 +261,50 @@ test('CRM superadmins toggle mentor support and consultants cannot open access m
   await assert.rejects(rights(actor), { status: 403 })
   assert.equal(write.mock.callCount(), 2)
 })
+
+test('Yandex participant picker confirms the selected HUB user in the opened stream', async t => {
+  const { Yandex360StreamModel, Yandex360MemberModel, Yandex360RequestModel } = await import('../src/models/Yandex360.js')
+  const stream = { _id: 'a'.repeat(24), name: 'Поток 17', status: 'active', capacity: 10 }
+  Object.assign(process.env, { BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
+    PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test' })
+  Object.defineProperty(AdminAccessModel.db, 'readyState', { value: 1, configurable: true })
+  t.after(() => { Reflect.deleteProperty(AdminAccessModel.db, 'readyState') })
+  t.mock.method(AdminAccessModel, 'findOne', () => ({ lean: async () => ({ role: 'yandex', active: true }) }))
+  t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  t.mock.method(Yandex360StreamModel, 'find', () => ({ sort: () => ({ limit: async () => [stream] }) }))
+  t.mock.method(Yandex360StreamModel, 'findById', async id => id === stream._id ? stream : null)
+  t.mock.method(Yandex360MemberModel, 'find', () => Object.assign([], { select: () => ({ lean: async () => [] }) }))
+  t.mock.method(Yandex360RequestModel, 'countDocuments', async () => 0)
+  t.mock.method(UserModel, 'findOne', async ({ telegramId }) => telegramId === 77 ? { fio: 'Анна' } : null)
+  const list = await webFlow(api, actor, { entry: 'yandex' })
+  const card = await webFlow(api, actor, { token: list.token, action: list.buttons.find(b => b.kind === 's')!.index })
+  const picker = await webFlow(api, actor, { token: card.token, action: card.buttons.find(b => b.kind === 'newmember')!.index })
+  assert.equal(picker.picker, 'yandex')
+  assert.equal(picker.mode, null)
+  const confirmation = await webFlow(api, actor, { token: picker.token, selection: 77 })
+  assert.match(confirmation.text, /Анна.*Поток 17/)
+  assert.ok(confirmation.buttons.some(b => b.kind === 'assignconfirm'))
+  await assert.rejects(webFlow(api, actor, { entry: 'teamCard', teamId: stream._id }), { status: 403 })
+})
+
+test('user card opens team picker and binds selection to the original user', async t => {
+  Object.assign(process.env, { BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
+    PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test' })
+  const manager = { id: 42, first_name: 'Admin' }
+  const team = { _id: 'c'.repeat(24), name: 'Хор', ownerId: 55, subscriptions: new Map(), members: [] as { telegramId: number }[], save: async () => {} }
+  t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
+  t.mock.method(UserModel, 'findOne', async () => ({ telegramId: 77, fio: 'Анна', city: 'Москва', church: 'Храм' }))
+  t.mock.method(UserModel, 'exists', async () => true)
+  t.mock.method(TeamModel, 'find', async () => team.members.length ? [team] : [])
+  t.mock.method(TeamModel, 'findById', async id => id === team._id ? team : null)
+  t.mock.method(auditLogService, 'createLog', async () => ({}))
+  const card = await webFlow(api, manager, { entry: 'userCard', teamId: '77' })
+  const picker = await webFlow(api, manager, { token: card.token, action: card.buttons.find(b => b.kind === 'addteam')!.index })
+  assert.equal(picker.picker, 'team')
+  assert.equal(picker.mode, null)
+  const updated = await webFlow(api, manager, { token: picker.token, selection: team._id, telegramId: 12 })
+  assert.equal(team.members[0].telegramId, 77)
+  assert.ok(updated.card?.kind === 'user' && updated.card.teams[0].name === 'Хор')
+  const creator = await webFlow(api, manager, { token: updated.token, action: updated.buttons.find(b => b.kind === 'ct')!.index })
+  assert.equal(creator.teamCreator?.city, 'Москва')
+})

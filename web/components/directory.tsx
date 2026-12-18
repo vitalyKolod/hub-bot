@@ -4,7 +4,7 @@ import { type AuditActivity } from './audit-charts'
 import { UserAvatar } from './user-avatar'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
-import { History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
+import { Globe, Bot, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
 import { count, useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -39,7 +39,7 @@ type LogRow = {
   targetPaymentId?: string
   createdAt: string
 }
-type Row = TeamRow | LogRow | Person
+type Row = TeamRow | LogRow | (Person & { firstWebVisitAt?: string })
 type Kind = 'users' | 'teams' | 'logs'
 const headings = { users: 'Пользователи', teams: 'Команды', logs: 'Логи' }
 const groups = {
@@ -132,7 +132,11 @@ function Details({ row: r }: { row: Row }) {
       <div className="identity">
         <UserAvatar id={r.telegramId} name={r.fio || r.username} />
         <div>
-          <Link className="person-name" href={'/admin/users/' + r.telegramId}><strong>{r.fio || r.username || 'Пользователь'}</strong></Link>
+          <Link className="person-name" href={'/admin/users/' + r.telegramId}><strong>{r.fio || r.username || 'Пользователь'}</strong>{' '}
+            {r.firstWebVisitAt
+              ? <Globe className="inline text-emerald-400" size={15} aria-label="Заходил в веб-кабинет"><title>Заходил в веб-кабинет</title></Globe>
+              : <Bot className="inline muted" size={15} aria-label="Вход в веб-кабинет не зафиксирован"><title>Вход в веб-кабинет не зафиксирован</title></Bot>}
+          </Link>
           <small>ID {r.telegramId}</small>
         </div>
       </div>

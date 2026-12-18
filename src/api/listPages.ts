@@ -15,8 +15,8 @@ function filters(params: URLSearchParams) {
   return { page, status: params.get('status'), text, regex: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') }
 }
 
-async function matchingPeople(regex: RegExp, admin?: ResolvedAdminAccess) {
-  if (!admin?.permissions.includes('users.view')) return []
+async function matchingPeople(regex: RegExp, admin?: ResolvedAdminAccess, permission: 'users.view' | 'support.view' = 'users.view') {
+  if (!admin?.permissions.includes(permission)) return []
   return UserModel.distinct('telegramId', { $or: [{ fio: regex }, { username: regex }] })
 }
 const includesId = (field: string, regex: RegExp) =>
@@ -72,7 +72,7 @@ export async function ticketPage(params: URLSearchParams, uid: number, admin?: R
     ...(status === 'closed' || status === 'open' ? { status } : {}),
     ...(category && category !== 'all' && { 'metadata.category': category === 'uncategorized' ? null : category }),
     ...(text && { $or: [
-      { userId: { $in: await matchingPeople(regex, admin) } }, includesId('userId', regex),
+      { userId: { $in: await matchingPeople(regex, admin, 'support.view') } }, includesId('userId', regex),
       ...(regex.test('Обращение') ? [{ 'metadata.category': null }] : []),
       ...topics.map(key => ({
         'metadata.category': key,

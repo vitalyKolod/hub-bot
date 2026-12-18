@@ -24,7 +24,9 @@ export function parseSidebar(rows: unknown, admin: boolean, access?: ResolvedAdm
     if (row.path === '') {
       if (!rows[i + 1]?.path) throw new WebError('Под каждым подзаголовком нужен раздел')
     } else if (!remaining.delete(row.path)) throw new WebError('Проверь разделы меню')
-    return { path: row.path as string, label: row.label.trim() as string }
+    if (row.hidden !== undefined && (typeof row.hidden !== 'boolean' || !row.path))
+      throw new WebError('Проверь видимость раздела')
+    return { path: row.path as string, label: row.label.trim() as string, ...(row.hidden && { hidden: true }) }
   })
   if (remaining.size) throw new WebError('В меню должны остаться все разделы')
   return result

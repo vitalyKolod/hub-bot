@@ -4,7 +4,7 @@ import { ProPresenterRenewalSeatModel } from '../models/ProPresenterRenewal.js'
 import { requireAdminPermission } from './adminAccess.service.js'
 
 export async function adminReplaceDevice(input: { deviceId: string; teamId: string; name: string; adminId: number }) {
-  await requireAdminPermission(input.adminId, 'streams.edit')
+  await requireAdminPermission(input.adminId, 'streams.assign')
   if (!Types.ObjectId.isValid(input.deviceId)) throw new Error('Устройство не найдено')
   const name = input.name.replace(/\s+/g, ' ').trim()
   if (name.length < 2 || name.length > 80) throw new Error('Название должно содержать от 2 до 80 символов')

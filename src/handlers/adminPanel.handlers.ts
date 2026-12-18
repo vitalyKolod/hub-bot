@@ -11,7 +11,7 @@ import { FormattedString } from '@grammyjs/parse-mode'
 import { isAdmin } from '../config/admin.js'
 import {
   describeRole, sectionLabels, optionalSections, disableAdminAccess, isAdmin as hasAdminAccess,
-  getAdminAccess, hasAdminPermission, isSuperAdmin, listAdminAccess, requireAdminPermission,
+  canManageTarget, getAdminAccess, hasAdminPermission, isSuperAdmin, listAdminAccess, requireAdminPermission,
   setAdminPermission, upsertAdminAccess,
 } from '../services/adminAccess.service.js'
 import {
@@ -306,6 +306,7 @@ export function callbackPermission(scope: string, rest: string[]) {
   if (scope === 'collection') return rest[1] && rest[1] !== 'teams' ? 'streams.edit' as const : 'streams.view' as const
   if (scope === 'ct') return 'teams.view' as const
   if (scope === 'stream_new') return 'streams.edit' as const
+  if (scope === 'stream' && ['teams', 'addteam', 'addteam_pick'].includes(rest[1])) return 'streams.assign' as const
   if (scope === 'stream') return rest[1] ? 'streams.edit' as const : 'streams.view' as const
   if (scope === 'wait') {
     if (['create', 'publish', 'field'].includes(rest[1])) return 'streams.edit' as const
@@ -323,7 +324,8 @@ function inputPermission(mode: ApInputMode) {
   if (['edit_user_field', 'add_user_to_team', 'create_team_name'].includes(mode)) return 'users.edit' as const
   if (mode === 'search_team') return 'teams.view' as const
   if (['edit_team_name', 'set_team_sub_date', 'assign_team_stream', 'add_team_member', 'transfer_ownership'].includes(mode)) return 'teams.edit' as const
-  if (['stream_field', 'stream_date', 'renewal_date', 'stream_new', 'waitlist_stream_new', 'add_team_to_stream'].includes(mode)) return 'streams.edit' as const
+  if (mode === 'add_team_to_stream') return 'streams.assign' as const
+  if (['stream_field', 'stream_date', 'renewal_date', 'stream_new', 'waitlist_stream_new'].includes(mode)) return 'streams.edit' as const
   if (mode === 'request_batch_title') return 'requests.edit' as const
   if (mode === 'admin_access_id') return 'admins.manage' as const
   return undefined
@@ -434,7 +436,7 @@ async function showAdminAccessCard(ctx: Context, telegramId: number) {
   const user = await ap.adminGetUser(telegramId)
   const meta = getAdminRoleDisplay(access.role)
   const canManage = await hasAdminPermission(ctx.from!.id, 'admins.manage')
-  const editable = canManage && !access.bootstrap && telegramId !== ctx.from!.id
+  const editable = canManage && canManageTarget(ctx.from!.id, telegramId)
   const role = describeRole(access.role, telegramId, access.permissions)
   const status = !access.active ? 'Отключён' : access.bootstrap ? 'Системный доступ' : 'Активен'
   const web = webNavigation.getStore()
@@ -510,7 +512,7 @@ async function showAdminAdded(ctx: Context, telegramId: number, role: AdminRole)
 
 async function showAdminRolePicker(ctx: Context, telegramId: number) {
   const access = (await listAdminAccess()).find((item) => item.telegramId === telegramId)
-  if (!access || access.bootstrap) throw new Error('Роль системного суперадмина изменить нельзя')
+  if (!access || !canManageTarget(ctx.from!.id, telegramId)) throw new Error('Роль системного суперадмина изменить нельзя')
   const kb = new InlineKeyboard()
   for (const [key, meta] of Object.entries(ADMIN_ROLE_META))
     kb.text(meta.fallbackEmoji + ' ' + meta.label, apCb('admin', telegramId, 'setrole', key)).row()
@@ -798,7 +800,7 @@ async function showUserCard(
     kb.text(`👥 ${t.name}`, apCb('t', t._id.toString())).row()
   }
 
-  if (web || (ctx.from && await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+  if (ctx.from && await hasAdminPermission(ctx.from.id, 'yandex.manage')) {
     kb.text('➕ Добавить Яндекс 360', `y360:user:${telegramId}`)
       .icon('5310051278464778081').row()
   }
@@ -829,6 +831,8 @@ async function showCreateTeamScreen(ctx: Context, telegramId: number) {
   const fio = cleanProfileValue(user.fio)
   const city = cleanProfileValue(user.city)
   const church = cleanProfileValue(user.church)
+  const creatorUi = webNavigation.getStore()
+  if (creatorUi) creatorUi.teamCreator = { fio, city, church }
   const text =
     '👥 *СОЗДАНИЕ КОМАНДЫ*\n\n' +
     `Пользователь:\n${escapeMd(fio)}\n\n` +
@@ -1033,7 +1037,9 @@ async function promptEditUserField(ctx: Context, telegramId: number, field: stri
 }
 
 async function promptAddUserToTeam(ctx: Context, telegramId: number) {
-  getSession(ctx).adminPanelInput = { mode: 'add_user_to_team', telegramId } as ApInput
+  const web = webNavigation.getStore()
+  if (web) web.picker = { kind: 'team', telegramId }
+  else getSession(ctx).adminPanelInput = { mode: 'add_user_to_team', telegramId } as ApInput
   const kb = new InlineKeyboard().text('‹ Назад', apCb('u', telegramId))
   await render(ctx, 'Введи название команды для поиска:', kb, false)
 }
@@ -1419,9 +1425,10 @@ async function showRenewalCollection(ctx: Context, campaignId: string) {
     ...(web ? [] : ['', renewalListsText(campaign, seats)]),
   ].join('\n').slice(0, 4000)
   const kb = new InlineKeyboard()
-  if (campaign.status === 'active' && stats.total > 0) kb.text(renewalDecisionsFinal(stats) ? '✅ Подтвердить дату и завершить' : '✅ Завершить сбор досрочно', apCb('collection', campaignId, 'finish')).row()
-  if (campaign.status === 'completed' || stats.total > 0) kb.text(campaign.status === 'completed' ? '📅 Изменить дату продления' : '📅 Указать дату продления', apCb('collection', campaignId, 'date')).row()
-  if (campaign.status === 'completed') kb.text('↩️ Возобновить сбор', apCb('collection', campaignId, 'reopen')).row()
+  const manage = ctx.from && await hasAdminPermission(ctx.from.id, 'streams.edit')
+  if (manage && campaign.status === 'active' && stats.total > 0) kb.text(renewalDecisionsFinal(stats) ? '✅ Подтвердить дату и завершить' : '✅ Завершить сбор досрочно', apCb('collection', campaignId, 'finish')).row()
+  if (manage && (campaign.status === 'completed' || stats.total > 0)) kb.text(campaign.status === 'completed' ? '📅 Изменить дату продления' : '📅 Указать дату продления', apCb('collection', campaignId, 'date')).row()
+  if (manage && campaign.status === 'completed') kb.text('↩️ Возобновить сбор', apCb('collection', campaignId, 'reopen')).row()
   kb.text('👥 Команды потока', apCb('collection', campaignId, 'teams')).row()
   kb.text(campaign.status === 'completed' ? '‹ К потоку' : '‹ Сборы', campaign.status === 'completed' ? apCb('stream', campaign.flowNumber) : apCb('collections', 0))
   await render(ctx, text, kb, false)
@@ -1448,6 +1455,9 @@ async function showStreamsList(ctx: Context) {
   const streamCounts = await ap.adminGetAllStreamCounts(streams.map((stream) => stream.flowNumber))
   const kb = new InlineKeyboard()
   const web = webNavigation.getStore()
+  const collecting = new Set(web ? await ProPresenterRenewalCampaignModel.distinct('flowNumber', {
+    status: 'active', groupMessageId: { $gt: 0 },
+  }) : [])
   if (web) {
     web.proStreams = []
     kb.text('Сборы', apCb('collections', 0)).row().text('Новый поток', apCb('stream_new')).row()
@@ -1456,7 +1466,7 @@ async function showStreamsList(ctx: Context) {
     const statusIcon = s.status === 'active' ? '5433776994066111727' : '5433942135558643707'
     const { teamCount, userCount } = streamCounts.get(s.flowNumber) || { teamCount: 0, userCount: 0 }
     web?.proStreams?.push({
-      number: s.flowNumber, active: s.status === 'active', expires: s.expiresAt ? formatDate(s.expiresAt) : null,
+      number: s.flowNumber, collecting: collecting.has(s.flowNumber), active: s.status === 'active', expires: s.expiresAt ? formatDate(s.expiresAt) : null,
       teams: teamCount, users: userCount, capacity: s.capacity || 30,
     })
     kb.text(
@@ -1529,9 +1539,9 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
     .row()
     .text('Устройства', `dv:admin:${flowNumber}`).icon(DEVICE_ICON)
     .row()
-    .text('📣 Начать сбор продления', `pr:a:preview:${flowNumber}`)
+  if (!renewal && ctx.from && await hasAdminPermission(ctx.from.id, 'streams.edit')) kb.text('📣 Начать сбор продления', `pr:a:preview:${flowNumber}`)
     .row()
-  if (renewal) kb.text('📊 Текущий сбор продления', apCb('collection', renewal.id)).row()
+  if (renewal) kb.text('📊 Сбор идёт · Открыть сбор', apCb('collection', renewal.id)).row()
   if (completedRenewal) kb.text('📊 Последний завершённый сбор', apCb('collection', completedRenewal.id)).row()
   kb
     .text('🗑 Удалить поток', apCb('stream', flowNumber, 'delete'))
@@ -1922,7 +1932,7 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
         } else if (action === 'addteam') {
           await promptAddTeamToStream(ctx, flowNumber)
         } else if (action === 'addteam_pick') {
-          await ap.adminAddTeamToStream(rest[2], flowNumber, ctx.from?.id)
+          await ap.adminAddTeamToStream(rest[2], flowNumber, ctx.from?.id, await hasAdminPermission(ctx.from!.id, 'streams.edit') ? undefined : null)
           await showStreamTeamsMenu(ctx, flowNumber)
         } else if (action === 'team' || action === 'rmteam') {
           await showTeamCard(ctx, rest[2], {

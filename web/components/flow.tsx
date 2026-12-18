@@ -3,7 +3,7 @@ import { TelegramContact } from '@/components/telegram-contact'
 import { useRouter } from 'next/navigation'
 import { TeamMark } from './team-mark'
 import { RenewalList, type RenewalGroup } from './renewal-list'
-import { ProStreamPanel, type ProStream } from './pro-stream-panel'
+import { TeamSearch, ProStreamPanel, type ProStream } from './pro-stream-panel'
 import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
 import { SubscriptionPrices } from './subscription-prices'
@@ -20,7 +20,7 @@ import {
   CircleHelp,
   FileText,
   Monitor, MessageCircle, RefreshCw, MinusCircle,
-  UserRound,
+  UserRound, Church, MapPin,
   ChevronRight,
   ArrowLeft,
   BookOpen,
@@ -82,6 +82,8 @@ function AdminOption({ option, busy, run }: { option: Option; busy: boolean; run
 }
 
 type Step = {
+  picker?: 'team' | 'yandex'
+  teamCreator?: { fio: string; city: string; church: string }
   rolePicker?: { change: boolean; current?: string }
   accessGroups?: { label: string; options: { label: string; enabled: boolean; index: number }[] }[]
   yandex?: YandexView
@@ -599,6 +601,20 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                       </details>
                     ))}
                   </section>
+                ) : step.teamCreator ? (
+                  <section className="stack">
+                    <h2>Создание команды</h2>
+                    <div className="flex items-center gap-2"><UserRound size={18}/>{step.teamCreator.fio}</div>
+                    <div className="flex items-center gap-2"><MapPin size={18}/>{step.teamCreator.city}</div>
+                    <div className="flex items-center gap-2"><Church className="shrink-0" size={18}/>{step.teamCreator.church}</div>
+                    <p>Как создать название команды?</p>
+                  </section>
+                ) : step.picker === 'team' ? (
+                  <TeamSearch key={step.token} busy={action.isPending}
+                    add={team => action.mutate({ data: { token: step.token, selection: team.id } })} />
+                ) : step.picker === 'yandex' ? (
+                  <PersonPicker key={step.token} label="Продолжить" busy={action.isPending}
+                    onConfirm={selection => action.mutate({ data: { token: step.token, selection } })} />
                 ) : step.rolePicker ? (
                   <strong>{step.rolePicker.current ? 'Изменить роль' : 'Выбери роль'}</strong>
                 ) : step.proStream ? (

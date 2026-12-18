@@ -19,23 +19,27 @@ function YandexMark({ size }: { size: number }) {
 }
 export const crmGroups = [
   { title: '', items: [
-    ['/admin', 'Обзор CRM', LayoutDashboard, 'overview.view'],
-    ['/admin/users', 'Пользователи', CircleUserRound, 'users.view'],
-    ['/admin/teams', 'Команды', UsersRound, 'teams.view'],
-    ['/admin/subscriptions', 'Подписки и цены', Layers3, 'subscriptions.view'],
-    ['/admin/payments', 'Платежи и финансы', ReceiptText, 'payments.view'],
-  ] },
-  { title: 'Сервисы', items: [
-    ['/admin/streams', 'Потоки ProPresenter', ProPresenterMark, 'streams.view'],
-    ['/admin/requests', 'Заявки на поток', InboxIcon, 'requests.view'],
-    ['/admin/yandex', 'Яндекс 360', YandexMark, 'yandex.manage'],
+    ['/admin/news', 'Новости', Newspaper, 'broadcasts.send'],
   ] },
   { title: 'Управление', items: [
+    ['/admin', 'Обзор CRM', LayoutDashboard, 'overview.view'],
     ['/admin/review', 'Проверки', ClipboardCheck, 'review.manage'],
-    ['/admin/support', 'Обращения', Headphones, 'support.view'],
+    ['/admin/payments', 'Платежи и финансы', ReceiptText, 'payments.view'],
+    ['/admin/subscriptions', 'Подписки и цены', Layers3, 'subscriptions.view'],
+    ['/admin/users', 'Пользователи', CircleUserRound, 'users.view'],
+    ['/admin/teams', 'Команды', UsersRound, 'teams.view'],
+  ] },
+  { title: 'Сервисы', items: [
+    ['/admin/requests', 'Заявки на поток', InboxIcon, 'requests.view'],
+    ['/admin/streams', 'Потоки ProPresenter', ProPresenterMark, 'streams.view'],
+    ['/admin/yandex', 'Яндекс 360', YandexMark, 'yandex.manage'],
     ['/admin/library', 'Контент', LibraryBig, 'library.manage'],
-    ['/admin/news', 'Новости', Newspaper, 'broadcasts.send'],
+  ] },
+  { title: 'Обучение и поддержка', items: [
     ['/admin/lessons', 'Уроки', BookOpen, 'tutorials.view'],
+    ['/admin/support', 'Обращения', Headphones, 'support.view'],
+  ] },
+  { title: '', items: [
     ['/admin/logs', 'Логи', History, 'logs'],
   ] },
 ] as const
@@ -55,8 +59,9 @@ export function visibleCrmGroups(me: User) {
 export function crmHome(me: User) {
   const preferred = ['/admin', '/admin/users', '/admin/streams', '/admin/yandex',
     '/admin/library', '/admin/lessons', '/admin/support']
-  return preferred.find(path => crmLinks.some(([href, , , permission]) =>
-    href === path && canOpen(me, href, permission))) ?? '/admin/admins'
+  const visible = crmLinks.filter(([href, , , permission]) =>
+    canOpen(me, href, permission) && !me.crmSidebar?.some(row => row.path === href && row.hidden))
+  return preferred.find(path => visible.some(([href]) => href === path)) ?? visible[0]?.[0] ?? '/admin/admins'
 }
 
 export const crmOptions = crmLinks.filter(([path]) => path !== '/admin')

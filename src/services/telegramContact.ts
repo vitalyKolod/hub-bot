@@ -1,5 +1,6 @@
 import type { Api } from 'grammy'
 import { UserModel } from '../models/User.js'
+import { SupportTicketModel } from '../models/SupportTicket.js'
 import { TeamModel } from '../models/Team.js'
 import { getAdminAccess } from './adminAccess.service.js'
 
@@ -7,13 +8,15 @@ function membership(id: number) {
   return { $or: [{ ownerId: id }, { members: { $elemMatch: { telegramId: id, status: 'active' } } }] }
 }
 
-export async function canContact(actor: number, target: number) {
+export async function canContact(actor: number, target: number, ticket?: string | null) {
   if (!Number.isSafeInteger(target) || target <= 0) return false
   const access = await getAdminAccess(actor)
   if (!access?.permissions.includes('users.view')) {
     const filter = access?.permissions.includes('teams.view')
       ? membership(target) : { $and: [membership(actor), membership(target)] }
-    if (!await TeamModel.exists(filter)) return false
+    const client = ticket && /^[a-f0-9]{24}$/i.test(ticket) && access?.permissions.includes('support.view') &&
+      await SupportTicketModel.exists({ _id: ticket, userId: target })
+    if (!client && !await TeamModel.exists(filter)) return false
   }
   return !!await UserModel.exists({ telegramId: target })
 }

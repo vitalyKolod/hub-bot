@@ -657,7 +657,7 @@ test('group admin search deletes the query and edits the existing prompt', async
   assert.equal(edits.at(-1)?.text, 'Найдено: 1')
 })
 
-test('flow device offers deletion; team device also offers replacement with user icons', async (t) => {
+test('flow and team devices offer replacement and preserve their return route', async (t) => {
   const { ProPresenterDeviceModel } = await import('../src/models/ProPresenterDevice.js')
   const { handleDeviceCallback } = await import('../src/handlers/proPresenterDevice.handlers.js')
   t.mock.method(ProPresenterDeviceModel as any, 'findById', async () => ({ id: 'device-1', teamId: 'team-1', status: 'active', flowNumber: 10, name: 'PC', history: [] }))
@@ -667,7 +667,7 @@ test('flow device offers deletion; team device also offers replacement with user
     await handleDeviceCallback(ctx, `dv:ad:device-1${suffix}`)
     const buttons: any[] = keyboardButtons(edits[0])
     assert.equal(buttons.find(b => b.text === 'Удалить устройство').icon_custom_emoji_id, '5300821986451148615')
-    assert.equal(buttons.some(b => b.text === 'Заменить устройство'), suffix === ':t')
+    assert.equal(buttons.find(b => b.text === 'Заменить устройство').callback_data, 'dv:axn:device-1' + suffix)
     if (suffix) assert.equal(buttons.find(b => b.text === 'Заменить устройство').icon_custom_emoji_id, '5303174911269818848')
     assert.equal(buttons.some(b => b.text === 'Перенести'), false)
   }
@@ -705,4 +705,18 @@ test('admin device name validation edits its prompt and deletes invalid input in
   assert.equal(edits[0].messageId, 50)
   assert.match(edits[0].text, /от 2 до 80/)
   assert.equal(keyboardButtons(edits[0])[0].callback_data, 'dv:team_devices:team-1')
+})
+
+test('stream assignment does not allow admin to edit the stream or manage collection dates', async () => {
+  const { callbackPermission } = await import('../src/handlers/adminPanel.handlers.js')
+  const { rolePermissions } = await import('../src/services/adminAccess.service.js')
+  const admin = rolePermissions('admin')
+  const plus = rolePermissions('adminPlus')
+  for (const action of ['teams', 'addteam', 'addteam_pick'])
+    assert.ok(admin.includes(callbackPermission('stream', ['1', action])!))
+  for (const [scope, action] of [['stream_new', ''], ['stream', 'toggle'], ['stream', 'delete_confirm'],
+    ['stream', 'edit'], ['collection', 'finish'], ['collection', 'date'], ['collection', 'dateok']]) {
+    const permission = callbackPermission(scope, ['1', action])!
+    assert.ok(!admin.includes(permission) && plus.includes(permission))
+  }
 })

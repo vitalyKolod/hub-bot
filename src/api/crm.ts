@@ -93,7 +93,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
   const size = 15,
     skip = page * size
   const numeric = /^\d{1,15}$/.test(term) ? Number(term) : null
-  if (kind === 'candidates' && access.permissions.includes('admins.manage')) {
+  if (kind === 'candidates' && (access.permissions.includes('admins.manage') || access.permissions.includes('yandex.manage'))) {
     return searchPeople(term)
   }
   if (kind === 'users' && access.permissions.includes('users.view')) {
@@ -121,12 +121,12 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
         : {}),
     }
     const [items, total] = await Promise.all([
-      UserModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select(profile).lean(),
+      UserModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select(profile + ' firstWebVisitAt').lean(),
       UserModel.countDocuments(query),
     ])
     return { items, total, size }
   }
-  const streamSearch = kind === 'streamTeams' && access.permissions.includes('streams.edit') &&
+  const streamSearch = kind === 'streamTeams' && access.permissions.includes('streams.assign') &&
     access.permissions.includes('streams.view')
   if (streamSearch || (kind === 'teams' && access.permissions.includes('teams.view'))) {
     const search = term
@@ -254,7 +254,7 @@ async function previousTicket(filter: Awaited<ReturnType<typeof earlierTickets>>
   return { ...serializeSupportTicket(ticket), preview: first?.text?.slice(0, 180) }
 }
 
-async function supportTeams(userId: number, can: (permission: AdminPermission) => boolean) {
+async function supportTeams(userId: number) {
   const teams = await TeamModel.find({
     $or: [{ ownerId: userId }, { members: { $elemMatch: { telegramId: userId, status: 'active' } } }],
   }).select('name ownerId members subscriptions')
@@ -262,38 +262,33 @@ async function supportTeams(userId: number, can: (permission: AdminPermission) =
     team,
     ids: [...new Set([team.ownerId, ...team.members.filter(m => m.status === 'active').map(m => m.telegramId)])],
   }))
-  const people = can('users.view') ? await peopleMap(rows.flatMap(row => row.ids)) : undefined
+  const people = await peopleMap(rows.flatMap(row => row.ids))
   return rows.map(({ team, ids }) => ({
     id: team.id,
     name: team.name,
     count: ids.length,
-    members: people && ids.map(id => ({
+    members: ids.map(id => ({
       id, name: people.get(id)?.fio || people.get(id)?.username || 'ID ' + id, owner: team.ownerId === id,
     })),
-    subscriptions: can('subscriptions.view')
-      ? Array.from(team.subscriptions ?? [], ([id, sub]) => serializeSubscription(id, sub))
-          .filter(sub => sub.status === 'active')
-          .map(({ productId, productName, expiresAt }) => ({ productId, productName, expiresAt }))
-      : undefined,
+    subscriptions: Array.from(team.subscriptions ?? [], ([id, sub]) => serializeSubscription(id, sub))
+      .filter(sub => sub.status === 'active')
+      .map(({ productId, productName, expiresAt }) => ({ productId, productName, expiresAt })),
   }))
 }
 
 export async function supportContext(ticketId: string, permissions: readonly AdminPermission[]) {
-  const can = (key: AdminPermission) => permissions.includes(key)
   const filter = await earlierTickets(ticketId, permissions)
   const { userId } = filter
   const [previous, historyCount, teams, payments] = await Promise.all([
     previousTicket(filter),
     SupportTicketModel.countDocuments(filter),
-    can('teams.view') ? supportTeams(userId, can) : undefined,
-    can('payments.view')
-      ? PaymentModel.find({ userId, status: 'accepted' }).sort({ acceptedAt: -1 }).limit(3)
-          .select('productId amount currency acceptedAt createdAt operation').lean()
-      : undefined,
+    supportTeams(userId),
+    PaymentModel.find({ userId, status: 'accepted' }).sort({ acceptedAt: -1 }).limit(3)
+      .select('productId amount currency acceptedAt createdAt operation').lean(),
   ])
   return {
     previous, historyCount, teams,
-    purchases: payments?.map(p => ({
+    purchases: payments.map(p => ({
       id: String(p._id), productId: p.productId, productName: getProduct(p.productId)?.name || p.productId,
       amount: p.amount, currency: p.currency, date: p.acceptedAt || p.createdAt, renewal: p.operation === 'renewal',
     })),

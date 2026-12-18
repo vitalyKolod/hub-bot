@@ -1,4 +1,4 @@
-export type SidebarRow = { path: string; label: string }
+export type SidebarRow = { path: string; label: string; hidden?: boolean }
 export type CrmRole = { label: string; description: string; extra: string[] }
 export type User = {
   crmRole?: CrmRole

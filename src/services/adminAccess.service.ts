@@ -6,12 +6,12 @@ export const ADMIN_PERMISSIONS = Object.keys(ADMIN_PERMISSION_META) as AdminPerm
 export type AdminPermission = AdminPermissionKey
 const support = ['support.view', 'support.reply'] as const
 const lessons = ['tutorials.view', 'tutorials.edit'] as const
-const admin = ['requests.view', 'requests.edit', 'streams.view', 'streams.edit', 'yandex.manage',
+const admin = ['requests.view', 'requests.edit', 'streams.view', 'streams.assign', 'yandex.manage',
   'library.manage', ...lessons, ...support, 'support.manage'] as const
 const base: Record<AdminRole, readonly AdminPermission[]> = {
   superadmin: ADMIN_PERMISSIONS,
-  adminPlus: [...admin, 'users.view', 'users.edit', 'teams.view', 'teams.edit', 'broadcasts.send'],
-  admin, consultant: support, mentor: lessons, volunteer: ['library.manage'], yandex: ['yandex.manage'],
+  adminPlus: [...admin, 'streams.edit', 'users.view', 'users.edit', 'teams.view', 'teams.edit', 'broadcasts.send'],
+  admin, consultant: [...support, 'support.close'], mentor: lessons, volunteer: ['library.manage'], yandex: ['yandex.manage', 'users.view'],
 }
 export const optionalSections: Partial<Record<AdminRole, AdminPermission[]>> = {
   mentor: ['support.reply'],
@@ -33,11 +33,11 @@ export function canReadLogs(access?: ResolvedAdminAccess | null) {
 const descriptions: Record<AdminRole, string> = {
   superadmin: 'Все разделы CRM, включая обзор, проверки, финансы и подписки. Назначает роли и настраивает доступ.',
   adminPlus: 'Все возможности админа, управление пользователями и командами, редактор новостей и рассылки.',
-  admin: 'Заявки и потоки ProPresenter, Яндекс 360, контент, уроки и обращения.',
-  yandex: 'Управляет потоками, участниками и заявками Яндекс 360.',
+  admin: 'Заявки, добавление команд в потоки и работа с устройствами ProPresenter, Яндекс 360, контент, уроки и обращения.',
+  yandex: 'Просматривает пользователей и управляет потоками, участниками и заявками Яндекс 360.',
   volunteer: 'Загружает и редактирует материалы в библиотеке контента.',
   mentor: 'Создаёт и редактирует темы и уроки.',
-  consultant: 'Читает обращения пользователей и отвечает на них.',
+  consultant: 'Отвечает на обращения и завершает их. В обращении видит профиль и команды клиента без права редактирования.',
 }
 export const sectionLabels: Partial<Record<AdminPermission, string>> = {
   'support.reply': 'Обращения', 'tutorials.edit': 'Уроки', 'library.manage': 'Контент',
@@ -57,6 +57,7 @@ export const roleGuide = [developer, ...Object.keys(ADMIN_ROLE_META).map(role =>
 export const ADMIN_PERMISSION_DEPENDENCIES: Partial<Record<AdminPermission, AdminPermission>> = {
   'users.edit': 'users.view', 'teams.edit': 'teams.view', 'subscriptions.edit': 'subscriptions.view',
   'payments.manage': 'payments.view', 'streams.edit': 'streams.view', 'requests.edit': 'requests.view',
+  'support.close': 'support.view', 'streams.assign': 'streams.view',
   'support.manage': 'support.view', 'support.reply': 'support.view', 'admins.manage': 'admins.view',
   'tutorials.edit': 'tutorials.view',
 }
@@ -90,10 +91,12 @@ export function applyAdminPermissionChange(current: readonly string[], permissio
 }
 
 export async function getAdminAccess(telegramId: number): Promise<ResolvedAdminAccess | null> {
-  if (bootstrapAdminIds().includes(telegramId)) return { telegramId, role: 'superadmin', permissions: [...ADMIN_PERMISSIONS], bootstrap: true, active: true }
-  if (AdminAccessModel.db.readyState !== 1) return null
-  const record = await AdminAccessModel.findOne({ telegramId, active: true }).lean()
-  if (!record) return null
+  const system = bootstrapAdminIds().includes(telegramId)
+  const record = AdminAccessModel.db.readyState === 1 && (!system || telegramId !== developerId)
+    ? await AdminAccessModel.findOne(system ? { telegramId } : { telegramId, active: true }).lean() : null
+  if (system && !record?.developerOverride)
+    return { telegramId, role: 'superadmin', permissions: [...ADMIN_PERMISSIONS], bootstrap: true, active: true }
+  if (!record || record.active === false) return null
   const role = telegramId === developerId ? 'superadmin' : record.role as AdminRole
   return { telegramId, role, bootstrap: false, active: true, permissions: rolePermissions(role, record.permissions) }
 }
@@ -109,7 +112,8 @@ export async function requireAdminPermission(telegramId: number, permission: Adm
 }
 export async function listAdminAccess() {
   const records = await AdminAccessModel.find().sort({ createdAt: 1 })
-  const system = bootstrapAdminIds()
+  const system = bootstrapAdminIds().filter(id =>
+    id === developerId || !records.some(record => record.telegramId === id && record.developerOverride))
   return [
     ...system.map(telegramId => ({
       telegramId, role: 'superadmin' as const, permissions: [...ADMIN_PERMISSIONS], active: true, bootstrap: true,
@@ -120,8 +124,12 @@ export async function listAdminAccess() {
     }),
   ]
 }
+export function canManageTarget(actorId: number, targetId: number) {
+  return actorId !== targetId && targetId !== developerId &&
+    (actorId === developerId || !bootstrapAdminIds().includes(targetId))
+}
 async function requireCanManage(actorId: number, targetId: number) {
-  if (targetId === developerId || bootstrapAdminIds().includes(targetId) || actorId === targetId ||
+  if (!canManageTarget(actorId, targetId) ||
       !(await isSuperAdmin(actorId))) throw new AdminPermissionError()
 }
 export async function upsertAdminAccess(input: { telegramId: number; role: AdminRole; permissions?: string[]; actorId: number }) {
@@ -129,7 +137,7 @@ export async function upsertAdminAccess(input: { telegramId: number; role: Admin
   await requireCanManage(input.actorId, input.telegramId)
   const before = await AdminAccessModel.findOne({ telegramId: input.telegramId }).lean()
   const permissions = rolePermissions(input.role, input.permissions)
-  const record = await AdminAccessModel.findOneAndUpdate({ telegramId: input.telegramId }, { $set: { role: input.role, permissions, active: true }, $setOnInsert: { addedBy: input.actorId } }, { upsert: true, new: true, runValidators: true })
+  const record = await AdminAccessModel.findOneAndUpdate({ telegramId: input.telegramId }, { $set: { role: input.role, permissions, active: true, ...(bootstrapAdminIds().includes(input.telegramId) && { developerOverride: true }) }, $setOnInsert: { addedBy: input.actorId } }, { upsert: true, new: true, runValidators: true })
   await auditLogService.createLog({ type: before ? 'admin.role_changed' : 'admin.access_added', actorType: 'admin', actorTelegramId: input.actorId, targetUserId: input.telegramId, metadata: before ? { oldRole: before.role, newRole: input.role } : { role: input.role } })
   return record
 }
@@ -147,8 +155,11 @@ export async function setAdminPermission(input: { telegramId: number; permission
 export async function disableAdminAccess(telegramId: number, actorId: number) {
   await requireCanManage(actorId, telegramId)
   const before = await AdminAccessModel.findOne({ telegramId, active: true }).lean()
-  if (!before) return null
-  const record = await AdminAccessModel.findOneAndUpdate({ telegramId, active: true }, { $set: { active: false } }, { new: true })
+  const system = bootstrapAdminIds().includes(telegramId)
+  if (!before && !system) return null
+  const record = await AdminAccessModel.findOneAndUpdate(system ? { telegramId } : { telegramId, active: true },
+    { $set: { active: false, ...(system && { developerOverride: true }) },
+      ...(system && { $setOnInsert: { role: 'superadmin', addedBy: actorId } }) }, { new: true, upsert: system })
   if (record) await auditLogService.createLog({ type: 'admin.access_disabled', actorType: 'admin', actorTelegramId: actorId, targetUserId: telegramId, metadata: { role: record.role } })
   return record
 }

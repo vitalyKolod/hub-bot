@@ -152,7 +152,9 @@ test('ProPresenter web confirms status, keeps closed streams and assigns only th
     assert.deepEqual(Object.keys(patch.$set), ['status'])
     return Object.assign(stream, patch.$set)
   })
-  t.mock.method(ProPresenterRenewalCampaignModel, 'findOne', () => ({ sort: async () => null }))
+  t.mock.method(ProPresenterRenewalCampaignModel, 'distinct', async () => [7])
+  t.mock.method(ProPresenterRenewalCampaignModel, 'findOne', filter => ({ sort: async () =>
+    filter.status === 'active' ? { id: 'b'.repeat(24), groupMessageId: 55 } : null }))
   t.mock.method(ProPresenterDeviceModel, 'find', () => ({ sort: async () => [] }))
   t.mock.method(ProPresenterWaitlistModel, 'updateMany', async () => ({}))
   t.mock.method(auditLogService, 'createLog', async () => {})
@@ -164,6 +166,9 @@ test('ProPresenter web confirms status, keeps closed streams and assigns only th
   const listing = () => webFlow(api, admin, { entry: 'streams' })
   const list = await listing()
   const card = await webFlow(api, admin, { token: list.token, action: list.proStreams!.rows[0].index })
+  assert.equal(list.proStreams!.rows[0].collecting, true)
+  assert.ok(card.buttons.some(b => b.kind === 'collection'))
+  assert.ok(!card.buttons.some(b => b.kind === 'renew'))
   const click = (step: typeof card, kind: string, extra = {}) => webFlow(api, admin,
     { token: step.token, action: step.buttons.find(b => b.kind === kind)!.index, ...extra })
   await assert.rejects(click(card, 'toggle'), /Подтверди/)

@@ -156,7 +156,7 @@ small {
   font-weight: 625;
   border-radius: 13px;
 }
-.links a:hover,
+.links a:hover:not([aria-current='page']),
 .crm-links button:hover,
 .icon-btn:hover,
 .team-select:hover,
@@ -1263,27 +1263,14 @@ body:has(dialog[open]) {
   gap: 8px;
 }
 @media (min-width: 981px) {
-  .rail:has(.crm-links) {
-    padding-block: clamp(14px, 2.5dvh, 30px) 14px;
-    scrollbar-width: thin;
-  }
-  .links.crm-links {
+  .rail > .brand { flex: none; }
+  .rail .links.hub-links {
     min-height: 0;
     overflow-y: auto;
     scrollbar-width: thin;
     padding: 4px;
     margin-inline: -4px;
-  }
-}
-@media (min-width: 981px) and (max-height: 749px) {
-  .rail:has(.crm-links) {
-    padding-block: 10px;
-  }
-  .rail .links.crm-links {
-    margin-block: 8px;
-  }
-  .crm-return + .account strong {
-    -webkit-line-clamp: 1;
+    margin-top: 10px;
   }
 }
 @media (min-width: 981px) and (max-width: 1190px) {
@@ -3806,10 +3793,8 @@ body:has(.rail .crm-links) {
   background-color: #181114;
   border-color: #382126;
 }
-.rail:has(.crm-links) .brand span,
 .crm-links .hub-section-title,
 .crm-dock [aria-current] { color: var(--accent); }
-.crm-links .account { background-color: #281b20; }
 .crm-links .hub-section a:is([aria-current='page'], :has(.nav-pending)) {
   background-color: var(--crm-fill);
   color: #fff;

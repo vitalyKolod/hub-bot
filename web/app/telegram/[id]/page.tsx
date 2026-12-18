@@ -1,12 +1,13 @@
 'use client'
 import { useEffect } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { useTelegramContact } from '@/components/telegram-contact'
 
 export default function TelegramRedirect() {
   const { id } = useParams<{id: string}>()
   const valid = /^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id))
-  const contact = useTelegramContact(Number(id), valid)
+  const ticket = useSearchParams().get('ticket')
+  const contact = useTelegramContact(Number(id), valid, ticket || undefined)
   const url = contact.data?.url
   useEffect(() => {
     if (url) window.location.replace(url)
