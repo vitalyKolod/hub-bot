@@ -3,14 +3,14 @@ import { GripVertical, Plus, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder, useDragControls } from 'motion/react'
 import { useHub } from '@/lib/data'
 import type { SidebarRow, User } from '@/lib/types'
-import { crmGroups, type CrmItem } from './crm-items'
+import { visibleCrmGroups, type CrmItem } from './crm-items'
 import { cabinetGroups, sidebarGroups, type CabinetItem } from './sidebar'
 import { Input } from './ui/input'
 
 type Row = SidebarRow & { id: string; Icon?: (CabinetItem | CrmItem)[2] }
 
 function initialRows(me: User, crm: boolean): Row[] {
-  const groups = crm ? sidebarGroups<CrmItem>(crmGroups, me.crmSidebar)
+  const groups = crm ? sidebarGroups<CrmItem>(visibleCrmGroups(me), me.crmSidebar)
     : sidebarGroups<CabinetItem>(cabinetGroups, me.sidebar)
   return groups.flatMap(({ title, items }, index) => [
     ...(title ? [{ id: 'group-' + index, path: '', label: title }] : []),
@@ -65,7 +65,7 @@ export function SidebarEditor({ crm, pending, submit }: {
     if (!invalid && !pending) submit(rows.map(({ path, label }) => ({ path, label })))
   }}>
     <h1 className="title">Боковое меню{crm && ' CRM'}</h1>
-    <p className="muted">Перетаскивай строки за точки. Чтобы изменить название, нажми на него. На телефоне меню останется прежним.</p>
+    <p className="muted">Перетаскивай строки за точки. Чтобы изменить название, нажми на него. На телефоне полное меню будет таким же.</p>
     <fieldset disabled={pending}>
       <MotionConfig reducedMotion="user">
         <Reorder.Group axis="y" values={rows} onReorder={setRows}>

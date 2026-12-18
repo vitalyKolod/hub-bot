@@ -8,7 +8,7 @@ import { PaymentModel } from '../models/Payment.js'
 import { SupportTicketModel } from '../models/SupportTicket.js'
 import { AuditLogModel, AUDIT_LOG_TYPES } from '../models/AuditLog.js'
 import { TYPE_LABELS } from '../services/auditLog.service.js'
-import type { ResolvedAdminAccess, AdminPermission } from '../services/adminAccess.service.js'
+import { canReadLogs, type ResolvedAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
 import { WebError } from './client.js'
 import { SupportMessageModel } from '../models/SupportMessage.js'
 import { serializeSubscription, serializeSupportTicket, serializePayment } from './serializers.js'
@@ -18,6 +18,7 @@ import { ProPresenterDeviceRequestModel } from '../models/ProPresenterDevice.js'
 const profile = 'telegramId username fio city church createdAt reg'
 const day = 86400000
 const key = (when: Date) => new Date(when.getTime() + 3 * 3600000).toISOString().slice(0, 10)
+
 export async function overview(access: ResolvedAdminAccess, summaryOnly = false) {
   const can = (p: AdminPermission) => access.permissions.includes(p)
   const now = Date.now(),
@@ -191,7 +192,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
       })),
     }
   }
-  if (kind === 'logs' && access.role === 'superadmin') {
+  if (kind === 'logs' && canReadLogs(access)) {
     const group = params.get('group') || ''
     const allowed = AUDIT_LOG_TYPES.filter(
       (t) => !group || t.startsWith(group + '.') || (group === 'errors' && t.includes('failed')),

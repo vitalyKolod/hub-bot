@@ -129,8 +129,11 @@ test('CRM transfers ownership to one active member and Telegram sees the new own
 
   Object.defineProperty(AdminAccessModel.db, 'readyState', { value: 1, configurable: true })
   t.after(() => { Reflect.deleteProperty(AdminAccessModel.db, 'readyState') })
-  t.mock.method(AdminAccessModel, 'findOne', () => ({ lean: async () => ({ role: 'admin', permissions: ['teams.view'] }) }))
+  let role = 'adminPlus'
+  t.mock.method(AdminAccessModel, 'findOne', () => ({ lean: async () => ({ role, permissions: ['teams.view'] }) }))
   const reader = await webFlow(api, actor, entry)
+  role = 'admin'
+  await assert.rejects(webFlow(api, actor, entry), { status: 403 })
   await assert.rejects(webFlow(api, actor, { entry: 'userCard', teamId: '10' }), { status: 403 })
   await assert.rejects(webFlow(api, actor, { token: reader.token, action: transfer.action, value: '10' }), { status: 403 })
   assert.equal(team.ownerId, 20)
@@ -214,21 +217,23 @@ test('Yandex web overview preserves stream names, occupancy and actions across s
   assert.equal(create.mode, 'text')
 })
 
-test('CRM permission groups preserve dependencies and give consultants read-only cards', async t => {
+test('CRM superadmins toggle mentor support and consultants cannot open access management', async t => {
   Object.assign(process.env, {
     BOT_TOKEN: api.token, ADMIN_ID: '42', ADMIN_IDS: '42',
     PAYMENT_CARD: 'test', PAYMENT_SBP: 'test', PAYMENT_RECEIVER_NAME: 'test',
   })
   const manager = { id: 42, first_name: 'Admin' }
-  const record = { telegramId: 99, role: 'admin', active: true, permissions: [] as string[] }
+  const record = { telegramId: 99, role: 'mentor', active: true, permissions: [] as string[] }
   t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
   t.mock.method(UserModel, 'findOne', async () => ({ fio: 'Участник' }))
   t.mock.method(AdminAccessModel, 'find', () => ({ sort: async () => [{ ...record, toObject: () => record }] }))
   t.mock.method(AdminAccessModel, 'findOne', ({ telegramId }: { telegramId: number }) => ({
     lean: async () => telegramId === actor.id ? { role: 'consultant' } : record,
   }))
-  const write = t.mock.method(AdminAccessModel, 'findOneAndUpdate', async (_filter: unknown, update: { $set: object }) =>
-    Object.assign(record, update.$set))
+  const write = t.mock.method(AdminAccessModel, 'findOneAndUpdate', async (_filter: unknown, update: { $addToSet?: { permissions: string } }) => {
+    record.permissions = update.$addToSet ? [update.$addToSet.permissions] : []
+    return record
+  })
   t.mock.method(auditLogService, 'createLog', async () => ({}))
   async function rights(user: typeof actor) {
     const list = await webFlow(api, user, { entry: 'admins' })
@@ -239,20 +244,20 @@ test('CRM permission groups preserve dependencies and give consultants read-only
     return webFlow(api, user, { token: card.token, action: card.buttons.find(b => b.text.includes('Права доступа'))!.index })
   }
   const initial = await rights(manager)
-  const edit = initial.accessGroups!.find(g => g.label === 'Пользователи')!.options.find(o => o.label === 'Редактирование')!
+  const [edit] = initial.accessGroups![0].options
+  assert.equal(edit.label, 'Обращения')
+  assert.equal(edit.enabled, false)
   // Opening the list in another tab must not invalidate an existing card.
   await webFlow(api, manager, { entry: 'admins' })
   const changed = await webFlow(api, manager, { token: initial.token, action: edit.index })
   await assert.rejects(webFlow(api, manager, { token: initial.token, action: edit.index }), { status: 409 })
-  assert.deepEqual(record.permissions, ['users.view', 'users.edit'])
-  const group = changed.accessGroups!.find(g => g.label === 'Пользователи')!
+  assert.deepEqual(record.permissions, ['support.reply'])
+  const group = changed.accessGroups![0]
   assert.ok(group.options.every(o => o.enabled))
   await webFlow(api, manager, { token: changed.token, action: group.options[0].index })
   assert.deepEqual(record.permissions, [])
   Object.defineProperty(AdminAccessModel.db, 'readyState', { value: 1, configurable: true })
   t.after(() => { Reflect.deleteProperty(AdminAccessModel.db, 'readyState') })
-  const read = await rights(actor)
-  assert.ok(read.accessGroups!.every(g => g.options.every(o => o.index === -1)))
-  await assert.rejects(webFlow(api, actor, { token: read.token, action: edit.index }), /Выбери доступное действие/)
+  await assert.rejects(rights(actor), { status: 403 })
   assert.equal(write.mock.callCount(), 2)
 })

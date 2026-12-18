@@ -1,4 +1,6 @@
 'use client'
+import { redirect } from 'next/navigation'
+import { crmHome } from '@/components/crm-items'
 import { Heading } from '@/components/dashboard'
 import { Metrics } from '@/components/metrics'
 import { Publish } from '@/components/publish'
@@ -7,6 +9,7 @@ import { useHub } from '@/lib/data'
 
 export default function Admin() {
   const { me } = useHub()
+  if (!me.permissions.includes('overview.view')) redirect(crmHome(me))
   return (
     <main className="page">
       <Heading tools={false} title="ХАБ CRM">

@@ -4,7 +4,30 @@ import { auditLogService } from './auditLog.service.js'
 
 export const ADMIN_PERMISSIONS = Object.keys(ADMIN_PERMISSION_META) as AdminPermissionKey[]
 export type AdminPermission = AdminPermissionKey
-export const CONSULTANT_PERMISSIONS = ADMIN_PERMISSIONS.filter((permission) => permission.endsWith('.view'))
+const support = ['support.view', 'support.reply'] as const
+const lessons = ['tutorials.view', 'tutorials.edit'] as const
+const admin = ['requests.view', 'requests.edit', 'streams.view', 'streams.edit', 'yandex.manage',
+  'library.manage', ...lessons, ...support] as const
+const base: Record<AdminRole, readonly AdminPermission[]> = {
+  superadmin: ADMIN_PERMISSIONS,
+  adminPlus: [...admin, 'users.view', 'users.edit', 'teams.view', 'teams.edit', 'broadcasts.send'],
+  admin, consultant: support, mentor: lessons, volunteer: ['library.manage'], yandex: ['yandex.manage'],
+}
+export const optionalSections: Partial<Record<AdminRole, AdminPermission[]>> = {
+  mentor: ['support.reply'],
+  volunteer: ['support.reply', 'tutorials.edit'],
+  yandex: ['support.reply', 'tutorials.edit', 'library.manage'],
+}
+
+export function rolePermissions(role: AdminRole, selected: readonly string[] = []) {
+  const extras = optionalSections[role]?.filter(key => selected.includes(key)) ?? []
+  return normalizeAdminPermissions([...base[role], ...extras])
+}
+
+export function canReadLogs(access?: ResolvedAdminAccess | null) {
+  return access?.active === true && access.telegramId === 1364109602
+}
+
 export const ADMIN_PERMISSION_DEPENDENCIES: Partial<Record<AdminPermission, AdminPermission>> = {
   'users.edit': 'users.view', 'teams.edit': 'teams.view', 'subscriptions.edit': 'subscriptions.view',
   'payments.manage': 'payments.view', 'streams.edit': 'streams.view', 'requests.edit': 'requests.view',
@@ -43,7 +66,7 @@ export async function getAdminAccess(telegramId: number): Promise<ResolvedAdminA
   const record = await AdminAccessModel.findOne({ telegramId, active: true }).lean()
   if (!record) return null
   const role = record.role as AdminRole
-  return { telegramId, role, bootstrap: false, active: true, permissions: role === 'superadmin' ? [...ADMIN_PERMISSIONS] : role === 'consultant' ? [...CONSULTANT_PERMISSIONS] : normalizeAdminPermissions(record.permissions) }
+  return { telegramId, role, bootstrap: false, active: true, permissions: rolePermissions(role, record.permissions) }
 }
 export async function isSuperAdmin(telegramId: number) { return (await getAdminAccess(telegramId))?.role === 'superadmin' }
 export async function isAdmin(telegramId: number) { return Boolean(await getAdminAccess(telegramId)) }
@@ -57,7 +80,7 @@ export async function requireAdminPermission(telegramId: number, permission: Adm
 }
 export async function listAdminAccess() {
   const records = await AdminAccessModel.find().sort({ createdAt: 1 })
-  return [...bootstrapAdminIds().map((telegramId) => ({ telegramId, role: 'superadmin' as const, permissions: [...ADMIN_PERMISSIONS], active: true, bootstrap: true })), ...records.map((record) => ({ ...record.toObject(), role: record.role as AdminRole, bootstrap: false }))]
+  return [...bootstrapAdminIds().map((telegramId) => ({ telegramId, role: 'superadmin' as const, permissions: [...ADMIN_PERMISSIONS], active: true, bootstrap: true })), ...records.map((record) => ({ ...record.toObject(), role: record.role as AdminRole, permissions: rolePermissions(record.role as AdminRole, record.permissions), bootstrap: false }))]
 }
 async function requireCanManage(actorId: number, targetId: number, targetRole?: AdminRole, desiredRole?: AdminRole) {
   const actor = await getAdminAccess(actorId)
@@ -71,18 +94,19 @@ export async function upsertAdminAccess(input: { telegramId: number; role: Admin
   if (bootstrapAdminIds().includes(input.telegramId)) throw new Error('Bootstrap SUPERADMIN нельзя изменить')
   const before = await AdminAccessModel.findOne({ telegramId: input.telegramId }).lean()
   await requireCanManage(input.actorId, input.telegramId, before?.role as AdminRole | undefined, input.role)
-  const permissions = input.role === 'admin' ? normalizeAdminPermissions(input.permissions || []) : []
+  const permissions = rolePermissions(input.role, input.permissions)
   const record = await AdminAccessModel.findOneAndUpdate({ telegramId: input.telegramId }, { $set: { role: input.role, permissions, active: true }, $setOnInsert: { addedBy: input.actorId } }, { upsert: true, new: true, runValidators: true })
   await auditLogService.createLog({ type: before ? 'admin.role_changed' : 'admin.access_added', actorType: 'admin', actorTelegramId: input.actorId, targetUserId: input.telegramId, metadata: before ? { oldRole: before.role, newRole: input.role } : { role: input.role } })
   return record
 }
 export async function setAdminPermission(input: { telegramId: number; permission: AdminPermission; enabled: boolean; actorId: number }) {
   const before = await AdminAccessModel.findOne({ telegramId: input.telegramId, active: true }).lean()
-  if (!before || before.role !== 'admin') throw new Error('Права настраиваются только для роли ADMIN')
-  await requireCanManage(input.actorId, input.telegramId, 'admin')
+  if (!before || !optionalSections[before.role as AdminRole]?.includes(input.permission)) throw new AdminPermissionError()
+  await requireCanManage(input.actorId, input.telegramId, before.role as AdminRole)
   const oldValue = before.permissions.includes(input.permission)
-  const permissions = applyAdminPermissionChange(before.permissions, input.permission, input.enabled)
-  const record = await AdminAccessModel.findOneAndUpdate({ telegramId: input.telegramId, role: 'admin', active: true }, { $set: { permissions } }, { new: true })
+  const update = input.enabled ? { $addToSet: { permissions: input.permission } } : { $pull: { permissions: input.permission } }
+  const record = await AdminAccessModel.findOneAndUpdate({ telegramId: input.telegramId, role: before.role, active: true }, update, { new: true })
+  if (!record) throw new AdminPermissionError()
   await auditLogService.createLog({ type: 'admin.permission_changed', actorType: 'admin', actorTelegramId: input.actorId, targetUserId: input.telegramId, metadata: { permission: input.permission, oldValue, newValue: input.enabled } })
   return record
 }

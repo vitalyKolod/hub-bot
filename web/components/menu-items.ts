@@ -3,11 +3,13 @@ import type { CrmItem } from './crm-items'
 import type { User } from '@/lib/types'
 
 export const navGroups = [
-  { title: 'Кабинет', items: [
+  { title: '', items: [
     ['/', 'Главная', House],
+    ['/news', 'Новости', Newspaper],
+  ] },
+  { title: 'Кабинет', items: [
     ['/teams', 'Команды', UsersRound],
     ['/subscriptions', 'Подписки', Layers3],
-    ['/news', 'Новости', Newspaper],
     ['/library', 'Библиотека контента', LibraryBig],
   ] },
   { title: 'Покупки', items: [

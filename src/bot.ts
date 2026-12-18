@@ -271,9 +271,9 @@ async function showAdminRootMenu(ctx: MyContext, editCurrent = false) {
   ctx.session.tutorialAdminInput = undefined
 
   const kb = new InlineKeyboard()
-    .text('📢 Рассылка', 'admin:broadcast')
-    .row()
-    .text('✏️ Управление', apCb('menu'))
+  if (ctx.from && await hasAdminPermission(ctx.from.id, 'broadcasts.send'))
+    kb.text('📢 Рассылка', 'admin:broadcast').row()
+  kb.text('✏️ Управление', apCb('menu'))
 
   if (editCurrent) {
     await ctx

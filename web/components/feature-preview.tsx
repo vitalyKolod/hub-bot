@@ -8,7 +8,7 @@ export function FeaturePreview({ feature }: { feature: 'library' | 'learning' })
   const library = feature === 'library'
   const Icon = library ? LibraryBig : GraduationCap
   const vote = me.featureVotes?.[feature]
-  const totals = useData<Record<string, number>>('/api/admin/feature-votes', 60000, !!me.permissions.length)
+  const totals = useData<Record<string, number>>('/api/admin/feature-votes', 60000, me.permissions.includes('overview.view'))
   const action = useAction()
   return <main className="page">
     <Heading title={library ? 'Библиотека контента' : 'Обучение'} tools={false} />
@@ -33,7 +33,7 @@ export function FeaturePreview({ feature }: { feature: 'library' | 'learning' })
         <div className="poll-actions">
           {[true, false].map(value => {
             const label = value ? 'Да' : 'Нет'
-            const count = me.permissions.length && totals.data
+            const count = me.permissions.includes('overview.view') && totals.data
               ? totals.data[feature + (value ? 'Yes' : 'No')] ?? 0
               : undefined
             return <button key={label} aria-pressed={vote === value}

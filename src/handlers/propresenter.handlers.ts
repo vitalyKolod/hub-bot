@@ -233,7 +233,7 @@ export async function handlePropVerifyAccept(
   caption: string,
   messageId: number
 ) {
-  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'review.manage'))) {
     await ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
     return
   }
@@ -333,7 +333,7 @@ export async function handlePropVerifyReject(
   caption: string,
   messageId: number
 ) {
-  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'review.manage'))) {
     await ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
     return
   }
@@ -374,7 +374,7 @@ export async function handlePropVerifyReject(
 }
 
 export async function handlePropVerifyChange(ctx: MyContext, params: string, messageId: number) {
-  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'review.manage'))) {
     return ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
   }
   const decision = await ProPresenterVerificationModel.findOne({ adminMessageId: messageId })
@@ -388,7 +388,7 @@ export async function handlePropVerifyChange(ctx: MyContext, params: string, mes
 }
 
 export async function handlePropVerifyRejectConfirm(ctx: MyContext, params: string) {
-  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'review.manage'))) {
     return ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
   }
   await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard()
@@ -398,7 +398,7 @@ export async function handlePropVerifyRejectConfirm(ctx: MyContext, params: stri
 }
 
 export async function handlePropVerifyChangeBack(ctx: MyContext, params: string) {
-  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'streams.edit'))) {
+  if (ctx.chat?.id !== ADMIN_GROUP_ID || !ctx.from || !(await hasAdminPermission(ctx.from.id, 'review.manage'))) {
     return ctx.answerCallbackQuery({ text: 'Нет прав для проверки потока', show_alert: true })
   }
   await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard()

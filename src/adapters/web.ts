@@ -172,7 +172,6 @@ export async function runStep(api: Api, user: TelegramWebAppUser, flow: Workflow
     } else if (data?.startsWith('y360:')) {
       const action = data.split(':')[1]
       button.permission = yandexPermission(action)
-      if (action === 'decide') button.additionalPermission = 'requests.edit'
     }
   }
   return step

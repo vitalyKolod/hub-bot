@@ -47,7 +47,7 @@ export function YandexStreams({ data, buttons, busy, choose, create }: {
   create: (text: string) => void
 }) {
   const { me } = useHub()
-  const edit = me.permissions.includes('streams.edit')
+  const edit = me.permissions.includes('yandex.manage')
   const action = (kind: string) => buttons.find(b => b.kind === kind)
   const back = buttons.find(b => b.text.startsWith('‹'))
   const queue = action('queue')

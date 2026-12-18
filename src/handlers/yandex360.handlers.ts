@@ -130,7 +130,7 @@ async function streamSettings(ctx: any, id: string) {
   const stream = await Yandex360StreamModel.findById(id)
   if (!stream) throw new Error('Поток не найден')
   const web = webNavigation.getStore()
-  if (web) web.fields = { title: 'Настройки потока', product: 'yandex_360', permission: 'streams.edit', rows: [
+  if (web) web.fields = { title: 'Настройки потока', product: 'yandex_360', permission: 'yandex.manage', rows: [
     { label: 'Название', value: stream.name, callback: 'y360:editstream:' + id + ':name' },
     { label: 'Действует до', value: date(stream.endsAt), callback: 'y360:editstream:' + id + ':endsAt' },
     { label: 'Статус', value: stream.status === 'active' ? 'Активен' : 'Неактивен', menu: true, callback: 'y360:statusmenu:' + id },
@@ -172,7 +172,7 @@ async function adminMember(ctx: any, id: string) {
   const kb = new InlineKeyboard()
   const web = webNavigation.getStore()
   if (web) web.fields = { title: 'Участник Яндекс 360', product: 'yandex_360', personId: member.telegramId || undefined,
-    permission: 'streams.edit', rows: [
+    permission: 'yandex.manage', rows: [
       { label: 'Имя', value: member.name, callback: 'y360:editmember:' + id + ':name' },
       { label: 'Telegram ID', value: String(member.telegramId || '—'), callback: 'y360:link:' + id },
       { label: 'Username', value: member.username || '—', callback: 'y360:editmember:' + id + ':username' },
@@ -241,10 +241,9 @@ export function formatYandex360EmailRequestNotification(input: {
 }
 
 const adminActions = new Set(['admin', 's', 'members', 'settings', 'statusmenu', 'status', 'm', 'newstream', 'newmember', 'memberconfirm', 'membernoid', 'editstream', 'editmember', 'link', 'adminemail', 'approveemail', 'rejectemail', 'disableemail', 'ap', 're', 'de', 'es', 'decide', 'search', 'queue', 'request', 'adminhome', 'user', 'assign', 'assignconfirm'])
-const editActions = new Set(['status', 'newstream', 'newmember', 'memberconfirm', 'membernoid', 'editstream', 'editmember', 'link', 'adminemail', 'approveemail', 'rejectemail', 'disableemail', 'ap', 're', 'de', 'decide', 'user', 'assign', 'assignconfirm'])
 
 export function yandexPermission(action: string) {
-  if (adminActions.has(action)) return editActions.has(action) ? 'streams.edit' as const : 'streams.view' as const
+  if (adminActions.has(action)) return 'yandex.manage' as const
 }
 
 export async function handleYandex360Callback(ctx: any, data: string): Promise<boolean> {
@@ -370,7 +369,7 @@ export async function handleYandex360Callback(ctx: any, data: string): Promise<b
       await ctx.answerCallbackQuery({ text: email ? status[email.status] : 'Email не найден' })
       return true
     } else if (action === 'decide') {
-      if (!(await hasAdminPermission(ctx.from.id, 'requests.edit'))) throw new Error('Нет прав на заявки')
+      if (!(await hasAdminPermission(ctx.from.id, 'yandex.manage'))) throw new Error('Нет прав на заявки')
       const result = await decideEmail(ctx.from.id, id, field === 'yes')
       if (result.changed && result.member?.telegramId) await ctx.api.sendMessage(result.member.telegramId, field === 'yes' ? 'Яндекс 360: email подтверждён.' : 'Яндекс 360: email отклонён.').catch(() => {})
       if (result.member) await adminMember(ctx, String(result.member._id))
@@ -429,7 +428,7 @@ export async function handleYandex360Text(ctx: any): Promise<boolean> {
         : '✅ Заявка сохранена, но уведомление администраторам не доставлено. Заявка доступна им в разделе Яндекс 360.')
       return true
     }
-    if (!(await hasAdminPermission(ctx.from.id, 'streams.edit'))) throw new Error('Нет прав')
+    if (!(await hasAdminPermission(ctx.from.id, 'yandex.manage'))) throw new Error('Нет прав')
     if (input.mode === 'search') {
       const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       const criteria: any[] = [{ name: new RegExp(escaped, 'i') }, { username: new RegExp(escaped, 'i') }, { 'emails.address': new RegExp(escaped, 'i') }]

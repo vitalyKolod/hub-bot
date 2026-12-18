@@ -3,7 +3,7 @@ import { pushKey, registerDevice } from '../services/webPush.js'
 import { analyzeLesson } from './lessonAnalysis.js'
 import { changeTutorial, tutorialCatalog, tutorialMedia, uploadTutorial } from './tutorials.js'
 import { libraryRoutes } from './library.js'
-import { parseSidebar } from './sidebar.js'
+import { crmPaths, parseSidebar } from './sidebar.js'
 import { paymentPage, ticketPage } from './listPages.js'
 import { supportUploads } from './supportUploads.js'
 import { browserRoutes, browserUser } from './auth/browser.js'
@@ -25,7 +25,7 @@ import { SUPPORT_GROUP_ID } from '../config/env.js'
 import { SupportTicketModel } from '../models/SupportTicket.js'
 import { SupportMessageModel } from '../models/SupportMessage.js'
 import { UserModel } from '../models/User.js'
-import { getTeamById, getUserTeams } from '../services/team.service.js'
+import { generateTeamNameForUser, getTeamById, getUserTeams } from '../services/team.service.js'
 import {
   returnPaymentToPending,
   returnAcceptedRenewalPaymentToPending,
@@ -48,7 +48,7 @@ import {
   TelegramWebAppAuthError,
   verifyTelegramWebAppInitData,
 } from './auth/telegramWebAppAuth.js'
-import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
+import { canReadLogs, getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
 import { clientAction, purchases, requireTeam, WebError } from './client.js'
 import { SUPPORT_CATEGORIES, SUPPORT_ISSUES, type SupportCategory } from '../services/supportContext.js'
 import { closeSupportTicket, reopenSupportTicket } from '../services/support.service.js'
@@ -277,12 +277,12 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       const params = new URL(request.url!, 'http://localhost').searchParams
       if ((path === '/api/admin/analytics' || path === '/api/admin/analytics/details') && request.method === 'GET') {
-        if (!adminRequired() || !access) return
+        if (!adminRequired('overview.view') || !access) return
         const report = path.endsWith('/details') ? reportDetails : analytics
         return sendJson(response, 200, { data: await report(access, params) })
       }
       if ((path === '/api/admin/overview' || path === '/api/admin/directory') && request.method === 'GET') {
-        if (!adminRequired() || !access) return
+        if (!adminRequired(path.endsWith('overview') ? 'overview.view' : undefined) || !access) return
         return sendJson(response, 200, {
           data: path.endsWith('overview') ? await overview(access, params.has('summary')) : await directory(access, params),
         })
@@ -360,7 +360,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       if ((path === '/api/admin/sidebar' || path === '/api/me/sidebar') && request.method === 'POST') {
         const admin = path === '/api/admin/sidebar'
         if (admin && !adminRequired()) return
-        const rows = parseSidebar((await readJson(request))?.rows, admin)
+        const rows = parseSidebar((await readJson(request))?.rows, admin, access)
         const result = await UserModel.updateOne({ telegramId: uid }, {
           $set: admin ? { crmSidebar: rows } : { sidebar: rows },
         })
@@ -370,22 +370,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       if (path === '/api/admin/shortcuts' && request.method === 'POST') {
         if (!adminRequired() || !access) return
         const items = (await readJson(request))?.shortcuts
-        const can = (key: AdminPermission) => access.permissions.includes(key)
-        const allowed = new Set([
-          can('users.view') && '/admin/users',
-          can('teams.view') && '/admin/teams',
-          can('subscriptions.view') && '/admin/subscriptions',
-          can('payments.view') && '/admin/payments',
-          can('streams.view') && '/admin/streams',
-          can('streams.view') && '/admin/yandex',
-          can('requests.view') && '/admin/requests',
-          (can('requests.view') || can('streams.view')) && '/admin/review',
-          can('support.view') && '/admin/support',
-          can('library.manage') && '/admin/library',
-          can('broadcasts.send') && '/admin/news',
-          can('tutorials.view') && '/admin/lessons',
-          access.role === 'superadmin' && '/admin/logs',
-        ])
+        const allowed = new Set(crmPaths(access).filter(path => path !== '/admin'))
         if (!Array.isArray(items) || items.length > 3 || new Set(items).size !== items.length ||
           !items.every(item => typeof item === 'string' && allowed.has(item)))
           throw new WebError('Выбери до трёх доступных разделов CRM')
@@ -394,7 +379,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, { data: { ok: true } })
       }
       if (path === '/api/admin/review') {
-        if (!adminRequired() || !access) return
+        if (!adminRequired('review.manage') || !access) return
         if (request.method === 'GET') return sendJson(response, 200, { data: await reviewQueue(access) })
         if (request.method === 'POST')
           return sendJson(response, 200, {
@@ -684,7 +669,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       if (request.method !== 'GET') return methodNotAllowed(response, ['GET'])
 
       if (path === '/api/admin/feature-votes') {
-        if (!adminRequired()) return
+        if (!adminRequired('overview.view')) return
         const [totals] = await UserModel.aggregate([{ $group: {
           _id: null,
           ...Object.fromEntries(['library', 'learning'].flatMap(feature =>
@@ -700,13 +685,14 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             browserSession: browser,
             telegramId: uid,
             communityUrl,
+            suggestedTeamName: generateTeamNameForUser(user),
             sidebar: user.sidebar,
             crmSidebar: access?.permissions.length ? user.crmSidebar : undefined,
             shortcuts: user.shortcuts,
             crmShortcuts: access?.permissions.length ? user.crmShortcuts : undefined,
             featureVotes: user.featureVotes,
             permissions: access?.permissions || [],
-            canReadLogs: access?.role === 'superadmin',
+            canReadLogs: canReadLogs(access),
             pendingInviteCode: user.pendingInviteCode,
             avatarUrl: session.user.photo_url || null,
           },

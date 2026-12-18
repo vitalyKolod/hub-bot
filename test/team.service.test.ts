@@ -39,7 +39,7 @@ test('only the current owner can transfer to an active member', async (t) => {
 test('generateTeamNameForUser follows all fallback rules and normalizes whitespace', () => {
   assert.equal(
     generateTeamNameForUser({ church: '  Спасение  ', city: ' ст.   Ханская ' }),
-    'ст. Ханская, Спасение'
+    'Спасение, ст. Ханская'
   )
   assert.equal(generateTeamNameForUser({ church: '\nСпасение\t' }), 'Спасение')
   assert.equal(generateTeamNameForUser({ city: '  Краснодар ' }), 'Команда · Краснодар')

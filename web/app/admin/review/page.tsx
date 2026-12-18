@@ -52,7 +52,7 @@ export default function Review() {
                       }
                     >
                       <button
-                        disabled={action.isPending || !me.permissions.includes(item.kind === 'device' ? 'requests.edit' : 'streams.edit')}
+                        disabled={action.isPending || !me.permissions.includes('review.manage')}
                         className={accept ? 'accent-button' : 'secondary-button'}
                       >
                         {label}

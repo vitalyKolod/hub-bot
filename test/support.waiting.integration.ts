@@ -52,7 +52,7 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
   await Promise.all([remindWaitingSupport(api, after(16)), remindWaitingSupport(api, after(16))])
   await remindWaitingSupport(api, after(30))
   const reminders = calls.filter(c => c.reply_markup)
-  assert.deepEqual(reminders.map(c => c.chat_id).sort(), [10101, 10202])
+  assert.deepEqual(reminders.map(c => c.chat_id).sort(), [10101, 10202, 10303])
   assert.equal(reminders[0].reply_markup.inline_keyboard[0][0].url, 'https://hub.test/admin/support/' + ticket.id)
   const server = createApiServer({ botToken: api.token, allowDevAuth: true, port: 0 }, api)
   await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))
@@ -92,7 +92,7 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
   assert.equal(calls.filter(c => c.method === 'copyMessage').at(-1).reply_parameters.message_id, saved?.telegramSourceMessageId)
   assert.ok(await Messages.exists({ replyTo: answer.id, senderType: 'user' }))
   await remindWaitingSupport(api, after(20))
-  assert.equal(calls.filter(c => c.reply_markup).length, 4)
+  assert.equal(calls.filter(c => c.reply_markup).length, 6)
   const file = { name: 'test.mp4', mime: 'video/mp4', upload: randomUUID(), size: 8388608 }
   for (const i of [1, 2, 0]) {
     const size = (i === 2 ? 2 : 3) * 1024 * 1024
