@@ -29,10 +29,24 @@ test('CRM sections, saved menus and developer logs respect the current role on e
       headers: { authorization: 'dev ' + uid, 'content-type': 'application/json' },
     })
   for (const id of [developer, manager]) {
-    assert.equal((await (await request(id, 'me')).json()).data.canReadLogs, id === developer)
+    const me = (await (await request(id, 'me')).json()).data
+    assert.equal(me.canReadLogs, id === developer)
+    assert.equal(me.crmRole.label, id === developer ? 'Разработчик' : 'Суперадмин')
+    assert.deepEqual(me.roleGuide.map((r: { label: string }) => r.label),
+      ['Разработчик', 'Суперадмин', 'Админ+', 'Админ', 'Я360', 'Загрузка', 'Ментор', 'Консультант'])
     assert.equal((await request(id, 'admin/directory?kind=logs')).status, id === developer ? 200 : 403)
   }
   const input = { actorId: manager, telegramId: specialist }
+  await assert.rejects(upsertAdminAccess({ ...input, telegramId: developer, role: 'consultant' }), /Недостаточно/)
+  await upsertAdminAccess({ ...input, role: 'consultant' })
+  const consultant = (await (await request(specialist, 'me')).json()).data
+  assert.equal(consultant.roleGuide, undefined)
+  assert.equal(consultant.crmRole.label, 'Консультант')
+  assert.deepEqual(consultant.permissions, ['support.view', 'support.reply'])
+  assert.equal((await request(specialist, 'admin/support')).status, 200)
+  await assert.rejects(upsertAdminAccess({ ...input, actorId: specialist, telegramId: 30303, role: 'admin' }), /Недостаточно/)
+  for (const action of ['close', 'reopen'])
+    assert.equal((await request(specialist, 'admin/support/507f1f77bcf86cd799439011/' + action, {})).status, 403)
   await upsertAdminAccess({ ...input, role: 'mentor' })
   for (const path of ['overview', 'analytics', 'directory?kind=logs', 'review', 'payments', 'support', 'audience'])
     assert.equal((await request(specialist, 'admin/' + path)).status, 403, path)
@@ -44,6 +58,7 @@ test('CRM sections, saved menus and developer logs respect the current role on e
     await setAdminPermission({ ...input, permission: 'support.reply', enabled })
     assert.equal((await save()).status, enabled ? 200 : 422)
     const me = (await (await request(specialist, 'me')).json()).data
+    assert.deepEqual(me.crmRole.extra, enabled ? ['Обращения'] : [])
     assert.deepEqual(me.crmSidebar, rows)
     assert.equal(me.permissions.includes('support.view'), enabled)
   }

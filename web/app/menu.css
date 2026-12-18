@@ -209,3 +209,48 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
   .rail .hub-section { min-width: 0; overflow-wrap: anywhere; }
   .rail .hub-section svg { flex: none; }
 }
+
+.access-profile, .role-identity, .access-links { display: flex; gap: 14px; }
+.access-profile { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.role-identity { flex: 1 1 280px; min-width: 0; }
+.role-identity > svg { flex: none; color: var(--accent); margin-top: 2px; }
+.role-identity small, .role-scroll h3 {
+  color: var(--accent); font-size: 11px; font-weight: 750; letter-spacing: .07em; text-transform: uppercase;
+}
+.role-identity strong { display: block; font-size: 20px; margin-block: 4px; }
+.role-identity p, .role-scroll :is(p, dd), .team-access {
+  color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+}
+.team-access { margin: 14px 0; }
+.team-access strong { display: block; color: var(--accent); margin-bottom: 3px; }
+.access-links { flex-direction: column; gap: 8px; }
+.access-links .menu-settings { width: 100%; padding: 12px 14px; }
+.role-guide[data-slot=dialog-content] {
+  width: min(660px, calc(100vw - 24px)); max-width: none; max-height: 87dvh;
+  grid-template-rows: auto minmax(0, 1fr); background: #191919; border-radius: 22px; padding: 24px;
+}
+.role-guide [data-slot=dialog-title] { padding-right: 28px; font-size: 20px; }
+.role-scroll { overflow: auto; overscroll-behavior: contain; padding-right: 8px; }
+.role-scroll h3 { margin: 5px 0 10px; }
+.role-scroll dl + h3 { margin-top: 22px; }
+.role-scroll dl > div {
+  display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px;
+  padding: 13px 0; border-bottom: 1px solid #303030;
+}
+.role-scroll dt { font-weight: 650; font-size: 14px; }
+.role-scroll small { display: block; color: var(--foreground); font-size: 13px; margin-top: 5px; }
+.admin-settings .management .flow-options[data-compact=roles] { display: grid; grid-template-columns: 1fr; }
+.admin-settings .management [data-compact=roles] button.secondary-button {
+  text-align: left; height: auto; padding: 14px; white-space: normal; gap: 12px;
+  justify-content: space-between; font-size: 15px; border: 1px solid #353535;
+}
+.admin-settings [data-compact=roles] button small {
+  display: block; font-size: 13px; color: var(--muted); line-height: 1.5; font-weight: 450; margin-top: 4px;
+}
+.admin-settings [data-compact=roles] button svg { flex: none; }
+.admin-settings .management [data-compact=roles] button[aria-pressed=true] { border-color: var(--accent); }
+@media (max-width: 610px) {
+  .access-links { width: 100%; }
+  .role-guide[data-slot=dialog-content] { padding: 19px; }
+  .role-scroll dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}

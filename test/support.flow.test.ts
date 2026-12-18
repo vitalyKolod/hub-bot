@@ -333,6 +333,14 @@ test('existing admin support relay keeps media and delivery reaction', async t =
   t.mock.method(SupportTicketModel as any, 'findOne', async () => ({ id, userId: 10 }))
   const reactions: any[] = []
   const ctx: any = { api, session: {}, chat: { id: Number(process.env.SUPPORT_GROUP_ID), type: 'supergroup' }, from: { id: 99 }, message: { message_id: 5, message_thread_id: 7, document: { file_id: 'doc' } }, react: async (r: any) => reactions.push(r), reply: async () => {} }
+  const previous = process.env.ADMIN_IDS
+  t.after(() => {
+    if (previous === undefined) delete process.env.ADMIN_IDS
+    else process.env.ADMIN_IDS = previous
+  })
+  process.env.ADMIN_IDS = '99'
+  assert.equal(await relayAdminMessage({ ...ctx, from: { id: 98 } }), true)
+  assert.equal(copies.length, 0)
   assert.equal(await relayAdminMessage(ctx), true)
   assert.equal(copies.length, 1)
   assert.equal(copies[0][0], 10)

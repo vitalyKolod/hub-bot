@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import type { Team } from '@/lib/types'
 import { TeamMark } from './team-mark'
+import { teamRoles } from '@/lib/team-roles'
 import { count } from '@/lib/data'
 export function TeamCard({ team }: { team: Team }) {
   return (
@@ -10,7 +11,7 @@ export function TeamCard({ team }: { team: Team }) {
       <div className="grow">
         <strong>{team.name}</strong>
         <small>
-          {team.viewerRole === 'owner' ? 'Администратор команды' : 'Участник команды'} ·{' '}
+          {teamRoles[team.viewerRole].label} ·{' '}
           {count(team.membersCount, ['участник', 'участника', 'участников'])}
         </small>
       </div>

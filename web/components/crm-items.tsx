@@ -19,28 +19,24 @@ function YandexMark({ size }: { size: number }) {
 }
 export const crmGroups = [
   { title: '', items: [
-    ['/admin/logs', 'Логи', History, 'logs'],
-  ] },
-  { title: 'Новости и рассылки', items: [
-    ['/admin/news', 'Новости', Newspaper, 'broadcasts.send'],
-  ] },
-  { title: 'Суперадмин', items: [
     ['/admin', 'Обзор CRM', LayoutDashboard, 'overview.view'],
-    ['/admin/review', 'Проверки', ClipboardCheck, 'review.manage'],
-    ['/admin/payments', 'Платежи и финансы', ReceiptText, 'payments.view'],
-    ['/admin/subscriptions', 'Подписки и цены', Layers3, 'subscriptions.view'],
-  ] },
-  { title: 'Админ +', items: [
     ['/admin/users', 'Пользователи', CircleUserRound, 'users.view'],
     ['/admin/teams', 'Команды', UsersRound, 'teams.view'],
+    ['/admin/subscriptions', 'Подписки и цены', Layers3, 'subscriptions.view'],
+    ['/admin/payments', 'Платежи и финансы', ReceiptText, 'payments.view'],
   ] },
-  { title: 'Админ', items: [
-    ['/admin/requests', 'Заявки на поток ProPresenter', InboxIcon, 'requests.view'],
+  { title: 'Сервисы', items: [
     ['/admin/streams', 'Потоки ProPresenter', ProPresenterMark, 'streams.view'],
+    ['/admin/requests', 'Заявки на поток', InboxIcon, 'requests.view'],
     ['/admin/yandex', 'Яндекс 360', YandexMark, 'yandex.manage'],
-    ['/admin/library', 'Контент', LibraryBig, 'library.manage'],
-    ['/admin/lessons', 'Уроки', BookOpen, 'tutorials.view'],
+  ] },
+  { title: 'Управление', items: [
+    ['/admin/review', 'Проверки', ClipboardCheck, 'review.manage'],
     ['/admin/support', 'Обращения', Headphones, 'support.view'],
+    ['/admin/library', 'Контент', LibraryBig, 'library.manage'],
+    ['/admin/news', 'Новости', Newspaper, 'broadcasts.send'],
+    ['/admin/lessons', 'Уроки', BookOpen, 'tutorials.view'],
+    ['/admin/logs', 'Логи', History, 'logs'],
   ] },
 ] as const
 export type CrmItem = (typeof crmGroups)[number]['items'][number]
@@ -49,21 +45,18 @@ export function canOpen(me: User, href: string, permission: string) {
   return href === '/admin/logs' ? me.canReadLogs : me.permissions.includes(permission)
 }
 
-const specialists: Record<string, string> = {
-  '/admin/yandex': 'Направление Я360', '/admin/library': 'Волонтёр на загрузку',
-  '/admin/lessons': 'Ментор', '/admin/support': 'Консультант',
-}
-
 export function visibleCrmGroups(me: User) {
-  const items = crmLinks.filter(([path, , , permission]) => canOpen(me, path, permission))
-  if (!me.permissions.includes('streams.view'))
-    return items.map(item => ({ title: specialists[item[0]] ?? '', items: [item] }))
-  return crmGroups.map(group => ({ title: group.title, items: group.items.filter(item => items.includes(item)) }))
+  return crmGroups.map(group => ({
+    title: group.title,
+    items: group.items.filter(([path, , , permission]) => canOpen(me, path, permission)),
+  }))
 }
 
 export function crmHome(me: User) {
-  return me.permissions.includes('overview.view') ? '/admin' :
-    visibleCrmGroups(me).flatMap(group => group.items).find(([path]) => path !== '/admin/logs')?.[0] ?? '/admin/admins'
+  const preferred = ['/admin', '/admin/users', '/admin/streams', '/admin/yandex',
+    '/admin/library', '/admin/lessons', '/admin/support']
+  return preferred.find(path => crmLinks.some(([href, , , permission]) =>
+    href === path && canOpen(me, href, permission))) ?? '/admin/admins'
 }
 
 export const crmOptions = crmLinks.filter(([path]) => path !== '/admin')

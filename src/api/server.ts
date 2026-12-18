@@ -48,7 +48,7 @@ import {
   TelegramWebAppAuthError,
   verifyTelegramWebAppInitData,
 } from './auth/telegramWebAppAuth.js'
-import { canReadLogs, getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
+import { canReadLogs, describeRole, roleGuide, getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
 import { clientAction, purchases, requireTeam, WebError } from './client.js'
 import { SUPPORT_CATEGORIES, SUPPORT_ISSUES, type SupportCategory } from '../services/supportContext.js'
 import { closeSupportTicket, reopenSupportTicket } from '../services/support.service.js'
@@ -338,7 +338,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       )
       if (statusMatch && request.method === 'POST') {
         const admin = statusMatch[1] === 'admin/support'
-        if (admin && !adminRequired('support.reply')) return
+        if (admin && !adminRequired('support.manage')) return
         if (!admin && !(await SupportTicketModel.exists({ _id: statusMatch[2], userId: uid })))
           throw new WebError('Обращение недоступно', 403)
         const ticket =
@@ -693,6 +693,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             featureVotes: user.featureVotes,
             permissions: access?.permissions || [],
             canReadLogs: canReadLogs(access),
+            crmRole: access ? describeRole(access.role, uid, access.permissions) : undefined,
+            roleGuide: access?.permissions.includes('admins.manage') ? roleGuide : undefined,
             pendingInviteCode: user.pendingInviteCode,
             avatarUrl: session.user.photo_url || null,
           },

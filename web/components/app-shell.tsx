@@ -11,6 +11,7 @@ import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   ArrowLeft,
+  ShieldCheck,
   LayoutDashboard,
   House,
   UsersRound,
@@ -82,6 +83,11 @@ function CrmNavigation({ close }: { close?: () => void }) {
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
         <Account crm close={close} />
+        {me.permissions.includes('admins.manage') && <div className="hub-section">
+          <Link href="/admin/admins" onClick={close} aria-current={path.startsWith('/admin/admins') ? 'page' : undefined}>
+            <ShieldCheck size={19} />Роли и доступ
+          </Link>
+        </div>}
         {sidebarGroups<CrmItem>(visibleCrmGroups(me), me.crmSidebar).map(({ title, items }) => {
           return (
             <div className="hub-section" key={items[0].item[0]}>
@@ -204,7 +210,7 @@ function Account({ crm = false, close }: { crm?: boolean; close?: () => void }) 
       <UserAvatar />
       <span className="account-name">
         <strong>{name}</strong>
-        <small>{me.username ? '@' + me.username : 'Telegram'}</small>
+        <small>{crm && me.crmRole ? me.crmRole.label : me.username ? '@' + me.username : 'Telegram'}</small>
       </span>
       <ChevronRight size={17} />
     </Link>

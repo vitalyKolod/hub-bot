@@ -717,7 +717,8 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
   if (!query.data) return <ErrorState retry={query.refetch} message={query.error?.message} />
   const t = query.data,
     open = t.status === 'open',
-    canReply = !admin || me.permissions.includes('support.reply')
+    canReply = !admin || me.permissions.includes('support.reply'),
+    canManage = !admin || me.permissions.includes('support.manage')
   const author = (m: SupportMessage) =>
     m.senderType === own ? 'Вы' : m.senderType === 'admin' ? 'Поддержка ХАБ' : t.person?.fio || 'Клиент'
   const action = () => change.mutate({ path: path + (open ? '/close' : '/reopen') })
@@ -732,7 +733,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
               {!open ? 'Обращение закрыто' : !t.typing ? 'Диалог открыт' : admin ? 'Клиент печатает…' : 'Поддержка печатает…'}
             </small>
           </div>
-          {open ? (
+          {!canManage ? null : open ? (
             <Confirm title="Завершить обращение?" run={action}>
               <button className="end-chat" disabled={!canReply || change.isPending}>
                 Завершить

@@ -10,7 +10,7 @@ import { handleTutorialAdminCallback } from './tutorialAdmin.handlers.js'
 import { FormattedString } from '@grammyjs/parse-mode'
 import { isAdmin } from '../config/admin.js'
 import {
-  optionalSections, rolePermissions, disableAdminAccess, isAdmin as hasAdminAccess,
+  describeRole, sectionLabels, optionalSections, disableAdminAccess, isAdmin as hasAdminAccess,
   getAdminAccess, hasAdminPermission, isSuperAdmin, listAdminAccess, requireAdminPermission,
   setAdminPermission, upsertAdminAccess,
 } from '../services/adminAccess.service.js'
@@ -420,7 +420,7 @@ async function showAdmins(ctx: Context) {
     const meta = getAdminRoleDisplay(admin.role)
     const identity = user?.username ? `@${user.username.replace(/^@/, '')}` : user?.fio || String(admin.telegramId)
     const state = admin.active ? '' : ' · отключён'
-    kb.text(`${meta.fallbackEmoji} ${meta.label} · ${identity}${state}`.slice(0, 60), apCb('admin', admin.telegramId)).row()
+    kb.text(`${meta.fallbackEmoji} ${describeRole(admin.role, admin.telegramId).label} · ${identity}${state}`.slice(0, 60), apCb('admin', admin.telegramId)).row()
   }
   if (await hasAdminPermission(ctx.from!.id, 'admins.manage')) kb.text('➕ Добавить', apCb('admins', 'add')).row()
   kb.text('← Назад', apCb('menu'))
@@ -434,30 +434,33 @@ async function showAdminAccessCard(ctx: Context, telegramId: number) {
   const user = await ap.adminGetUser(telegramId)
   const meta = getAdminRoleDisplay(access.role)
   const canManage = await hasAdminPermission(ctx.from!.id, 'admins.manage')
-  const actorIsSuper = await isSuperAdmin(ctx.from!.id)
+  const editable = canManage && !access.bootstrap && telegramId !== ctx.from!.id
+  const role = describeRole(access.role, telegramId, access.permissions)
+  const status = !access.active ? 'Отключён' : access.bootstrap ? 'Системный доступ' : 'Активен'
   const web = webNavigation.getStore()
   if (web) web.fields = {
     title: user?.fio || user?.username || meta.title, personId: telegramId, permission: 'admins.manage',
     rows: [
       { label: 'Telegram ID', value: String(telegramId) },
       { label: 'Username', value: user?.username ? '@' + user.username.replace(/^@/, '') : '—' },
-      { label: 'Роль', value: meta.label, menu: true, callback: apCb('admin', telegramId, 'roles') },
-      { label: 'Статус', value: access.bootstrap ? 'Системный суперадмин' : access.active ? 'Активен' : 'Отключён' },
-      { label: 'Доступ', value: accessSummary(access.role, access.permissions) },
+      { label: 'Роль', value: role.label, menu: editable, callback: editable ? apCb('admin', telegramId, 'roles') : undefined },
+      { label: 'Статус', value: status },
+      { label: 'Доступ', value: role.description },
+      ...(role.extra.length ? [{ label: 'Дополнительно', value: role.extra.join(', ') }] : []),
     ],
   }
   const kb = new InlineKeyboard()
-  if (optionalSections[access.role]) kb.text('🔐 Права доступа', apCb('admin', telegramId, 'rights')).row()
-  if (canManage && !access.bootstrap && (access.role !== 'superadmin' || (actorIsSuper && (!web || telegramId !== ctx.from!.id)))) {
+  if (editable && access.active && optionalSections[access.role]) kb.text('🔐 Права доступа', apCb('admin', telegramId, 'rights')).row()
+  if (editable) {
     kb.text('🔄 Изменить роль', apCb('admin', telegramId, 'roles')).row()
     if (!web || access.active) kb.text('🚫 Отключить доступ', apCb('admin', telegramId, 'disable')).row()
   }
   kb.text('← Назад', apCb('admins'))
-  let text = new FormattedString('').emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${meta.title}\n\n`)
+  let text = new FormattedString('').emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${role.label.toUpperCase()}\n\n`)
   if (user?.fio) text = text.plain(`${user.fio}\n`)
   if (user?.username) text = text.plain(`@${user.username.replace(/^@/, '')}\n`)
-  text = text.plain(`ID: ${telegramId}\n\nРоль: `).emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${meta.label}\nСтатус: ${access.bootstrap ? '🔒 Системный суперадмин' : access.active ? '🟢 Активен' : '🔴 Отключён'}\n\nДоступ:\n`)
-  text = text.plain(accessSummary(access.role, access.permissions))
+  text = text.plain(`ID: ${telegramId}\n\nРоль: `).emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${role.label}\nСтатус: ${status}\n\nДоступ:\n`)
+  text = text.plain(role.description + (role.extra.length ? '\nДополнительно: ' + role.extra.join(', ') : ''))
   await render(ctx, text, kb, false)
 }
 
@@ -498,7 +501,7 @@ async function showAdminAdded(ctx: Context, telegramId: number, role: AdminRole)
   const user = await ap.adminGetUser(telegramId)
   const meta = getAdminRoleDisplay(role)
   let text = new FormattedString('').plain(`✅ ${meta.label} добавлен\n\n`).emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${user?.fio || (user?.username ? '@' + user.username.replace(/^@/, '') : telegramId)}`)
-  text = text.plain('\n\nДоступ: ' + accessSummary(role, rolePermissions(role)))
+  text = text.plain('\n\nДоступ: ' + describeRole(role).description)
   const kb = new InlineKeyboard()
   if (optionalSections[role]) kb.text('🔐 Настроить права', apCb('admin', telegramId, 'rights')).row()
   kb.text('← К администраторам', apCb('admins'))
@@ -516,17 +519,6 @@ async function showAdminRolePicker(ctx: Context, telegramId: number) {
   const web = webNavigation.getStore()
   if (web) web.rolePicker = { change: true, current: access.active ? meta.label : undefined }
   await render(ctx, `🔄 ИЗМЕНЕНИЕ РОЛИ\n\nТекущая роль:\n${meta.fallbackEmoji} ${meta.label}\n\nВыберите новую:`, kb, false)
-}
-
-const sectionLabels: Partial<Record<AdminPermissionKey, string>> = {
-  'support.reply': 'Обращения', 'tutorials.edit': 'Уроки', 'library.manage': 'Контент', 'yandex.manage': 'Яндекс 360',
-}
-
-function accessSummary(role: AdminRole, permissions: AdminPermissionKey[]) {
-  if (role === 'superadmin') return 'Все разделы CRM, кроме личных логов разработчика'
-  if (role === 'adminPlus') return 'Разделы админа, пользователи, команды и новости'
-  if (role === 'admin') return 'Заявки и потоки ProPresenter, Яндекс 360, контент, уроки и обращения'
-  return permissions.map(key => sectionLabels[key]).filter(Boolean).join(', ')
 }
 
 async function showAdminPermissions(ctx: Context, telegramId: number) {

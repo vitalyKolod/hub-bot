@@ -5,28 +5,28 @@ export const ADMIN_ROLE_META = {
     customEmojiId: '6129805886383723340', fallbackEmoji: '👑',
   },
   adminPlus: {
-    label: 'Админ +', title: 'АДМИН +',
+    label: 'Админ+', title: 'АДМИН +',
     addTitle: 'ДОБАВЛЕНИЕ АДМИНА +', confirmTitle: 'ДОБАВИТЬ АДМИНА +?',
     customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
   },
+  admin: {
+    label: 'Админ', title: 'АДМИН',
+    addTitle: 'ДОБАВЛЕНИЕ АДМИНИСТРАТОРА', confirmTitle: 'ДОБАВИТЬ АДМИНИСТРАТОРА?',
+    customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
+  },
   yandex: {
-    label: 'Направление Я360', title: 'НАПРАВЛЕНИЕ Я360',
+    label: 'Я360', title: 'НАПРАВЛЕНИЕ Я360',
     addTitle: 'ДОБАВЛЕНИЕ СПЕЦИАЛИСТА Я360', confirmTitle: 'ДОБАВИТЬ СПЕЦИАЛИСТА Я360?',
     customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
   },
   volunteer: {
-    label: 'Волонтёр на загрузку', title: 'ВОЛОНТЁР НА ЗАГРУЗКУ',
+    label: 'Загрузка', title: 'ВОЛОНТЁР НА ЗАГРУЗКУ',
     addTitle: 'ДОБАВЛЕНИЕ ВОЛОНТЁРА НА ЗАГРУЗКУ', confirmTitle: 'ДОБАВИТЬ ВОЛОНТЁРА НА ЗАГРУЗКУ?',
     customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
   },
   mentor: {
     label: 'Ментор', title: 'МЕНТОР',
     addTitle: 'ДОБАВЛЕНИЕ МЕНТОРА', confirmTitle: 'ДОБАВИТЬ МЕНТОРА?',
-    customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
-  },
-  admin: {
-    label: 'Админ', title: 'АДМИН',
-    addTitle: 'ДОБАВЛЕНИЕ АДМИНИСТРАТОРА', confirmTitle: 'ДОБАВИТЬ АДМИНИСТРАТОРА?',
     customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
   },
   consultant: {
@@ -55,6 +55,7 @@ export const ADMIN_PERMISSION_META = {
   'requests.view': { label: 'Просмотр заявок', shortLabel: 'Просмотр', category: 'requests' },
   'requests.edit': { label: 'Редактирование заявок', shortLabel: 'Редактирование', category: 'requests' },
   'support.view': { label: 'Просмотр поддержки', shortLabel: 'Просмотр', category: 'support' },
+  'support.manage': { label: 'Закрытие и возобновление обращений', shortLabel: 'Статус', category: 'support' },
   'support.reply': { label: 'Ответы пользователям', shortLabel: 'Ответы', category: 'support' },
   'broadcasts.send': { label: 'Отправка рассылок', shortLabel: 'Отправка', category: 'broadcasts' },
   'library.manage': { label: 'Управление библиотекой контента', shortLabel: 'Публикация', category: 'library' },
