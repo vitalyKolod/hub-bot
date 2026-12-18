@@ -48,20 +48,22 @@ test('all admin roles have label, custom emoji and fallback emoji', () => {
 })
 
 test('specialist permissions are limited to their base and optional sections', () => {
-  assert.deepEqual(rolePermissions('consultant', ADMIN_PERMISSIONS), ['support.view', 'support.reply'])
+  assert.deepEqual(rolePermissions('consultant', ADMIN_PERMISSIONS), ['support.view', 'support.close', 'support.reply'])
   assert.deepEqual(rolePermissions('mentor'), ['tutorials.view', 'tutorials.edit'])
   assert.deepEqual(rolePermissions('volunteer'), ['library.manage'])
-  assert.deepEqual(rolePermissions('yandex'), ['yandex.manage'])
+  assert.deepEqual(rolePermissions('yandex'), ['yandex.manage', 'users.view'])
   const mentor = rolePermissions('mentor', ADMIN_PERMISSIONS)
   assert.deepEqual(mentor, ['support.view', 'support.reply', 'tutorials.view', 'tutorials.edit'])
   const volunteer = rolePermissions('volunteer', ADMIN_PERMISSIONS)
   assert.deepEqual(new Set(volunteer), new Set([...mentor, 'library.manage']))
-  assert.deepEqual(new Set(rolePermissions('yandex', ADMIN_PERMISSIONS)), new Set([...volunteer, 'yandex.manage']))
+  assert.deepEqual(new Set(rolePermissions('yandex', ADMIN_PERMISSIONS)), new Set([...volunteer, 'yandex.manage', 'users.view']))
 })
 
 test('tier permissions ignore legacy grants and logs are personal', async () => {
   const admin = rolePermissions('admin', ADMIN_PERMISSIONS)
   const plus = rolePermissions('adminPlus', ADMIN_PERMISSIONS)
+  assert.ok(admin.includes('streams.assign') && !admin.includes('streams.edit'))
+  assert.ok(plus.includes('streams.edit'))
   assert.equal(admin.includes('broadcasts.send'), false)
   assert.equal(admin.includes('users.view'), false)
   assert.equal(plus.includes('broadcasts.send'), true)
@@ -93,4 +95,30 @@ test('only superadmin can switch optional sections on and off', async t => {
   assert.ok(rolePermissions('mentor', record.permissions).includes('support.view'))
   await setAdminPermission({ ...change, enabled: false })
   assert.deepEqual(rolePermissions('mentor', record.permissions), rolePermissions('mentor'))
+})
+
+test('only the developer can override a system superadmin in CRM', async t => {
+  const { AdminAccessModel } = await import('../src/models/AdminAccess.js')
+  const { auditLogService } = await import('../src/services/auditLog.service.js')
+  const { upsertAdminAccess, disableAdminAccess } = await import('../src/services/adminAccess.service.js')
+  const developer = 1364109602
+  const previous = process.env.ADMIN_IDS
+  process.env.ADMIN_IDS = '9001,9002,' + developer
+  Object.defineProperty(AdminAccessModel.db, 'readyState', { value: 1, configurable: true })
+  t.after(() => {
+    process.env.ADMIN_IDS = previous
+    Reflect.deleteProperty(AdminAccessModel.db, 'readyState')
+  })
+  const record = { active: true, role: 'mentor', permissions: [] }
+  t.mock.method(AdminAccessModel, 'findOne', () => ({ lean: async () => record }))
+  t.mock.method(AdminAccessModel, 'findOneAndUpdate', async (_, patch) => Object.assign(record, patch.$set))
+  t.mock.method(auditLogService, 'createLog', async () => ({}))
+  const change = { telegramId: 9001, role: 'admin' as const }
+  assert.equal(await isSuperAdmin(9001), true)
+  await assert.rejects(upsertAdminAccess({ ...change, actorId: 9002 }))
+  await assert.rejects(disableAdminAccess(developer, 9002))
+  await upsertAdminAccess({ ...change, actorId: developer })
+  assert.equal((await getAdminAccess(9001))?.role, 'admin')
+  await disableAdminAccess(9001, developer)
+  assert.equal(await getAdminAccess(9001), null)
 })

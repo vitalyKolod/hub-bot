@@ -27,7 +27,7 @@ const day = (value: string) => new Date(value).toLocaleDateString('ru-RU')
 
 type Topic = (ticket: Conversation) => string
 
-function ClientName({ name, id, context }: { name: string; id: number; context: string }) {
+function ClientName({ name, children }: { name: string; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   function cancel() {
@@ -46,7 +46,7 @@ function ClientName({ name, id, context }: { name: string; id: number; context: 
     </DialogTrigger>
     <DialogContent className="client-modal" aria-describedby={undefined}>
       <DialogTitle>Профиль клиента</DialogTitle>
-      <FlowButton inline context={context} entry="userCard" label="Профиль" teamId={String(id)} />
+      {children}
     </DialogContent>
   </Dialog>
 }
@@ -65,9 +65,51 @@ function HistoryList({ path, topic, older }: { path: string; topic: Topic; older
   </div>
 }
 
+type ClientTeam = NonNullable<Context['teams']>[number]
+
+function TeamSubscriptions({ team }: { team: ClientTeam }) {
+  return <>
+    {team.subscriptions?.length === 0 && <small>Нет активных подписок</small>}
+    {!!team.subscriptions?.length && <div className="client-subs">
+      {team.subscriptions.map(s => <div className="client-sub" key={s.productId} title={s.productName}>
+        <ProductLogo id={s.productId} fallback={<span>{s.productName}</span>} />
+        <span className="sr-only">{s.productName}</span>
+        <small>до {day(s.expiresAt)}</small>
+      </div>)}
+    </div>}
+  </>
+}
+
+function TeamMembers({ team }: { team: ClientTeam }) {
+  return team.members ? <ul className="client-members">
+    {team.members.map(m => <li key={m.id}><span title={m.name}>{m.name}</span>
+      {m.owner && <Crown size={15} aria-label="Администратор команды" />}
+    </li>)}
+  </ul> : <small>Участников · {team.count}</small>
+}
+
+function TeamPreview({ team }: { team: ClientTeam }) {
+  return <Dialog>
+    <DialogTrigger className="client-team text-left" aria-label={'Открыть команду «' + team.name + '»'}>
+      <span className="between"><strong>{team.name}</strong><ChevronRight size={16} /></span>
+      <TeamMembers team={team} />
+      <TeamSubscriptions team={team} />
+    </DialogTrigger>
+    <DialogContent className="client-modal" aria-describedby={undefined}>
+      <DialogTitle>{team.name}</DialogTitle>
+      <small>Участников · {team.count}</small>
+      {team.members?.map(member => <div key={member.id} className="between">
+        <strong>{member.name}</strong>
+        <small>{member.owner ? 'Администратор' : 'Участник'}</small>
+      </div>)}
+      <TeamSubscriptions team={team} />
+    </DialogContent>
+  </Dialog>
+}
+
 export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: Topic }) {
   const { me } = useHub()
-  const person = me.permissions.includes('users.view') ? ticket.person : undefined
+  const person = me.permissions.includes('support.view') ? ticket.person : undefined
   const path = '/admin/support/' + ticket.id
   const { current, older } = supportNavigation(ticket.id, useSearchParams().get('via'))
   const from = '?from=' + encodeURIComponent(current)
@@ -77,16 +119,27 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
     <aside id="client-info" aria-label="Клиент" className="card panel client-info">
       {person ? (
         <div className="client-identity">
-          <UserAvatar id={person.telegramId} name={person.fio || person.username} />
+          <UserAvatar scope={'/api' + path + '/avatars/' + ticket.userId} id={person.telegramId} name={person.fio || person.username} />
           <div className="client-details">
             <div className="client-title">
-              <ClientName name={person.fio || person.username || 'Пользователь ХАБ'} id={ticket.userId} context={from} />
+              <ClientName name={person.fio || person.username || 'Пользователь ХАБ'}>
+                {me.permissions.includes('users.edit') ? <FlowButton inline context={from} entry="userCard" label="Профиль" teamId={String(ticket.userId)} /> :
+                  <div className="stack">
+                    <strong>{person.fio || person.username || 'Пользователь ХАБ'}</strong>
+                    <CopyId value={String(ticket.userId)} />
+                    {person.city && <span>Город · {person.city}</span>}
+                    {person.church && <span>Церковь · {person.church}</span>}
+                    {person.createdAt && <span>В ХАБ с {day(person.createdAt)}</span>}
+                    <TelegramContact ticket={ticket.id} id={ticket.userId} username={person.username} />
+                    {data?.teams?.map(team => <TeamPreview key={team.id} team={team} />)}
+                  </div>}
+              </ClientName>
               <CopyId value={String(ticket.userId)} />
             </div>
             <small>{[person.city, person.church].filter(Boolean).join(' · ')}</small>
             <div className="client-meta">
               {person.createdAt && <small>В ХАБ с {day(person.createdAt)}</small>}
-              <TelegramContact id={ticket.userId} username={person.username} />
+              <TelegramContact ticket={ticket.id} id={ticket.userId} username={person.username} />
             </div>
           </div>
         </div>
@@ -113,22 +166,11 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
         {data.teams && <section>
           <h3><UsersRound />{data.teams.some(t => t.subscriptions) ? 'Команды и подписки' : 'Команды'}{data.teams.length > 1 && <span className="team-total">{data.teams.length}</span>}</h3>
           {!data.teams.length && <small>Нет активных команд</small>}
-          {data.teams.map(team => <Link key={team.id} className="client-team"
+          {data.teams.map(team => !me.permissions.includes('teams.view') ? <TeamPreview key={team.id} team={team} /> : <Link key={team.id} className="client-team"
             href={'/admin/teams/' + team.id + from} aria-label={'Открыть команду «' + team.name + '»'}>
             <div className="between"><strong title={team.name}>{team.name}</strong><ChevronRight size={16} /></div>
-            {team.members ? <ul className="client-members">
-              {team.members.map(m => <li key={m.id}><span title={m.name}>{m.name}</span>
-                {m.owner && <Crown size={15} aria-label="Администратор команды" />}
-              </li>)}
-            </ul> : <small>Участников · {team.count}</small>}
-            {team.subscriptions?.length === 0 && <small>Нет активных подписок</small>}
-            {!!team.subscriptions?.length && <div className="client-subs">
-              {team.subscriptions.map(s => <div className="client-sub" key={s.productId} title={s.productName}>
-                <ProductLogo id={s.productId} fallback={<span>{s.productName}</span>} />
-                <span className="sr-only">{s.productName}</span>
-                <small>до {day(s.expiresAt)}</small>
-              </div>)}
-            </div>}
+            <TeamMembers team={team} />
+            <TeamSubscriptions team={team} />
           </Link>)}
         </section>}
         {data.purchases && <section>

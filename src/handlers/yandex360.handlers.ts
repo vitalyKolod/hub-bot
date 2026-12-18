@@ -329,6 +329,13 @@ export async function handleYandex360Callback(ctx: any, data: string): Promise<b
       ctx.session.y360Input = { mode: 'newstream' }
       await show(ctx, 'Новый поток\n\nВведите номер или название потока.', promptKeyboard('y360:admin'))
     } else if (action === 'newmember') {
+      const web = webNavigation.getStore()
+      if (web) {
+        web.picker = { kind: 'yandex', streamId: id }
+        ctx.session.y360Input = undefined
+        await show(ctx, 'Добавить участника Яндекс 360', promptKeyboard(`y360:members:${id}`))
+        return true
+      }
       ctx.session.y360Input = { mode: 'newmember_name', streamId: id }
       await show(ctx, 'Добавление участника · шаг 1 из 3\n\nВведите имя участника.', promptKeyboard(`y360:members:${id}`))
     } else if (action === 'memberconfirm') {

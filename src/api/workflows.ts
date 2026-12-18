@@ -161,6 +161,11 @@ async function nextInput(api: Api, flow: Workflow, body: Record<string, unknown>
     if (!callback.includes('a=paid')) flow.session.waitingForReceipt = false
     return { callback }
   }
+  const picker = flow.ui.picker
+  if (picker?.kind === 'team' && typeof body.selection === 'string' && /^[a-f0-9]{24}$/.test(body.selection))
+    return { callback: apCb('u', picker.telegramId, 'addteam_pick', body.selection) }
+  if (picker?.kind === 'yandex' && typeof body.selection === 'number' && Number.isSafeInteger(body.selection) && body.selection > 0)
+    return { callback: 'y360:assign:' + body.selection + ':' + picker.streamId }
   const mode = inputMode(flow)
   if (!mode) throw new WebError('На этом шаге ввод недоступен')
   if (mode === 'broadcast') {
@@ -354,13 +359,14 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       input = { callback: apCb('stream', stream.number) }
     } else if (stream && input.callback === apCb('stream', stream.number, 'addteam')) {
       const access = await getAdminAccess(uid)
-      if (stream.view !== 'teams' || !access?.permissions.includes('streams.edit'))
+      if (stream.view !== 'teams' || !access?.permissions.includes('streams.assign'))
         throw new WebError('Недостаточно прав', 403)
       if (typeof body.teamId !== 'string' || !/^[a-f0-9]{24}$/.test(body.teamId))
         throw new WebError('Выбери команду')
       const previous = body.previousFlow ?? null
       if (previous !== null && (typeof previous !== 'number' || !Number.isSafeInteger(previous)))
         throw new WebError('Проверь исходный поток')
+      if (previous !== null && !access.permissions.includes('streams.edit')) throw new WebError('Перенос доступен с роли Админ+', 403)
       const { adminAddTeamToStream, StreamAssignmentError } = await import('../services/adminPanel.service.js')
       try {
         await adminAddTeamToStream(body.teamId, stream.number, uid, previous)
@@ -413,6 +419,8 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     delete flow.ui.accessGroups
     delete flow.ui.fields
     delete flow.ui.streamRows
+    delete flow.ui.picker
+    delete flow.ui.teamCreator
     delete flow.ui.renewalGroups
     delete flow.ui.proStream
     delete flow.ui.proStreams
@@ -452,6 +460,8 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       deleteUser: flow.ui.deleteUser,
       ...serializeAccess(flow.ui, buttons),
       fields: serializeFields(flow, buttons),
+      picker: (flow.ui as UiState).picker?.kind,
+      teamCreator: flow.ui.teamCreator,
       renewalGroups: flow.ui.renewalGroups,
       proStream: flow.ui.proStream,
       proStreams: serializeStreams(flow.ui, buttons),

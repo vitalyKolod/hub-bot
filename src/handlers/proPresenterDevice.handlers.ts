@@ -113,10 +113,10 @@ async function showAdminDevice(ctx: any, deviceId: string, fromTeam = false) {
   const replacementNote = replacement ? `\n🔄 Замена: ${replacement.previousName} → ${replacement.newName}\nКто заменил: ${replacement.actorId}` : ''
   const suffix = fromTeam ? ':t' : ''
   const kb = new InlineKeyboard()
-    .text('Удалить устройство', `dv:ar:${device.id}${suffix}`)
+  if (await hasAdminPermission(ctx.from.id, 'streams.edit')) kb.text('Удалить устройство', `dv:ar:${device.id}${suffix}`)
     .icon(DELETE_DEVICE_ICON).row()
-  if (fromTeam) kb.text('Заменить устройство', `dv:axn:${device.id}`).icon(REPLACE_DEVICE_ICON).row()
-  kb.text('Открыть команду', apCb('t', device.teamId)).row()
+  kb.text('Заменить устройство', `dv:axn:${device.id}${suffix}`).icon(REPLACE_DEVICE_ICON).row()
+  if (await hasAdminPermission(ctx.from.id, 'teams.view')) kb.text('Открыть команду', apCb('t', device.teamId)).row()
   kb.text(fromTeam ? '‹ К устройствам команды' : '‹ К устройствам потока',
     fromTeam ? `dv:team_devices:${device.teamId}` : `dv:admin:${device.flowNumber}`)
   await ctx.editMessageText(
@@ -255,8 +255,10 @@ export async function handleDeviceCallback(ctx: any, data: string): Promise<bool
     }
 
     if (['admin', 'aa', 'at', 'ad', 'am', 'atf', 'amc', 'ar', 'arc', 'ta', 'tf', 'axn', 'axok'].includes(action)) {
-      if (!(await hasAdminPermission(ctx.from.id, 'streams.edit')))
+      if (!(await hasAdminPermission(ctx.from.id, 'streams.assign')))
         throw new Error('Нет прав для управления устройствами')
+      if (['ar', 'arc', 'am', 'atf', 'amc'].includes(action) && !(await hasAdminPermission(ctx.from.id, 'streams.edit')))
+        throw new Error('Перенос и удаление устройств доступны с роли Админ+')
       if (action === 'ta') {
         const team = await TeamModel.findById(first)
         if (!team) throw new Error('Команда не найдена')
@@ -279,14 +281,14 @@ export async function handleDeviceCallback(ctx: any, data: string): Promise<bool
       } else if (action === 'axn') {
         const device = await ProPresenterDeviceModel.findById(first)
         if (!device || device.status !== 'active') throw new Error('Устройство не найдено')
-        ctx.session.deviceDraft = { mode: 'admin_replace', teamId: device.teamId, flowNumber: device.flowNumber, adminDeviceId: first, adminMessageId: ctx.callbackQuery?.message?.message_id }
-        await ctx.editMessageText(`Напишите название нового устройства вместо «${device.name}». Поток и оплата сохранятся.`, { reply_markup: new InlineKeyboard().text('Отмена', `dv:ad:${first}:t`) })
+        ctx.session.deviceDraft = { mode: 'admin_replace', returnToTeam: second === 't', teamId: device.teamId, flowNumber: device.flowNumber, adminDeviceId: first, adminMessageId: ctx.callbackQuery?.message?.message_id }
+        await ctx.editMessageText(`Напишите название нового устройства вместо «${device.name}». Поток и оплата сохранятся.`, { reply_markup: new InlineKeyboard().text('Отмена', `dv:ad:${first}${second === 't' ? ':t' : ''}`) })
       } else if (action === 'axok') {
         const draft: Draft | undefined = ctx.session.deviceDraft
         if (!draft || draft.mode !== 'admin_replace' || draft.adminDeviceId !== first || !draft.name) throw new Error('Начните замену заново')
         await adminReplaceDevice({ deviceId: first, teamId: draft.teamId, name: draft.name, adminId: ctx.from.id })
         ctx.session.deviceDraft = undefined
-        await showAdminDevice(ctx, first, true)
+        await showAdminDevice(ctx, first, !!draft.returnToTeam)
       } else if (action === 'admin') await showAdminFlow(ctx, Number(first), Number(second) || 0)
       else if (action === 'aa') {
         const teams = await TeamModel.find({
@@ -515,7 +517,7 @@ export async function handleDeviceNameText(ctx: any): Promise<boolean> {
       await ctx.deleteMessage().catch(() => {})
       await ctx.api.editMessageText(ctx.chat.id, draft.adminMessageId, text, {
         reply_markup: new InlineKeyboard().text('Отмена', draft.mode === 'admin_replace'
-          ? `dv:ad:${draft.adminDeviceId}:t`
+          ? `dv:ad:${draft.adminDeviceId}${draft.returnToTeam ? ':t' : ''}`
           : draft.returnToTeam ? `dv:team_devices:${draft.teamId}` : `dv:admin:${draft.flowNumber}`),
       })
     } else await ctx.reply(text)
@@ -535,13 +537,13 @@ export async function handleDeviceNameText(ctx: any): Promise<boolean> {
   await ctx.deleteMessage().catch(() => {})
   try {
     if (draft.mode === 'admin_replace') {
-      if (!(await hasAdminPermission(ctx.from.id, 'streams.edit'))) throw new Error('Нет прав')
+      if (!(await hasAdminPermission(ctx.from.id, 'streams.assign'))) throw new Error('Нет прав')
       draft.name = name
       await ctx.api.editMessageText(ctx.chat.id, draft.adminMessageId!, `Заменить устройство на «${name}»? Поток и оплата сохранятся.`, {
-        reply_markup: new InlineKeyboard().text('Да, заменить', `dv:axok:${draft.adminDeviceId}`).icon(REPLACE_DEVICE_ICON).row().text('Отмена', `dv:ad:${draft.adminDeviceId}:t`),
+        reply_markup: new InlineKeyboard().text('Да, заменить', `dv:axok:${draft.adminDeviceId}`).icon(REPLACE_DEVICE_ICON).row().text('Отмена', `dv:ad:${draft.adminDeviceId}${draft.returnToTeam ? ':t' : ''}`),
       })
     } else if (draft.mode === 'admin_name') {
-      if (!(await hasAdminPermission(ctx.from.id, 'streams.edit'))) throw new Error('Нет прав')
+      if (!(await hasAdminPermission(ctx.from.id, 'streams.assign'))) throw new Error('Нет прав')
       await createApprovedDevice({
         name,
         teamId: draft.teamId,

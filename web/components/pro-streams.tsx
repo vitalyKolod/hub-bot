@@ -9,6 +9,7 @@ export type ProStreamList = {
   rows: {
     index: number
     number: number
+    collecting: boolean
     active: boolean
     expires: string | null
     teams: number
@@ -56,6 +57,7 @@ export function ProStreams({ data, buttons, choose, busy, error }: {
             <span className="ys-status" data-active={row.active}>{row.active ? 'Активен' : 'Неактивен'}</span>
             <span><CalendarDays size={15}/>{row.expires ? 'До ' + row.expires : 'Без даты окончания'}</span>
           </span>
+          {row.collecting && <span className="ys-status" data-active="true">Сбор идёт</span>}
           <span className="ys-stats">
             <span>Команды <b>{row.teams}</b></span>
             <span>Пользователи <b>{row.users}</b></span>

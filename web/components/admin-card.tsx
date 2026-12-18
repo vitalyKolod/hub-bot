@@ -122,7 +122,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
   const field = (kind: string, label: string, value?: string) => {
     const button = get('edit:' + kind)
     return <Editable label={label} value={value} busy={busy || !edit}
-      save={button ? next => run(button, next) : undefined} />
+      save={button && edit ? next => run(button, next) : undefined} />
   }
   function tool(kind: string, label: string, Icon = Settings, allowed = edit) {
     const button = get(kind)
@@ -140,7 +140,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
       {user ? <UserAvatar id={person.id} name={person.name} /> :
         <TeamMark name={card.name} />}
       {user ? field('fio', 'ФИО', person.name) : field('name', 'название команды', card.name)}
-      {user && tool('del', 'Удалить пользователя', Trash2)}
+      {user && edit && tool('del', 'Удалить пользователя', Trash2)}
       <div className="record-tools">{user ? copy : <DeleteTeam id={card.id} name={card.name} admin disabled={busy || !edit} />}</div>
     </div>
     {user ? <>
@@ -175,8 +175,8 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
       {card.devices.map((d,i) => <div key={i} className="record-row">{d}</div>)}
     </>}
     <div className="record-section"><Users /> {group} · {user ? card.teams.length : card.members.length}
-      <button className="card-tool" title={'Изменить · ' + group} aria-expanded={expanded}
-        disabled={busy || !edit} onClick={() => toggle(!expanded)}>{expanded ? <X /> : <Settings />}</button>
+      {edit && <button className="card-tool" title={'Изменить · ' + group} aria-expanded={expanded}
+        disabled={busy} onClick={() => toggle(!expanded)}>{expanded ? <X /> : <Settings />}</button>}
     </div>
     {edit && expanded && <div className="record-menu">
       {user ? <>
@@ -242,7 +242,7 @@ export function FieldList({ data, busy, save, header, status }: {
               disabled={busy || row.index < 0 || !me.permissions.includes(data.permission)}
               onClick={() => save(row.index)}><Settings /></button>
           </div> : <Editable label={row.label} value={row.value} secret={row.secret} draftValue={row.draft}
-            busy={busy || !me.permissions.includes(data.permission)} save={row.index >= 0
+            busy={busy || !me.permissions.includes(data.permission)} save={me.permissions.includes(data.permission) && row.index >= 0
               ? value => save(row.index, value) : undefined} />}</dd>
         </Fragment>
       })}

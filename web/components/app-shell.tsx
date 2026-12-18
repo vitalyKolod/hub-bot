@@ -82,12 +82,12 @@ function CrmNavigation({ close }: { close?: () => void }) {
   return (
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
-        <Account crm close={close} />
-        {me.permissions.includes('admins.manage') && <div className="hub-section">
+        {close && <Account crm close={close} />}
+        <div className="hub-section">
           <Link href="/admin/admins" onClick={close} aria-current={path.startsWith('/admin/admins') ? 'page' : undefined}>
-            <ShieldCheck size={19} />Роли и доступ
+            <ShieldCheck size={19} />{me.permissions.includes('admins.manage') ? 'Роли и доступ' : 'Мой доступ в CRM'}
           </Link>
-        </div>}
+        </div>
         {sidebarGroups<CrmItem>(visibleCrmGroups(me), me.crmSidebar).map(({ title, items }) => {
           return (
             <div className="hub-section" key={items[0].item[0]}>
@@ -183,7 +183,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
     </nav>
   return (
     <nav className="links hub-links cabinet-links" aria-label="Меню ХАБ">
-      <Account close={close} />
+      {close && <Account close={close} />}
       {sidebarGroups<CabinetItem>(cabinetGroups, me.sidebar).map(({ title, items }) => (
         <div key={items[0].item[0]} className="hub-section" role="group" aria-label={title || undefined}>
           {title && <div className="hub-section-title" aria-hidden="true">{title}</div>}
@@ -191,8 +191,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
         </div>
       ))}
       {!!me.permissions.length && <div className="hub-section admin-menu">
-        <div className="hub-section-title">Админка</div>
-        <Link href={crmHome(me)} onClick={close} prefetch={false}><LayoutDashboard size={20} />CRM</Link>
+        <Link href={crmHome(me)} onClick={close} prefetch={false}><LayoutDashboard size={20} />Админка</Link>
       </div>}
       <footer>Разработка и сопровождение сервиса<br />
         <strong>Виталий Колодченко</strong> · <a href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">@vitaly_kolodchenko</a>
@@ -205,8 +204,7 @@ function Account({ crm = false, close }: { crm?: boolean; close?: () => void }) 
   const { me } = useHub()
   const name = me.fio || me.username || 'Профиль'
   return (
-    <Link className="account" href={crm ? '/admin/admins' : '/profile'} onClick={close}
-      aria-label={crm ? (me.permissions.includes('admins.view') ? 'Администраторы' : 'Мой доступ в CRM') : undefined}>
+    <Link className="account" href="/profile" onClick={close}>
       <UserAvatar />
       <span className="account-name">
         <strong>{name}</strong>
@@ -337,6 +335,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
       <InboxProvider ready={!!teams.data}>
         <aside className="rail">
           <Brand />
+          <Account crm={crm} />
           <Navigation />
         </aside>
         <header className="mobile-header">

@@ -718,7 +718,7 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
   const t = query.data,
     open = t.status === 'open',
     canReply = !admin || me.permissions.includes('support.reply'),
-    canManage = !admin || me.permissions.includes('support.manage')
+    canManage = !admin || me.permissions.includes('support.manage') || (open && me.permissions.includes('support.close'))
   const author = (m: SupportMessage) =>
     m.senderType === own ? 'Вы' : m.senderType === 'admin' ? 'Поддержка ХАБ' : t.person?.fio || 'Клиент'
   const action = () => change.mutate({ path: path + (open ? '/close' : '/reopen') })

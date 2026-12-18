@@ -44,7 +44,7 @@ export async function yandex360Screen(userId: number): Promise<ScreenView> {
     .plain('\n━━━━━━━━━━━━━━\n\n')
 
   if (!membership) {
-    const canAssign = await hasAdminPermission(userId, 'streams.edit')
+    const canAssign = await hasAdminPermission(userId, 'yandex.manage')
     message = message.bold('Подписка не назначена').plain('\n')
       .plain(canAssign
         ? 'Создание потока не добавляет участника автоматически. Добавьте свой Telegram ID в потоке через админку.'

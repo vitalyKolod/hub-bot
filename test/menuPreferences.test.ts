@@ -29,6 +29,8 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
     assert.equal((await request('me/shortcuts', { shortcuts, telegramId: 10101 })).status, 200)
     assert.deepEqual((await read()).shortcuts, shortcuts)
   }
+  assert.ok(users.get(20202)?.firstWebVisitAt)
+  assert.equal(users.get(10101)?.firstWebVisitAt, undefined)
   assert.equal(users.get(10101)?.shortcuts, undefined)
   assert.equal((await request('admin/shortcuts', { shortcuts: [] })).status, 403)
   const adminMenu = (shortcuts: unknown) => request('admin/shortcuts', { shortcuts, telegramId: 20202 }, 10101)
@@ -59,6 +61,16 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
   const saved = (await (await request('me', undefined, 10101)).json()).data
   assert.deepEqual(saved.crmSidebar, rows(crm))
   assert.deepEqual(saved.sidebar, rows(cabinet))
+  for (const [prefix, paths, key] of [['me', cabinet, 'sidebar'], ['admin', crm, 'crmSidebar']] as const) {
+    const hide = rows(paths).map(row => row.path === paths[1] ? { ...row, hidden: true } : row)
+    const save = (items: unknown) => request(prefix + '/sidebar', { rows: items }, 10101)
+    assert.equal((await save(hide)).status, 200)
+    const load = async () => (await (await request('me', undefined, 10101)).json()).data[key]
+    assert.deepEqual(await load(), hide)
+    assert.equal((await save([{ ...hide[0], hidden: true }, ...hide.slice(1)])).status, 422)
+    assert.equal((await save(rows(paths))).status, 200)
+    assert.deepEqual(await load(), rows(paths))
+  }
   assert.deepEqual(saved.shortcuts, ['/catalog'])
   assert.deepEqual(saved.crmShortcuts, ['/admin/users'])
   assert.equal(users.get(20202)?.crmSidebar, undefined)

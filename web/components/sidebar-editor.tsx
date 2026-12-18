@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { GripVertical, Plus, Trash2 } from 'lucide-react'
+import { Eye, EyeOff, GripVertical, Plus, Trash2 } from 'lucide-react'
 import { MotionConfig, Reorder, useDragControls } from 'motion/react'
 import { useHub } from '@/lib/data'
 import type { SidebarRow, User } from '@/lib/types'
@@ -10,21 +10,22 @@ import { Input } from './ui/input'
 type Row = SidebarRow & { id: string; Icon?: (CabinetItem | CrmItem)[2] }
 
 function initialRows(me: User, crm: boolean): Row[] {
-  const groups = crm ? sidebarGroups<CrmItem>(visibleCrmGroups(me), me.crmSidebar)
-    : sidebarGroups<CabinetItem>(cabinetGroups, me.sidebar)
+  const groups = crm ? sidebarGroups<CrmItem>(visibleCrmGroups(me), me.crmSidebar, true)
+    : sidebarGroups<CabinetItem>(cabinetGroups, me.sidebar, true)
   return groups.flatMap(({ title, items }, index) => [
     ...(title ? [{ id: 'group-' + index, path: '', label: title }] : []),
-    ...items.map(({ item, label }) => ({ id: item[0], path: item[0], label, Icon: item[2] })),
+    ...items.map(({ item, label, hidden }) => ({ hidden, id: item[0], path: item[0], label, Icon: item[2] })),
   ])
 }
 
-function EditorRow({ row, move, rename, remove, pending }: {
-  row: Row; move: (delta: number) => void; rename: (name: string) => void; remove: () => void; pending: boolean
+function EditorRow({ row, move, rename, toggle, remove, pending }: {
+  row: Row; toggle: () => void; move: (delta: number) => void; rename: (name: string) => void; remove: () => void; pending: boolean
 }) {
   const controls = useDragControls()
   const { Icon, label } = row
+  const visibility = (row.hidden ? 'Показать раздел «' : 'Скрыть раздел «') + label + '»'
   return <Reorder.Item value={row} dragListener={false} dragControls={controls}
-    className="sidebar-row" data-heading={!row.path || undefined} whileDrag={{ backgroundColor: '#343434' }}>
+    className="sidebar-row" data-hidden={row.hidden || undefined} data-heading={!row.path || undefined} whileDrag={{ backgroundColor: '#343434' }}>
     <button type="button" className="sidebar-grip" aria-label={'Переместить ' + label}
       title="Перетащи или используй стрелки вверх и вниз"
       onPointerDown={event => { if (!pending) controls.start(event) }}
@@ -36,7 +37,9 @@ function EditorRow({ row, move, rename, remove, pending }: {
     {Icon && <Icon size={18} />}
     <Input aria-label={Icon ? 'Название раздела' : 'Подзаголовок'} value={label}
       required pattern=".*\S.*" maxLength={40} onChange={event => rename(event.target.value)} />
-    {!Icon && <button type="button" aria-label={'Удалить подзаголовок ' + label} onClick={remove}>
+    {Icon ? <button type="button" aria-label={visibility} title={visibility} onClick={toggle}>
+      {row.hidden ? <EyeOff size={17} /> : <Eye size={17} />}
+    </button> : <button type="button" aria-label={'Удалить подзаголовок ' + label} onClick={remove}>
       <Trash2 size={16} />
     </button>}
   </Reorder.Item>
@@ -62,10 +65,10 @@ export function SidebarEditor({ crm, pending, submit }: {
   }
   return <form className="sidebar-editor" onSubmit={event => {
     event.preventDefault()
-    if (!invalid && !pending) submit(rows.map(({ path, label }) => ({ path, label })))
+    if (!invalid && !pending) submit(rows.map(({ path, label, hidden }) => ({ path, label, ...(hidden && { hidden: true }) })))
   }}>
     <h1 className="title">Боковое меню{crm && ' CRM'}</h1>
-    <p className="muted">Перетаскивай строки за точки. Чтобы изменить название, нажми на него. На телефоне полное меню будет таким же.</p>
+    <p className="muted">Перетаскивай строки за точки. Чтобы изменить название, нажми на него. Нажми на глаз, чтобы скрыть или вернуть раздел в боковом меню и полном меню телефона.</p>
     <fieldset disabled={pending}>
       <MotionConfig reducedMotion="user">
         <Reorder.Group axis="y" values={rows} onReorder={setRows}>
@@ -77,6 +80,7 @@ export function SidebarEditor({ crm, pending, submit }: {
               next.splice(i + delta, 0, row)
               setRows(next)
             }}
+            toggle={() => setRows(rows.map(item => item === row ? { ...row, hidden: !row.hidden } : item))}
             rename={label => setRows(rows.map(item => item === row ? { ...row, label } : item))}
             remove={() => setRows(rows.filter(item => item !== row))} />)}
         </Reorder.Group>

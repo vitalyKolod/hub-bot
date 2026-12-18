@@ -8,6 +8,7 @@ const adminAccessSchema = new mongoose.Schema(
     telegramId: { type: Number, required: true, unique: true, index: true },
     role: { type: String, enum: ADMIN_ACCESS_ROLES, required: true },
     permissions: { type: [String], default: [] },
+    developerOverride: Boolean,
     addedBy: { type: Number, default: null },
     active: { type: Boolean, default: true, index: true },
   },

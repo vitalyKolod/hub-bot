@@ -11,24 +11,25 @@ export const cabinetGroups = navGroups.map(group => ({
 }))
 
 type Group<T> = { title: string; items: readonly T[] }
-type Entry<T> = { label: string; item: T }
+type Entry<T> = { label: string; item: T; hidden?: boolean }
 
 // An empty path denotes a heading. Resolve links and icons only from the built-in menu.
-export function sidebarGroups<T extends CabinetItem | CrmItem>(defaults: readonly Group<T>[], saved?: SidebarRow[]) {
+export function sidebarGroups<T extends CabinetItem | CrmItem>(defaults: readonly Group<T>[], saved?: SidebarRow[], includeHidden = false) {
   const groups: { title: string; items: Entry<T>[] }[] = []
   const remaining = new Map<string, T>()
   for (const group of defaults) for (const item of group.items) remaining.set(item[0], item)
   let current = { title: '', items: [] as Entry<T>[] }
-  function add(item: T, label: string) {
-    if (!current.items.length) groups.push(current)
-    current.items.push({ item, label })
+  function add(item: T, label: string, hidden?: boolean) {
     remaining.delete(item[0])
+    if (hidden && !includeHidden) return
+    if (!current.items.length) groups.push(current)
+    current.items.push({ item, label, hidden })
   }
   const legacyMenu = saved?.some(row => row.path === '/cart')
-  for (const { path, label } of saved ?? []) {
+  for (const { path, label, hidden } of saved ?? []) {
     if (!path) current = { title: label, items: [] }
     const item = remaining.get(path)
-    if (item) add(item, label)
+    if (item) add(item, label, hidden)
     if (legacyMenu && path === '/teams') {
       const subscriptions = remaining.get('/subscriptions')
       if (subscriptions) add(subscriptions, subscriptions[1])
