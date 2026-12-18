@@ -48,15 +48,26 @@ test('all admin roles have label, custom emoji and fallback emoji', () => {
 })
 
 test('specialist permissions are limited to their base and optional sections', () => {
-  assert.deepEqual(rolePermissions('consultant', ADMIN_PERMISSIONS), ['support.view', 'support.close', 'support.reply'])
+  assert.deepEqual(rolePermissions('consultant', ADMIN_PERMISSIONS), ['support.view', 'support.manage', 'support.reply'])
   assert.deepEqual(rolePermissions('mentor'), ['tutorials.view', 'tutorials.edit'])
   assert.deepEqual(rolePermissions('volunteer'), ['library.manage'])
   assert.deepEqual(rolePermissions('yandex'), ['yandex.manage', 'users.view'])
   const mentor = rolePermissions('mentor', ADMIN_PERMISSIONS)
-  assert.deepEqual(mentor, ['support.view', 'support.reply', 'tutorials.view', 'tutorials.edit'])
+  assert.deepEqual(mentor, ['support.view', 'support.manage', 'support.reply', 'tutorials.view', 'tutorials.edit'])
   const volunteer = rolePermissions('volunteer', ADMIN_PERMISSIONS)
   assert.deepEqual(new Set(volunteer), new Set([...mentor, 'library.manage']))
   assert.deepEqual(new Set(rolePermissions('yandex', ADMIN_PERMISSIONS)), new Set([...volunteer, 'yandex.manage', 'users.view']))
+})
+
+test('ticket status follows support access without granting profile or team editing', () => {
+  for (const role of Object.keys(ADMIN_ROLE_META) as (keyof typeof ADMIN_ROLE_META)[]) {
+    const initial = rolePermissions(role)
+    for (const permissions of [initial, rolePermissions(role, ['support.reply'])]) {
+      assert.equal(permissions.includes('support.manage'), permissions.includes('support.view'), role)
+      for (const edit of ['users.edit', 'teams.edit'] as const)
+        assert.equal(permissions.includes(edit), initial.includes(edit), role)
+    }
+  }
 })
 
 test('tier permissions ignore legacy grants and logs are personal', async () => {

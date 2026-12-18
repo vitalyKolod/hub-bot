@@ -4,14 +4,14 @@ import { auditLogService } from './auditLog.service.js'
 
 export const ADMIN_PERMISSIONS = Object.keys(ADMIN_PERMISSION_META) as AdminPermissionKey[]
 export type AdminPermission = AdminPermissionKey
-const support = ['support.view', 'support.reply'] as const
+const support = ['support.view', 'support.reply', 'support.manage'] as const
 const lessons = ['tutorials.view', 'tutorials.edit'] as const
 const admin = ['requests.view', 'requests.edit', 'streams.view', 'streams.assign', 'yandex.manage',
-  'library.manage', ...lessons, ...support, 'support.manage'] as const
+  'library.manage', ...lessons, ...support] as const
 const base: Record<AdminRole, readonly AdminPermission[]> = {
   superadmin: ADMIN_PERMISSIONS,
   adminPlus: [...admin, 'streams.edit', 'users.view', 'users.edit', 'teams.view', 'teams.edit', 'broadcasts.send'],
-  admin, consultant: [...support, 'support.close'], mentor: lessons, volunteer: ['library.manage'], yandex: ['yandex.manage', 'users.view'],
+  admin, consultant: support, mentor: lessons, volunteer: ['library.manage'], yandex: ['yandex.manage', 'users.view'],
 }
 export const optionalSections: Partial<Record<AdminRole, AdminPermission[]>> = {
   mentor: ['support.reply'],
@@ -21,7 +21,9 @@ export const optionalSections: Partial<Record<AdminRole, AdminPermission[]>> = {
 
 export function rolePermissions(role: AdminRole, selected: readonly string[] = []) {
   const extras = optionalSections[role]?.filter(key => selected.includes(key)) ?? []
-  return normalizeAdminPermissions([...base[role], ...extras])
+  const permissions = [...base[role], ...extras]
+  if (extras.includes('support.reply')) permissions.push(...support)
+  return normalizeAdminPermissions(permissions)
 }
 
 // The developer is a protected identity, never an assignable CRM role.
@@ -37,7 +39,7 @@ const descriptions: Record<AdminRole, string> = {
   yandex: 'Просматривает пользователей и управляет потоками, участниками и заявками Яндекс 360.',
   volunteer: 'Загружает и редактирует материалы в библиотеке контента.',
   mentor: 'Создаёт и редактирует темы и уроки.',
-  consultant: 'Отвечает на обращения и завершает их. В обращении видит профиль и команды клиента без права редактирования.',
+  consultant: 'Отвечает на обращения, завершает и возобновляет их. В обращении видит профиль и команды клиента без права редактирования.',
 }
 export const sectionLabels: Partial<Record<AdminPermission, string>> = {
   'support.reply': 'Обращения', 'tutorials.edit': 'Уроки', 'library.manage': 'Контент',
