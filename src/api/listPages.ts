@@ -1,3 +1,4 @@
+import { WebError } from './client.js'
 import { PRODUCTS } from '../config/products.js'
 import { PaymentModel, PAYMENT_STATUSES } from '../models/Payment.js'
 import { SupportTicketModel } from '../models/SupportTicket.js'
@@ -30,10 +31,11 @@ export async function paymentPage(params: URLSearchParams, uid: number, admin?: 
     showTeams ? TeamModel.distinct('_id', { name: regex }) : [],
   ]) : [[], []]
   const target = params.get('focus')
+  const paymentStatus = PAYMENT_STATUSES.find(value => value === status)
   const conditions = {
     ...(!admin && { userId: uid }),
     ...(target && /^[a-f0-9]{24}$/i.test(target) && { _id: target }),
-    ...(PAYMENT_STATUSES.some(v => v === status) && { status }),
+    ...(paymentStatus && { status: paymentStatus }),
     ...(text && { $or: [
       { productId: { $in: Object.keys(PRODUCTS).filter(id => regex.test(PRODUCTS[id].name)) } },
       { teamId: regex }, { teamId: { $in: teams.map(String) } },
@@ -65,12 +67,15 @@ export async function paymentPage(params: URLSearchParams, uid: number, admin?: 
 
 export async function ticketPage(params: URLSearchParams, uid: number, admin?: ResolvedAdminAccess) {
   const { page, status, text, regex } = filters(params)
-  const category = params.get('category')
+  const requestedCategory = params.get('category')
   const topics = Object.keys(SUPPORT_CATEGORIES) as SupportCategory[]
+  const category = topics.find(key => key === requestedCategory)
+  if (requestedCategory && requestedCategory !== 'all' && requestedCategory !== 'uncategorized' && !category)
+    throw new WebError('Неизвестная категория обращения')
   const filter = {
     ...(!admin && { userId: uid }),
-    ...(status === 'closed' || status === 'open' ? { status } : {}),
-    ...(category && category !== 'all' && { 'metadata.category': category === 'uncategorized' ? null : category }),
+    ...(status === 'closed' || status === 'open' ? { status } as const : {}),
+    ...((category || requestedCategory === 'uncategorized') && { 'metadata.category': category ?? null }),
     ...(text && { $or: [
       { userId: { $in: await matchingPeople(regex, admin, 'support.view') } }, includesId('userId', regex),
       ...(regex.test('Обращение') ? [{ 'metadata.category': null }] : []),

@@ -653,7 +653,7 @@ export async function remindWaitingSupport(api: Api, now = new Date()) {
     if (!(await getAdminAccess(adminId))?.permissions.includes('support.reply')) continue
     for (const ticket of waiting) {
       if (ticket.remindedAdmins?.includes(adminId)) continue
-      const current = { _id: ticket._id, status: 'open', lastSender: 'user', waitingSince: ticket.waitingSince }
+      const current = { _id: ticket._id, status: 'open', lastSender: 'user', waitingSince: ticket.waitingSince } as const
       const claim = await SupportTicketModel.updateOne(
         { ...current, remindedAdmins: { $ne: adminId } },
         { $addToSet: { remindedAdmins: adminId } }, { timestamps: false }
@@ -686,8 +686,8 @@ export async function autoCloseInactiveSupportTickets(api: Api, now = new Date()
   }
   const cutoff = new Date(now.getTime() - SUPPORT_AUTO_CLOSE_HOURS * 60 * 60 * 1000)
   const idle = {
-    status: 'open',
-    lastSender: 'admin',
+    status: 'open' as const,
+    lastSender: 'admin' as const,
     $or: [
       { lastActivityAt: { $lte: cutoff } },
       { lastActivityAt: null, updatedAt: { $lte: cutoff } },

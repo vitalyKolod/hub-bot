@@ -107,7 +107,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
           { $unwind: '$ids' }, { $group: { _id: '$ids' } },
         ]) : null
     const query = {
-      reg: 'done',
+      reg: 'done' as const,
       ...(membership && { telegramId: { [filter === 'with' ? '$in' : '$nin']: membership.map(row => row._id) } }),
       ...(term
         ? {

@@ -47,7 +47,7 @@ export async function newsFeed(limit: 1 | 12, offset: number) {
 }
 
 export async function changeNews(uid: number, id: string, body: { action?: string; title?: string; content?: unknown }) {
-  const filter = { _id: id, kind: 'update' }
+  const filter = { _id: id, kind: 'update' } as const
   const title = typeof body?.title === 'string' ? body.title.trim() : ''
   const remove = body?.action === 'delete'
   if (!remove && (body?.action !== 'edit' || !title || title.length > 90)) throw new WebError('Проверь новость')
