@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'next/navigation'
 import { Confirm } from '@/components/controls'
 import { useEffect } from 'react'
 import Link from 'next/link'
+import { teamRoles } from '@/lib/team-roles'
 import { OwnerMark } from '@/components/team-mark'
 import { UsersRound } from 'lucide-react'
 import { Heading } from '@/components/dashboard'
@@ -41,6 +42,10 @@ export default function TeamPage() {
           <UsersRound />
           Состав · {team.membersCount}
         </h2>
+        <p className="team-access">
+          <strong>{teamRoles[team.viewerRole].label}</strong>
+          {teamRoles[team.viewerRole].description}
+        </p>
         <div className="rows">
           {team.members.map((m) => (
             <div key={m.telegramId} className="row flex-wrap">

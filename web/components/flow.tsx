@@ -320,7 +320,9 @@ function AccessOption({
   pending: boolean
   run: () => void
 }) {
+  const { me } = useHub()
   const label = clean(option.text)
+  const info = step.rolePicker && me.roleGuide?.find(item => item.label === label)
   const [role, ...person] = label.split(' · ')
   const revoke = label === 'Отключить доступ'
   const roleChange = step.rolePicker?.change
@@ -338,7 +340,16 @@ function AccessOption({
       aria-pressed={step.rolePicker ? current : undefined}
       onClick={revoke || roleChange ? undefined : run}
     >
-      {step.text.includes('Администраторы') && person.length > 0 ? (
+      {info ? (
+        <>
+          <span>
+            <strong>{label}</strong>
+            <small>{info.description}</small>
+            {!!info.extra.length && <small>Можно подключить · {info.extra.join(', ')}</small>}
+          </span>
+          {current ? <Check size={18} /> : <ChevronRight size={17} />}
+        </>
+      ) : step.text.includes('Администраторы') && person.length > 0 ? (
         <>
           <UserAvatar id={option.personId} name={person[0].replace(/^@/, '')} />
           <span>{person.join(' · ')}<small>{role}</small></span>
@@ -567,13 +578,13 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
             {step && (
               <div key={step.accessGroups ? 'permissions' : step.token} className="stack">
                 {rootAccess ? (
-                  <p className="muted text-sm">Выбери администратора, чтобы посмотреть его права.</p>
+                  <h2>Сотрудники</h2>
                 ) : step.accessGroups ? (
                   <section className="permission-list">
                     <strong>Права доступа</strong>
                     <p className="muted text-sm">{step.text}</p>
                     {step.accessGroups.map(({ label, options }) => (
-                      <details key={label}>
+                      <details key={label} open>
                         <summary>{label}<small>{options.filter(o => o.enabled).length} из {options.length}</small>
                           <ChevronRight size={16} />
                         </summary>

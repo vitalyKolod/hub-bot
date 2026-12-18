@@ -38,7 +38,7 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
     { telegramId: 10303, role: 'consultant' },
     { telegramId: 10404, role: 'admin', permissions: ['support.reply'], active: false },
   ])
-  await UserModel.create([10101, 20202].map(telegramId => ({ telegramId, reg: 'done' })))
+  await UserModel.create([10101, 10303, 20202].map(telegramId => ({ telegramId, reg: 'done' })))
   const ticket = await Tickets.create({ userId: 20202, threadId: 88 })
   const started = Date.now()
   const after = (minutes: number) => new Date(started + minutes * 60000)
@@ -52,7 +52,7 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
   await Promise.all([remindWaitingSupport(api, after(16)), remindWaitingSupport(api, after(16))])
   await remindWaitingSupport(api, after(30))
   const reminders = calls.filter(c => c.reply_markup)
-  assert.deepEqual(reminders.map(c => c.chat_id).sort(), [10101, 10202])
+  assert.deepEqual(reminders.map(c => c.chat_id).sort(), [10101, 10202, 10303])
   assert.equal(reminders[0].reply_markup.inline_keyboard[0][0].url, 'https://hub.test/admin/support/' + ticket.id)
   const server = createApiServer({ botToken: api.token, allowDevAuth: true, port: 0 }, api)
   await new Promise<void>(ready => server.listen(0, '127.0.0.1', ready))
@@ -65,7 +65,7 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
       body: Buffer.isBuffer(body) ? body : JSON.stringify(body),
     })
   const adminPath = 'admin/support/' + ticket.id + '/messages'
-  const response = await post(10101, adminPath, { text: 'Answer', replyTo: question.id })
+  const response = await post(10303, adminPath, { text: 'Answer', replyTo: question.id })
   assert.equal(response.status, 201)
   const answer = (await response.json()).data
   const copies = calls.filter(c => c.method === 'copyMessage')
@@ -75,7 +75,7 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
   const photo = async (path: string) => (await fetch('http://127.0.0.1:' + addr.port + '/api/' + path,
     { headers: { authorization: 'dev 20202' } })).status
   const chat = 'support/conversations/' + ticket.id + '/avatars/'
-  assert.equal(await photo(chat + '10101'), 204)
+  assert.equal(await photo(chat + '10303'), 204)
   assert.equal(await photo(chat + '10202'), 404)
   const { TeamModel } = await import('../src/models/Team.js')
   const team = await TeamModel.create({ name: 'Test', ownerId: 10101, members: [{ telegramId: 20202, role: 'member', status: 'active' }] })
@@ -92,7 +92,7 @@ test('support waiting periods, cross-channel quotes and scoped file uploads', as
   assert.equal(calls.filter(c => c.method === 'copyMessage').at(-1).reply_parameters.message_id, saved?.telegramSourceMessageId)
   assert.ok(await Messages.exists({ replyTo: answer.id, senderType: 'user' }))
   await remindWaitingSupport(api, after(20))
-  assert.equal(calls.filter(c => c.reply_markup).length, 4)
+  assert.equal(calls.filter(c => c.reply_markup).length, 6)
   const file = { name: 'test.mp4', mime: 'video/mp4', upload: randomUUID(), size: 8388608 }
   for (const i of [1, 2, 0]) {
     const size = (i === 2 ? 2 : 3) * 1024 * 1024

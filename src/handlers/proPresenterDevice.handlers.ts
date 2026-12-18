@@ -227,7 +227,7 @@ export async function handleDeviceCallback(ctx: any, data: string): Promise<bool
     if (['approve', 'reject'].includes(action)) {
       if (
         ctx.chat?.id !== adminGroupId ||
-        !(await hasAdminPermission(ctx.from.id, 'requests.edit'))
+        !(await hasAdminPermission(ctx.from.id, 'review.manage'))
       )
         throw new Error('Нет прав на подтверждение заявок')
       const request = await decideDeviceRequest(first, ctx.from.id, action === 'approve')

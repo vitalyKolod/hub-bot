@@ -68,7 +68,7 @@ export function generateTeamNameForUser(user: {
   const city = normalizeTeamName(user.city)
   const fio = normalizeTeamName(user.fio)
 
-  if (church && city) return fitGeneratedTeamName(`${city}, ${church}`)
+  if (church && city) return fitGeneratedTeamName(`${church}, ${city}`)
   if (church) return fitGeneratedTeamName(church)
   if (city) return fitGeneratedTeamName(`Команда · ${city}`)
   if (fio) return fitGeneratedTeamName(`Команда ${fio}`)

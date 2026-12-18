@@ -10,13 +10,13 @@ import { handleTutorialAdminCallback } from './tutorialAdmin.handlers.js'
 import { FormattedString } from '@grammyjs/parse-mode'
 import { isAdmin } from '../config/admin.js'
 import {
-  ADMIN_PERMISSIONS, disableAdminAccess, isAdmin as hasAdminAccess,
+  describeRole, sectionLabels, optionalSections, disableAdminAccess, isAdmin as hasAdminAccess,
   getAdminAccess, hasAdminPermission, isSuperAdmin, listAdminAccess, requireAdminPermission,
   setAdminPermission, upsertAdminAccess,
 } from '../services/adminAccess.service.js'
 import {
-  ADMIN_PERMISSION_CATEGORIES, ADMIN_PERMISSION_META, ADMIN_ROLE_META,
-  getAdminRoleDisplay, type AdminPermissionCategory, type AdminPermissionKey, type AdminRole,
+  ADMIN_ROLE_META,
+  getAdminRoleDisplay, type AdminPermissionKey, type AdminRole,
 } from '../constants/admin-access.js'
 import { getProduct } from '../config/products.js'
 import { formatPricePair, setProductPrice, validatePriceRub } from '../services/productPrice.service.js'
@@ -332,33 +332,22 @@ function inputPermission(mode: ApInputMode) {
 // ==================== ГЛАВНОЕ МЕНЮ ====================
 
 export async function showAdminPanelMenu(ctx: Context) {
-  const batches = await getPendingBatches()
-  const nextBatch = batches[0]
+  const access = ctx.from && await getAdminAccess(ctx.from.id)
+  if (!access) return
   const kb = new InlineKeyboard()
-    .text('Юзеры', apCb('ul', 0))
-    .icon(ADMIN_MANAGEMENT_ICONS.users)
-    .text('Команды', apCb('tl', 0))
-    .icon(ADMIN_MANAGEMENT_ICONS.teams)
-    .row()
-    .text('Потоки ProPresenter', apCb('streams_home'))
-    .icon(ADMIN_MANAGEMENT_ICONS.streams)
-    .text(
-      nextBatch ? `${nextBatch.title} (${nextBatch.count}/${requestBatchCapacity(nextBatch.count)})` : 'Заявки на поток',
-      apCb('wait')
-    )
-    .icon(ADMIN_MANAGEMENT_ICONS.requests)
-    .row()
-  if (ctx.from && await hasAdminPermission(ctx.from.id, 'tutorials.view')) {
-    kb.text('Туториалы', apCb('tuts')).icon('5375309569905938163')
+  const can = (key: AdminPermissionKey) => access.permissions.includes(key)
+  if (can('users.view')) kb.text('Юзеры', apCb('ul', 0)).icon(ADMIN_MANAGEMENT_ICONS.users)
+  if (can('teams.view')) kb.text('Команды', apCb('tl', 0)).icon(ADMIN_MANAGEMENT_ICONS.teams).row()
+  if (can('streams.view')) kb.text('Потоки ProPresenter', apCb('streams_home')).icon(ADMIN_MANAGEMENT_ICONS.streams)
+  if (can('requests.view')) {
+    const [batch] = await getPendingBatches()
+    const label = batch ? `${batch.title} (${batch.count}/${requestBatchCapacity(batch.count)})` : 'Заявки на поток'
+    kb.text(label, apCb('wait')).icon(ADMIN_MANAGEMENT_ICONS.requests).row()
   }
-  kb.text('📦 Подписки', apCb('subs'))
-    .row()
-    .text('Потоки Яндекс 360', 'y360:admin')
-    .icon('5310051278464778081')
-    .row()
-  if (ctx.from && await hasAdminPermission(ctx.from.id, 'admins.view')) {
-    kb.text('Администраторы', apCb('admins')).icon(ADMIN_MANAGEMENT_ICONS.admins).row()
-  }
+  if (can('tutorials.view')) kb.text('Туториалы', apCb('tuts')).icon('5375309569905938163')
+  if (can('subscriptions.view')) kb.text('📦 Подписки', apCb('subs')).row()
+  if (can('yandex.manage')) kb.text('Потоки Яндекс 360', 'y360:admin').icon('5310051278464778081').row()
+  if (can('admins.view')) kb.text('Администраторы', apCb('admins')).icon(ADMIN_MANAGEMENT_ICONS.admins).row()
   kb.text('‹ Назад', 'admin:root')
 
   await render(ctx, '🛠 *Панель управления*\n\nВыбери раздел.', kb)
@@ -431,7 +420,7 @@ async function showAdmins(ctx: Context) {
     const meta = getAdminRoleDisplay(admin.role)
     const identity = user?.username ? `@${user.username.replace(/^@/, '')}` : user?.fio || String(admin.telegramId)
     const state = admin.active ? '' : ' · отключён'
-    kb.text(`${meta.fallbackEmoji} ${meta.label} · ${identity}${state}`.slice(0, 60), apCb('admin', admin.telegramId)).row()
+    kb.text(`${meta.fallbackEmoji} ${describeRole(admin.role, admin.telegramId).label} · ${identity}${state}`.slice(0, 60), apCb('admin', admin.telegramId)).row()
   }
   if (await hasAdminPermission(ctx.from!.id, 'admins.manage')) kb.text('➕ Добавить', apCb('admins', 'add')).row()
   kb.text('← Назад', apCb('menu'))
@@ -445,43 +434,42 @@ async function showAdminAccessCard(ctx: Context, telegramId: number) {
   const user = await ap.adminGetUser(telegramId)
   const meta = getAdminRoleDisplay(access.role)
   const canManage = await hasAdminPermission(ctx.from!.id, 'admins.manage')
-  const actorIsSuper = await isSuperAdmin(ctx.from!.id)
+  const editable = canManage && !access.bootstrap && telegramId !== ctx.from!.id
+  const role = describeRole(access.role, telegramId, access.permissions)
+  const status = !access.active ? 'Отключён' : access.bootstrap ? 'Системный доступ' : 'Активен'
   const web = webNavigation.getStore()
   if (web) web.fields = {
     title: user?.fio || user?.username || meta.title, personId: telegramId, permission: 'admins.manage',
     rows: [
       { label: 'Telegram ID', value: String(telegramId) },
       { label: 'Username', value: user?.username ? '@' + user.username.replace(/^@/, '') : '—' },
-      { label: 'Роль', value: meta.label, menu: true, callback: apCb('admin', telegramId, 'roles') },
-      { label: 'Статус', value: access.bootstrap ? 'Системный суперадмин' : access.active ? 'Активен' : 'Отключён' },
-      { label: 'Доступ', value: access.role === 'superadmin' ? 'Полный доступ' : access.role === 'consultant'
-        ? 'Только просмотр' : access.permissions.length + ' из ' + ADMIN_PERMISSIONS.length + ' разрешений' },
+      { label: 'Роль', value: role.label, menu: editable, callback: editable ? apCb('admin', telegramId, 'roles') : undefined },
+      { label: 'Статус', value: status },
+      { label: 'Доступ', value: role.description },
+      ...(role.extra.length ? [{ label: 'Дополнительно', value: role.extra.join(', ') }] : []),
     ],
   }
   const kb = new InlineKeyboard()
-  if (access.role === 'superadmin') kb.text('ℹ️ Права доступа', apCb('admin', telegramId, 'rights')).row()
-  else if (access.role === 'admin') kb.text('🔐 Права доступа', apCb('admin', telegramId, 'rights')).row()
-  if (canManage && !access.bootstrap && (access.role !== 'superadmin' || (actorIsSuper && (!web || telegramId !== ctx.from!.id)))) {
+  if (editable && access.active && optionalSections[access.role]) kb.text('🔐 Права доступа', apCb('admin', telegramId, 'rights')).row()
+  if (editable) {
     kb.text('🔄 Изменить роль', apCb('admin', telegramId, 'roles')).row()
     if (!web || access.active) kb.text('🚫 Отключить доступ', apCb('admin', telegramId, 'disable')).row()
   }
   kb.text('← Назад', apCb('admins'))
-  let text = new FormattedString('').emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${meta.title}\n\n`)
+  let text = new FormattedString('').emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${role.label.toUpperCase()}\n\n`)
   if (user?.fio) text = text.plain(`${user.fio}\n`)
   if (user?.username) text = text.plain(`@${user.username.replace(/^@/, '')}\n`)
-  text = text.plain(`ID: ${telegramId}\n\nРоль: `).emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${meta.label}\nСтатус: ${access.bootstrap ? '🔒 Системный суперадмин' : access.active ? '🟢 Активен' : '🔴 Отключён'}\n\nДоступ:\n`)
-  text = text.plain(access.role === 'superadmin' ? '✅ Полный доступ' : access.role === 'consultant' ? '👁 Только просмотр' : `🔐 Настраиваемые права\nАктивно: ${access.permissions.length} из ${ADMIN_PERMISSIONS.length} разрешений`)
-  if (access.role === 'consultant') text = text.plain('\n\n👁 Режим просмотра\nИзменения недоступны для этой роли.')
+  text = text.plain(`ID: ${telegramId}\n\nРоль: `).emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${role.label}\nСтатус: ${status}\n\nДоступ:\n`)
+  text = text.plain(role.description + (role.extra.length ? '\nДополнительно: ' + role.extra.join(', ') : ''))
   await render(ctx, text, kb, false)
 }
 
 async function promptAddAdmin(ctx: Context) {
   await requireAdminPermission(ctx.from!.id, 'admins.manage')
   const kb = new InlineKeyboard()
-  if (await isSuperAdmin(ctx.from!.id)) kb.text('👑 Суперадмин', apCb('admins', 'add', 'superadmin')).row()
-  kb.text('🛡️ Администратор', apCb('admins', 'add', 'admin')).row()
-    .text('👁 Консультант', apCb('admins', 'add', 'consultant')).row()
-    .text('← Назад', apCb('admins'))
+  for (const [key, meta] of Object.entries(ADMIN_ROLE_META))
+    kb.text(meta.fallbackEmoji + ' ' + meta.label, apCb('admins', 'add', key)).row()
+  kb.text('← Назад', apCb('admins'))
   const web = webNavigation.getStore()
   if (web) web.rolePicker = { change: false }
   await render(ctx, '👮 ДОБАВЛЕНИЕ АДМИНИСТРАТОРА\n\nВыберите роль:', kb, false)
@@ -504,7 +492,7 @@ async function showAddAdminConfirm(ctx: Context, telegramId: number, role: Admin
   if (user?.fio) text = text.plain(`Имя: ${user.fio}\n`)
   if (user?.username) text = text.plain(`Username: @${user.username.replace(/^@/, '')}\n`)
   text = text.plain(`Telegram ID: ${telegramId}\n\nРоль: ${meta.fallbackEmoji} ${meta.label}`)
-  if (role === 'superadmin') text = text.plain('\n\nСуперадмин получит полный доступ\nко всем функциям ХАБ.\n\n⚠️ Это максимальный уровень доступа.')
+  if (role === 'superadmin') text = text.plain('\n\nСуперадмин получит доступ ко всем разделам CRM, кроме логов разработчика.\n\n⚠️ Это максимальный уровень доступа.')
   const kb = new InlineKeyboard().text('✅ Подтвердить', apCb('admin', telegramId, 'add', role)).row().text('❌ Отмена', apCb('admins'))
   await render(ctx, text, kb, false)
 }
@@ -513,11 +501,9 @@ async function showAdminAdded(ctx: Context, telegramId: number, role: AdminRole)
   const user = await ap.adminGetUser(telegramId)
   const meta = getAdminRoleDisplay(role)
   let text = new FormattedString('').plain(`✅ ${meta.label} добавлен\n\n`).emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${user?.fio || (user?.username ? '@' + user.username.replace(/^@/, '') : telegramId)}`)
-  if (role === 'admin') text = text.plain('\n\nТеперь настройте его права доступа.')
-  if (role === 'consultant') text = text.plain('\n\nДоступ:\n👁 Только просмотр')
-  if (role === 'superadmin') text = text.plain('\n\nДоступ:\n✅ Полный доступ')
+  text = text.plain('\n\nДоступ: ' + describeRole(role).description)
   const kb = new InlineKeyboard()
-  if (role === 'admin') kb.text('🔐 Настроить права', apCb('admin', telegramId, 'rights')).row()
+  if (optionalSections[role]) kb.text('🔐 Настроить права', apCb('admin', telegramId, 'rights')).row()
   kb.text('← К администраторам', apCb('admins'))
   await render(ctx, text, kb, false)
 }
@@ -526,10 +512,9 @@ async function showAdminRolePicker(ctx: Context, telegramId: number) {
   const access = (await listAdminAccess()).find((item) => item.telegramId === telegramId)
   if (!access || access.bootstrap) throw new Error('Роль системного суперадмина изменить нельзя')
   const kb = new InlineKeyboard()
-  if (await isSuperAdmin(ctx.from!.id)) kb.text('👑 Суперадмин', apCb('admin', telegramId, 'setrole', 'superadmin')).row()
-  kb.text('🛡️ Администратор', apCb('admin', telegramId, 'setrole', 'admin')).row()
-    .text('👁 Консультант', apCb('admin', telegramId, 'setrole', 'consultant')).row()
-    .text('← Назад', apCb('admin', telegramId))
+  for (const [key, meta] of Object.entries(ADMIN_ROLE_META))
+    kb.text(meta.fallbackEmoji + ' ' + meta.label, apCb('admin', telegramId, 'setrole', key)).row()
+  kb.text('← Назад', apCb('admin', telegramId))
   const meta = getAdminRoleDisplay(access.role)
   const web = webNavigation.getStore()
   if (web) web.rolePicker = { change: true, current: access.active ? meta.label : undefined }
@@ -537,52 +522,23 @@ async function showAdminRolePicker(ctx: Context, telegramId: number) {
 }
 
 async function showAdminPermissions(ctx: Context, telegramId: number) {
-  const access = (await listAdminAccess()).find((item) => item.telegramId === telegramId)
+  const access = (await listAdminAccess()).find(item => item.telegramId === telegramId)
   if (!access) throw new Error('Администратор не найден')
+  const sections = optionalSections[access.role]
+  if (!sections || !access.active) return showAdminAccessCard(ctx, telegramId)
+  await requireAdminPermission(ctx.from!.id, 'admins.manage')
+  const kb = new InlineKeyboard()
+  const options = sections.map(key => {
+    const callback = apCb('admin', telegramId, 'pt', key)
+    const enabled = access.permissions.includes(key)
+    const label = sectionLabels[key]!
+    kb.text((enabled ? '✅ ' : '❌ ') + label, callback).row()
+    return { label, enabled, callback }
+  })
   const web = webNavigation.getStore()
-  if (web && access.role === 'admin') {
-    const user = await ap.adminGetUser(telegramId)
-    const editable = access.active && await hasAdminPermission(ctx.from!.id, 'admins.manage')
-    const kb = new InlineKeyboard()
-    web.accessGroups = Object.entries(ADMIN_PERMISSION_CATEGORIES).map(([key, category]) => ({
-      label: category.label,
-      options: ADMIN_PERMISSIONS.filter(p => ADMIN_PERMISSION_META[p].category === key).map(p => {
-        const label = ADMIN_PERMISSION_META[p].shortLabel
-        const callback = editable ? apCb('admin', telegramId, 'pt', p) : undefined
-        if (callback) kb.text(label, callback).row()
-        return { label, enabled: access.permissions.includes(p), callback }
-      }),
-    }))
-    kb.text('← Назад', apCb('admin', telegramId))
-    return render(ctx, user?.fio || user?.username || String(telegramId), kb, false)
-  }
-  if (access.role === 'superadmin') {
-    const meta = ADMIN_ROLE_META.superadmin
-    const text = new FormattedString('').emoji(meta.fallbackEmoji, meta.customEmojiId).plain(' СУПЕРАДМИН\n\nСуперадмин имеет полный доступ\nко всем функциям ХАБ.\n\nПрава этой роли не настраиваются вручную.')
-    return render(ctx, text, new InlineKeyboard().text('← Назад', apCb('admin', telegramId)), false)
-  }
-  if (access.role === 'consultant') return showAdminAccessCard(ctx, telegramId)
-  const user = await ap.adminGetUser(telegramId)
-  const kb = new InlineKeyboard()
-  for (const [key, category] of Object.entries(ADMIN_PERMISSION_CATEGORIES)) kb.text(`${category.emoji} ${category.label}`, apCb('admin', telegramId, 'pc', key)).row()
+  if (web) web.accessGroups = [{ label: 'Дополнительные разделы', options }]
   kb.text('← Назад', apCb('admin', telegramId))
-  await render(ctx, `🔐 ПРАВА АДМИНИСТРАТОРА\n\nАдминистратор:\n${user?.fio || (user?.username ? '@' + user.username.replace(/^@/, '') : telegramId)}\n\nВыберите раздел:`, kb, false)
-}
-
-async function showPermissionCategory(ctx: Context, telegramId: number, categoryKey: AdminPermissionCategory) {
-  const access = (await listAdminAccess()).find((item) => item.telegramId === telegramId)
-  if (!access || access.role !== 'admin') throw new Error('Права доступны только для администратора')
-  const category = ADMIN_PERMISSION_CATEGORIES[categoryKey]
-  if (!category) throw new Error('Раздел прав не найден')
-  const permissions = ADMIN_PERMISSIONS.filter((key) => ADMIN_PERMISSION_META[key].category === categoryKey)
-  const kb = new InlineKeyboard()
-  for (const permission of permissions) {
-    const enabled = access.permissions.includes(permission)
-    kb.text(`${enabled ? '✅' : '❌'} ${ADMIN_PERMISSION_META[permission].shortLabel}`, apCb('admin', telegramId, 'pt', permission)).row()
-  }
-  kb.text('← Права доступа', apCb('admin', telegramId, 'rights'))
-  const lines = permissions.map((permission) => `${access.permissions.includes(permission) ? '✅' : '❌'} ${ADMIN_PERMISSION_META[permission].label}`)
-  await render(ctx, `${category.emoji} ${category.label.toUpperCase()}\n\nПрава администратора:\n\n${lines.join('\n')}`, kb, false)
+  await render(ctx, getAdminRoleDisplay(access.role).label + ' · ' + telegramId, kb, false)
 }
 
 async function showWaitlistBatches(ctx: Context) {
@@ -1734,13 +1690,12 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
         } else if (rest[1] === 'rights') {
           await showAdminPermissions(ctx, telegramId)
         } else if (rest[1] === 'pc') {
-          await showPermissionCategory(ctx, telegramId, rest[2] as AdminPermissionCategory)
+          await showAdminPermissions(ctx, telegramId)
         } else if (rest[1] === 'pt') {
           const permission = rest[2] as AdminPermissionKey
           const current = (await listAdminAccess()).find((item) => item.telegramId === telegramId)
           await setAdminPermission({ telegramId, permission, enabled: !current?.permissions.includes(permission), actorId: ctx.from!.id })
-          if (webNavigation.getStore()) await showAdminPermissions(ctx, telegramId)
-          else await showPermissionCategory(ctx, telegramId, ADMIN_PERMISSION_META[permission].category)
+          await showAdminPermissions(ctx, telegramId)
         } else if (rest[1] === 'disable') {
           await disableAdminAccess(telegramId, ctx.from!.id)
           await showAdmins(ctx)

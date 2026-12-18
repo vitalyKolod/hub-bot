@@ -4,9 +4,29 @@ export const ADMIN_ROLE_META = {
     addTitle: 'ДОБАВЛЕНИЕ СУПЕРАДМИНА', confirmTitle: 'ДОБАВИТЬ СУПЕРАДМИНА?',
     customEmojiId: '6129805886383723340', fallbackEmoji: '👑',
   },
+  adminPlus: {
+    label: 'Админ+', title: 'АДМИН +',
+    addTitle: 'ДОБАВЛЕНИЕ АДМИНА +', confirmTitle: 'ДОБАВИТЬ АДМИНА +?',
+    customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
+  },
   admin: {
-    label: 'Администратор', title: 'АДМИНИСТРАТОР',
+    label: 'Админ', title: 'АДМИН',
     addTitle: 'ДОБАВЛЕНИЕ АДМИНИСТРАТОРА', confirmTitle: 'ДОБАВИТЬ АДМИНИСТРАТОРА?',
+    customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
+  },
+  yandex: {
+    label: 'Я360', title: 'НАПРАВЛЕНИЕ Я360',
+    addTitle: 'ДОБАВЛЕНИЕ СПЕЦИАЛИСТА Я360', confirmTitle: 'ДОБАВИТЬ СПЕЦИАЛИСТА Я360?',
+    customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
+  },
+  volunteer: {
+    label: 'Загрузка', title: 'ВОЛОНТЁР НА ЗАГРУЗКУ',
+    addTitle: 'ДОБАВЛЕНИЕ ВОЛОНТЁРА НА ЗАГРУЗКУ', confirmTitle: 'ДОБАВИТЬ ВОЛОНТЁРА НА ЗАГРУЗКУ?',
+    customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
+  },
+  mentor: {
+    label: 'Ментор', title: 'МЕНТОР',
+    addTitle: 'ДОБАВЛЕНИЕ МЕНТОРА', confirmTitle: 'ДОБАВИТЬ МЕНТОРА?',
     customEmojiId: '5203960621271363538', fallbackEmoji: '🛡️',
   },
   consultant: {
@@ -19,6 +39,9 @@ export const ADMIN_ROLE_META = {
 export type AdminRole = keyof typeof ADMIN_ROLE_META
 
 export const ADMIN_PERMISSION_META = {
+  'overview.view': { label: 'Обзор CRM', shortLabel: 'Обзор', category: 'overview' },
+  'review.manage': { label: 'Проверки', shortLabel: 'Проверки', category: 'review' },
+  'yandex.manage': { label: 'Яндекс 360', shortLabel: 'Яндекс 360', category: 'yandex' },
   'users.view': { label: 'Просмотр пользователей', shortLabel: 'Просмотр', category: 'users' },
   'users.edit': { label: 'Редактирование пользователей', shortLabel: 'Редактирование', category: 'users' },
   'teams.view': { label: 'Просмотр команд', shortLabel: 'Просмотр', category: 'teams' },
@@ -32,6 +55,7 @@ export const ADMIN_PERMISSION_META = {
   'requests.view': { label: 'Просмотр заявок', shortLabel: 'Просмотр', category: 'requests' },
   'requests.edit': { label: 'Редактирование заявок', shortLabel: 'Редактирование', category: 'requests' },
   'support.view': { label: 'Просмотр поддержки', shortLabel: 'Просмотр', category: 'support' },
+  'support.manage': { label: 'Закрытие и возобновление обращений', shortLabel: 'Статус', category: 'support' },
   'support.reply': { label: 'Ответы пользователям', shortLabel: 'Ответы', category: 'support' },
   'broadcasts.send': { label: 'Отправка рассылок', shortLabel: 'Отправка', category: 'broadcasts' },
   'library.manage': { label: 'Управление библиотекой контента', shortLabel: 'Публикация', category: 'library' },
@@ -42,6 +66,7 @@ export const ADMIN_PERMISSION_META = {
 } as const
 
 export const ADMIN_PERMISSION_CATEGORIES = {
+  overview: { label: 'Обзор CRM', emoji: '📊' }, review: { label: 'Проверки', emoji: '✅' }, yandex: { label: 'Яндекс 360', emoji: '📡' },
   users: { label: 'Пользователи', emoji: '👥' }, teams: { label: 'Команды', emoji: '🏠' },
   subscriptions: { label: 'Подписки', emoji: '📦' }, payments: { label: 'Платежи', emoji: '💳' },
   streams: { label: 'Потоки', emoji: '📡' }, requests: { label: 'Заявки', emoji: '📋' },

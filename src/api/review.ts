@@ -69,7 +69,7 @@ export async function reviewAction(api: Api, access: ResolvedAdminAccess, body: 
     (body.kind !== 'device' && body.kind !== 'stream')
   )
     throw new WebError('Проверь данные заявки')
-  if (!access.permissions.includes(body.kind === 'device' ? 'requests.edit' : 'streams.edit'))
+  if (!access.permissions.includes('review.manage'))
     throw new WebError('Недостаточно прав', 403)
   const request =
     body.kind === 'device'

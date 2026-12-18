@@ -271,9 +271,9 @@ async function showAdminRootMenu(ctx: MyContext, editCurrent = false) {
   ctx.session.tutorialAdminInput = undefined
 
   const kb = new InlineKeyboard()
-    .text('📢 Рассылка', 'admin:broadcast')
-    .row()
-    .text('✏️ Управление', apCb('menu'))
+  if (ctx.from && await hasAdminPermission(ctx.from.id, 'broadcasts.send'))
+    kb.text('📢 Рассылка', 'admin:broadcast').row()
+  kb.text('✏️ Управление', apCb('menu'))
 
   if (editCurrent) {
     await ctx
@@ -851,7 +851,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     if (data.startsWith('support:close:')) {
       if (
         ctx.chat?.id !== SUPPORT_GROUP_ID ||
-        !(await hasAdminPermission(userId, 'support.reply'))
+        !(await hasAdminPermission(userId, 'support.manage'))
       ) {
         await ctx.answerCallbackQuery({ text: 'Недостаточно прав', show_alert: true })
         return
@@ -871,7 +871,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     if (data.startsWith('support:reopen:')) {
       if (
         ctx.chat?.id !== SUPPORT_GROUP_ID ||
-        !(await hasAdminPermission(userId, 'support.reply'))
+        !(await hasAdminPermission(userId, 'support.manage'))
       ) {
         await ctx.answerCallbackQuery({
           text: '⛔ Недостаточно прав для выполнения этого действия.',

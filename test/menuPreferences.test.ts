@@ -45,10 +45,12 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
   }
   const cabinet = ['/', '/teams', '/subscriptions', '/news', '/library', '/catalog', '/payments', '/support', '/guide', '/learning', 'community']
   const crm = ['/admin/users', '/admin', '/admin/teams', '/admin/subscriptions', '/admin/payments',
-    '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/library', '/admin/news', '/admin/lessons', '/admin/logs']
+    '/admin/streams', '/admin/requests', '/admin/yandex', '/admin/review', '/admin/support', '/admin/library', '/admin/news', '/admin/lessons']
+  assert.equal((await adminMenu(['/admin/logs'])).status, 422)
+  assert.equal((await request('admin/directory?kind=logs', undefined, 10101)).status, 403)
   const rows = (paths: string[]) => [{ path: '', label: 'Работа' }, ...paths.map(path => ({ path, label: 'Раздел ' + path }))]
   assert.equal((await request('admin/sidebar', { rows: rows(crm) })).status, 403)
-  for (const invalid of [rows(cabinet), rows(crm.slice(1)), rows([...crm, '/admin']), rows(['', ...crm]),
+  for (const invalid of [rows([...crm, '/admin/logs']), rows(cabinet), rows(crm.slice(1)), rows([...crm, '/admin']), rows(['', ...crm]),
     rows([...crm, '']), [{ path: '', label: ' ' }, ...rows(crm).slice(1)]])
     assert.equal((await request('admin/sidebar', { rows: invalid }, 10101)).status, 422)
   assert.equal((await request('admin/sidebar', { rows: rows(crm), telegramId: 20202 }, 10101)).status, 200)

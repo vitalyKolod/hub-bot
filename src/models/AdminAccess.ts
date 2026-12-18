@@ -1,6 +1,7 @@
+import { ADMIN_ROLE_META } from '../constants/admin-access.js'
 import mongoose from 'mongoose'
 
-export const ADMIN_ACCESS_ROLES = ['superadmin', 'admin', 'consultant'] as const
+export const ADMIN_ACCESS_ROLES = Object.keys(ADMIN_ROLE_META)
 
 const adminAccessSchema = new mongoose.Schema(
   {

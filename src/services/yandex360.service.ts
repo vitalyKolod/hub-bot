@@ -46,14 +46,14 @@ export async function getMyMembership(telegramId: number) {
   return member ? { member, stream: await Yandex360StreamModel.findById(member.streamId) } : null
 }
 export async function createStream(actor: number, name: string) {
-  await requireAdminPermission(actor, 'streams.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   if (!name.trim()) throw new Error('Нужно название потока')
   const stream = await Yandex360StreamModel.create({ name: name.trim() })
   await log('yandex360.stream_changed', actor, undefined, { streamId: String(stream._id), action: 'created' })
   return stream
 }
 export async function updateStream(actor: number, id: string, field: string, raw: string) {
-  await requireAdminPermission(actor, 'streams.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   const allowed = ['name','endsAt','chatLink','status','capacity','adminEmail','amount']
   if (!allowed.includes(field)) throw new Error('Недоступное поле')
   let value: any = raw.trim()
@@ -73,7 +73,7 @@ export async function updateStream(actor: number, id: string, field: string, raw
   return stream
 }
 export async function createMember(actor: number, input: { name: string, streamId: string, telegramId?: number|null }) {
-  await requireAdminPermission(actor, 'streams.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   if (!input.name.trim()) throw new Error('Нужно имя')
   if (input.telegramId != null && !validTelegramId(input.telegramId)) throw new Error('Некорректный Telegram ID')
   const stream = await Yandex360StreamModel.findById(oid(input.streamId))
@@ -86,7 +86,7 @@ export async function createMember(actor: number, input: { name: string, streamI
 
 /** Назначение из карточки уже зарегистрированного пользователя HUB. */
 export async function assignKnownUserToStream(actor: number, telegramId: number, streamId: string) {
-  await requireAdminPermission(actor, 'streams.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   if (!validTelegramId(telegramId)) throw new Error('Некорректный Telegram ID')
   const user = await UserModel.findOne({ telegramId })
   if (!user) throw new Error('Пользователь ХАБ не найден')
@@ -128,7 +128,7 @@ export async function assignKnownUserToStream(actor: number, telegramId: number,
   return { member, created: true }
 }
 export async function updateMember(actor: number, id: string, field: string, raw: string) {
-  await requireAdminPermission(actor, 'streams.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   if (!['name','username','seats','amount','note','streamId'].includes(field)) throw new Error('Недоступное поле')
   let value: any = raw.trim()
   if (field === 'seats' || field === 'amount') { value = Number(value); if (!Number.isFinite(value) || value < (field === 'seats' ? 1 : 0) || (field === 'seats' && !Number.isInteger(value))) throw new Error('Некорректное число') }
@@ -139,7 +139,7 @@ export async function updateMember(actor: number, id: string, field: string, raw
   return member
 }
 export async function linkMember(actor: number, id: string, telegramId: number) {
-  await requireAdminPermission(actor, 'streams.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   if (!validTelegramId(telegramId)) throw new Error('Некорректный Telegram ID')
   const member = await Yandex360MemberModel.findById(oid(id))
   if (!member) throw new Error('Участник не найден')
@@ -168,7 +168,7 @@ export async function requestEmail(telegramId: number, proposed: string, oldEmai
   return request
 }
 export async function decideEmail(actor: number, id: string, approve: boolean) {
-  await requireAdminPermission(actor, 'requests.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   const request = await Yandex360RequestModel.findOneAndUpdate({ _id: oid(id), status: 'pending' }, { $set: { status: approve ? 'approved' : 'rejected', decidedBy: actor, decidedAt: new Date() } }, { new: true })
   if (!request) return { changed: false, member: null }
   const member = await Yandex360MemberModel.findById(request.memberId)
@@ -185,7 +185,7 @@ export async function decideEmail(actor: number, id: string, approve: boolean) {
 }
 
 export async function addAdminEmail(actor: number, memberId: string, address: string) {
-  await requireAdminPermission(actor, 'streams.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   if (!validEmail(address)) throw new Error('Некорректный email')
   const member = await Yandex360MemberModel.findById(oid(memberId))
   if (!member) throw new Error('Участник не найден')
@@ -198,7 +198,7 @@ export async function addAdminEmail(actor: number, memberId: string, address: st
 }
 
 export async function setAdminEmailStatus(actor: number, memberId: string, emailId: string, action: 'approve'|'reject'|'disable') {
-  await requireAdminPermission(actor, 'streams.edit')
+  await requireAdminPermission(actor, 'yandex.manage')
   const member = await Yandex360MemberModel.findById(oid(memberId))
   if (!member) throw new Error('Участник не найден')
   const email = member.emails.id(oid(emailId))

@@ -769,6 +769,7 @@ export async function closeOpenTicketForUser(api: Api, userId: number) {
 export async function relayAdminMessage(ctx: Context) {
   if (ctx.chat?.id !== SUPPORT_GROUP_ID || !ctx.message?.message_thread_id) return false
   if (!ctx.from || ctx.from.is_bot) return true
+  if (!(await getAdminAccess(ctx.from.id))?.permissions.includes('support.reply')) return true
 
   const ticket = await SupportTicketModel.findOne({
     threadId: ctx.message.message_thread_id,

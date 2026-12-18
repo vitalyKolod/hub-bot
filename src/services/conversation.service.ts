@@ -61,7 +61,8 @@ async function resolveContext(type: ConversationType, contextId: string) {
   return null
 }
 
-async function requirePermission(adminId: number, type: ConversationType) {
+async function requirePermission(adminId: number, type: ConversationType, manage = false) {
+  if (manage && type === 'support') return hasAdminPermission(adminId, 'support.manage')
   return isEnabledType(type) && hasAdminPermission(adminId, permissionByType[type])
 }
 
@@ -141,7 +142,7 @@ export async function openConversation(ctx: any, type: ConversationType, context
 export async function closeConversation(ctx: any, conversationId: string) {
   const conversation = await ConversationModel.findById(conversationId)
   if (!conversation) throw new Error('Обращение не найдено')
-  if (!(await requirePermission(ctx.from.id, conversation.type as ConversationType))) throw new Error('Недостаточно прав')
+  if (!(await requirePermission(ctx.from.id, conversation.type as ConversationType, true))) throw new Error('Недостаточно прав')
   if (conversation.status === 'closed') return { conversation, applied: false }
   conversation.status = 'closed'
   conversation.userActive = false
@@ -159,7 +160,7 @@ export async function closeConversation(ctx: any, conversationId: string) {
 export async function reopenConversation(ctx: any, conversationId: string) {
   const conversation = await ConversationModel.findById(conversationId)
   if (!conversation) throw new Error('Обращение не найдено')
-  if (!(await requirePermission(ctx.from.id, conversation.type as ConversationType))) throw new Error('Недостаточно прав')
+  if (!(await requirePermission(ctx.from.id, conversation.type as ConversationType, true))) throw new Error('Недостаточно прав')
   if (conversation.status === 'open') return { conversation, applied: false }
   const context = await resolveContext(conversation.type as ConversationType, conversation.contextId)
   if (!context) throw new Error('Контекст обращения больше не существует')

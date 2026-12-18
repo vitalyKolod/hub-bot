@@ -21,7 +21,7 @@ const adminEntries: Record<string, [AdminPermission, string]> = {
   requests: ['requests.view', 'ap:wait'],
   admins: ['admins.view', 'ap:admins'],
   lessons: ['tutorials.view', 'ap:tuts'],
-  yandex: ['streams.view', 'y360:admin'],
+  yandex: ['yandex.manage', 'y360:admin'],
   broadcast: ['broadcasts.send', 'admin:broadcast'],
 }
 const simple = ['tutorials', 'faq_hub', 'legal', 'about_payment', 'yandex360']

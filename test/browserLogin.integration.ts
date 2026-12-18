@@ -150,7 +150,7 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.equal(me.data.fio, 'Тестовый участник')
   const initialTeams = (await call('/teams', session)).data
   assert.equal(initialTeams.length, 1)
-  assert.equal(initialTeams[0].name, 'Тверь, Новая жизнь')
+  assert.equal(initialTeams[0].name, 'Новая жизнь, Тверь')
   assert.equal(initialTeams[0].viewerRole, 'owner')
   assert.equal((await call('/admin/overview', session)).status, 403)
   assert.equal((await call('/admin/inbox', session)).status, 403)
@@ -160,7 +160,7 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.equal((await call(contactPath, session)).status, 403)
   await start(id, 'dm_' + target)
   assert.equal(messages.at(-1).text, 'Контакт недоступен.')
-  await AdminAccessModel.create({ telegramId: id, role: 'admin', permissions: ['users.view'] })
+  await AdminAccessModel.create({ telegramId: id, role: 'adminPlus' })
   assert.equal((await call(contactPath, session)).data.url, 'https://t.me/new_handle')
   assert.equal((await UserModel.findOne({ telegramId: target }))?.username, username)
   username = undefined
@@ -177,14 +177,15 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.ok(adminFeed.items.length && adminFeed.items.every((i: any) => i.admin && i.unread))
   await call('/admin/inbox/read', session, { at: adminFeed.at })
   assert.ok((await call('/admin/inbox', session)).data.items.every((i: any) => !i.unread))
-  assert.equal((await call('/admin/overview', session)).data.users, 1)
+  assert.equal((await call('/admin/overview', session)).status, 403)
   const flow = (body: object) => call('/workflow', session, body)
   const profile = (await flow({ entry: 'userCard', teamId: String(id) })).data
   assert.equal(profile.card.person.id, id)
   const city = profile.buttons.find((b: any) => b.kind === 'edit:city')
   const edit = { token: profile.token, action: city.index, value: 'Сочи' }
+  await AdminAccessModel.updateOne({ telegramId: id }, { role: 'admin' })
   assert.equal((await flow(edit)).status, 403)
-  await AdminAccessModel.updateOne({ telegramId: id }, { permissions: ['users.edit', 'teams.edit'] })
+  await AdminAccessModel.updateOne({ telegramId: id }, { role: 'adminPlus' })
   // A second tab and an unrelated workflow must not invalidate an open profile.
   const secondProfile = (await flow({ entry: 'userCard', teamId: String(id) })).data
   assert.notEqual(secondProfile.token, profile.token)
@@ -207,10 +208,11 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.equal((await flow({ ...settings, product: 'delete' })).status, 422)
   assert.equal((await call('/admin/directory?kind=teams&q=теста&group=empty', session)).data.total, 1)
   assert.equal((await call('/admin/directory?kind=teams&group=active', session)).data.total, 0)
-  await AdminAccessModel.updateOne({ telegramId: id }, { permissions: ['teams.view'] })
+  await AdminAccessModel.updateOne({ telegramId: id }, { role: 'admin' })
   assert.equal((await flow(settings)).status, 403)
   await TeamModel.deleteOne({ _id: team._id })
-  await AdminAccessModel.updateOne({ telegramId: id }, { permissions: ['subscriptions.edit'] })
+  await AdminAccessModel.updateOne({ telegramId: id }, { role: 'superadmin' })
+  assert.equal((await call('/admin/overview', session)).data.users, 1)
   const products = (await flow({ entry: 'subscriptions' })).data
   const product = (await flow({ token: products.token, action: 0 })).data
   const price = product.fields.rows[0]
@@ -253,7 +255,7 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const blocked = await call('/auth/verify', denied.cookie, { code: lastCode() })
   assert.equal(blocked.status, 403)
   assert.ok(!blocked.cookies.some((cookie) => cookie.includes('hub_session=')))
-  await AdminAccessModel.updateOne({ telegramId: id }, { active: true })
+  await AdminAccessModel.updateOne({ telegramId: id }, { active: true, role: 'consultant' })
   const staff = await login()
   await start(id, staff.payload)
   const authenticated = await call('/auth/verify', staff.cookie, { code: lastCode() })

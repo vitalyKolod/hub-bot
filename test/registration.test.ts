@@ -144,7 +144,7 @@ test('notification failure does not roll back completed registration', async (t)
 
   assert.equal(storedReg, 'done')
   await handleConfirmRegistration(ctx, 42)
-  assert.deepEqual(created, [{ name: 'Майкоп, Спасение', ownerId: 42,
+  assert.deepEqual(created, [{ name: 'Спасение, Майкоп', ownerId: 42,
     members: [{ telegramId: 42, role: 'owner', status: 'active' }] }])
 })
 

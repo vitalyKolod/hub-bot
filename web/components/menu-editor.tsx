@@ -16,11 +16,12 @@ export function MenuEditor({ crm = false }: { crm?: boolean }) {
   const { me } = useHub()
   const router = useRouter()
   const toast = useToast()
-  const options = crm ? crmOptions : shortcutOptions
+  const options = crm ? crmOptions.filter(allowed) : shortcutOptions
   const parent = crm ? '/admin/admins' : '/profile'
   function allowed(item: Item) {
     return item.length === 3 || canOpen(me, item[0], item[3])
   }
+  const home = !crm || me.permissions.includes('overview.view')
   const [items, setItems] = useState<Item[]>(() => crm ? crmShortcuts(me).filter(allowed) : shortcuts(me))
   const save = useAction(() => {
     toast('Меню сохранено')
@@ -39,7 +40,7 @@ export function MenuEditor({ crm = false }: { crm?: boolean }) {
   function position(e: PointerEvent) {
     const rect = preview.current!.getBoundingClientRect()
     if (e.clientY < rect.top || e.clientY > rect.bottom) return -1
-    const slot = Math.floor((e.clientX - rect.left) / rect.width * (items.length + 2)) - 1
+    const slot = Math.floor((e.clientX - rect.left) / rect.width * (items.length + Number(home) + 1)) - Number(home)
     return slot >= 0 && slot < items.length ? slot : items.length < 3 ? items.length : -1
   }
   function controls(item: Item) {
@@ -98,7 +99,7 @@ export function MenuEditor({ crm = false }: { crm?: boolean }) {
         <button disabled={!items.length || save.isPending} onClick={() => setItems([])}>Очистить</button>
       </div>
       <div className="preview-bar" ref={preview}>
-        <span><House size={20} />{crm ? 'Главное' : 'Главная'}</span>
+        {home && <span><House size={20} />{crm ? 'Главное' : 'Главная'}</span>}
         {items.map((item, index) => {
           const Icon = item[2]
           return <button key={item[0]} {...controls(item)} data-target={drag?.slot === index}
