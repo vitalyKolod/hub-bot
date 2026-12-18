@@ -79,7 +79,7 @@ export async function createPayment(input: CreatePaymentInput) {
         teamId: input.teamId,
         productId: input.productId,
         operation: input.operation,
-        status: 'pending',
+        status: 'pending' as const,
       }
   return PaymentModel.findOneAndUpdate(
     filter,

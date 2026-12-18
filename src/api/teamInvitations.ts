@@ -7,7 +7,7 @@ import { releaseTargetedInvite } from '../services/teamInvite.service.js'
 import { WebError, type requireTeam } from './client.js'
 
 const active = () => ({
-  status: 'active',
+  status: 'active' as const,
   $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }],
 })
 const searches = new Map<number, number[]>()
