@@ -1,6 +1,7 @@
 'use client'
 import { disablePush } from './device-notices'
 
+import Link from 'next/link'
 import Image from 'next/image'
 import { useState, useEffect, useRef } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -277,7 +278,7 @@ export function Login({ botUrl }: { botUrl?: string }) {
               <h2>{botUrl ? 'Регистрация' : 'Вход через бота'}</h2>
               <p>
                 {botUrl
-                  ? 'Заполни профиль в боте, затем нажми «Открыть ХАБ».'
+                  ? 'Заполни профиль в боте, затем нажми «Веб-приложение» в главном меню.'
                   : 'Сессия истекла. Закрой это окно и открой ХАБ заново из меню бота.'}
               </p>
               {botUrl && (
@@ -292,6 +293,7 @@ export function Login({ botUrl }: { botUrl?: string }) {
           ) : (
             <BrowserLogin />
           )}
+          <Link className="muted text-sm hover:underline" href="/privacy">Политика конфиденциальности</Link>
         </section>
       </div>
     </main>

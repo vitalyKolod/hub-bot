@@ -23,6 +23,7 @@ export type User = {
   avatarUrl: string | null
 }
 export type Subscription = {
+  renewalPending?: boolean
   productId: string
   productName: string
   status: 'none' | 'pending' | 'active' | 'expired' | 'rejected'

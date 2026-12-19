@@ -24,11 +24,12 @@ export async function confirmTeamDeletion(ctx: Context, id: string, name: string
     }, delayMs).unref()
     return
   }
-  if (action === 'wait') {
+  // Telegram may miss the scheduled keyboard edit. Recheck the delay on tap.
+  if (action === 'wait' && (currentDeletion(key, token)?.ready ?? 0) > Date.now()) {
     await ctx.answerCallbackQuery({ text: 'Подождите, пока кнопка станет активной.' }).catch(() => {})
     return
   }
-  const step = action === 'next' ? 'confirm' : action === 'final' ? 'delete' : 'cancel'
+  const step = action === 'next' || action === 'wait' ? 'confirm' : action === 'final' ? 'delete' : 'cancel'
   const result = advanceDeletion(key, token, step)
   if (!result) {
     await ctx.answerCallbackQuery({ text: 'Подтверждение устарело. Откройте удаление заново.' }).catch(() => {})

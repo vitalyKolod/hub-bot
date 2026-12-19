@@ -1,4 +1,4 @@
-import { Newspaper, LibraryBig, BookOpen, CircleUserRound, ClipboardCheck, Headphones, History, Inbox as InboxIcon, Layers3, LayoutDashboard, ReceiptText, UsersRound } from 'lucide-react'
+import { BookOpenText, Newspaper, LibraryBig, BookOpen, CircleUserRound, ClipboardCheck, Headphones, History, Inbox as InboxIcon, Layers3, LayoutDashboard, ReceiptText, UsersRound } from 'lucide-react'
 import type { User } from '@/lib/types'
 
 function ProPresenterMark({ size }: { size: number }) {
@@ -36,6 +36,7 @@ export const crmGroups = [
     ['/admin/library', 'Контент', LibraryBig, 'library.manage'],
   ] },
   { title: 'Обучение и поддержка', items: [
+    ['/admin/guide', 'Инструкции', BookOpenText, 'broadcasts.send'],
     ['/admin/lessons', 'Уроки', BookOpen, 'tutorials.view'],
     ['/admin/support', 'Обращения', Headphones, 'support.view'],
   ] },

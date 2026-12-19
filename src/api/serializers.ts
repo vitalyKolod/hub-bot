@@ -1,4 +1,4 @@
-import { getProduct } from '../config/products.js'
+import { compareSubscriptions, getProduct } from '../config/products.js'
 import { propData } from '../services/teamFlows.js'
 import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
 import { CartModel } from '../models/Cart.js'
@@ -25,6 +25,7 @@ export function serializeSubscription(productId: string, subscription: any) {
         : subscription?.status || 'none',
     expiresAt: expiresAt?.toISOString() || null,
     daysLeft,
+    renewalPending: false,
     // Credentials and chat links are deliberately excluded from collection responses.
     flowNumber: Number(subscription?.meta?.flowNumber) || null,
   }
@@ -139,7 +140,12 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
   for (const payment of payments) {
     if (seen.has(payment.productId) || payment.productId === 'add_member') continue
     seen.add(payment.productId)
-    if (subs.get(payment.productId)?.status === 'active') continue
+    const current = subs.get(payment.productId)
+    if (current?.status === 'active') {
+      if (payment.operation === 'renewal' && ['pending', 'processing'].includes(payment.status))
+        current.renewalPending = true
+      continue
+    }
     if (['pending', 'processing', 'rejected'].includes(payment.status))
       subs.set(
         payment.productId,
@@ -150,7 +156,9 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
   }
   return {
     ...view,
-    subscriptions: [...subs.values()].filter((s) => s.status !== 'none'),
+    subscriptions: [...subs.values()]
+      .filter((s) => s.status !== 'none')
+      .sort((a, b) => compareSubscriptions(a.productId, b.productId)),
     cart:
       cart?.items
         .filter((i) => i.status === 'pending')

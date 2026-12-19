@@ -8,7 +8,7 @@ export function serialize(root: HTMLElement): MessageNode[] {
     if (node.classList.contains('letter-photo')) {
       const img = node.querySelector('img')
       if (!img) return []
-      return [{ tag:'photo', src:img.src, caption:node.querySelector('input')?.value || '' }]
+      return [{ tag:'photo', src:img.getAttribute('src') || '', caption:node.querySelector('input')?.value || '' }]
     }
     const children = serialize(node)
     const tag = aliases[node.tagName] || node.tagName.toLowerCase()

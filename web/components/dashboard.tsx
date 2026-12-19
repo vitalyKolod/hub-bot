@@ -131,6 +131,7 @@ function SubscriptionCard({ subscription: s, label }: { subscription: Subscripti
             <ProductIcon id={s.productId} />
             <span className="grow">
               <strong>{s.productName}</strong>
+              {s.renewalPending && <small>Продление на проверке</small>}
               {s.expiresAt ? (
                 <small>До {date(s.expiresAt)}</small>
               ) : (

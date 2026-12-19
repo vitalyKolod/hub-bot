@@ -98,7 +98,7 @@ export async function getAdminAccess(telegramId: number): Promise<ResolvedAdminA
     ? await AdminAccessModel.findOne(system ? { telegramId } : { telegramId, active: true }).lean() : null
   if (system && !record?.developerOverride)
     return { telegramId, role: 'superadmin', permissions: [...ADMIN_PERMISSIONS], bootstrap: true, active: true }
-  if (!record || record.active === false) return null
+  if (!record || record.removed || record.active === false) return null
   const role = telegramId === developerId ? 'superadmin' : record.role as AdminRole
   return { telegramId, role, bootstrap: false, active: true, permissions: rolePermissions(role, record.permissions) }
 }
@@ -120,7 +120,7 @@ export async function listAdminAccess() {
     ...system.map(telegramId => ({
       telegramId, role: 'superadmin' as const, permissions: [...ADMIN_PERMISSIONS], active: true, bootstrap: true,
     })),
-    ...records.filter(record => !system.includes(record.telegramId)).map(record => {
+    ...records.filter(record => !record.removed && !system.includes(record.telegramId)).map(record => {
       const role = record.telegramId === developerId ? 'superadmin' : record.role as AdminRole
       return { ...record.toObject(), role, permissions: rolePermissions(role, record.permissions), bootstrap: record.telegramId === developerId }
     }),
@@ -134,13 +134,19 @@ async function requireCanManage(actorId: number, targetId: number) {
   if (!canManageTarget(actorId, targetId) ||
       !(await isSuperAdmin(actorId))) throw new AdminPermissionError()
 }
-export async function upsertAdminAccess(input: { telegramId: number; role: AdminRole; permissions?: string[]; actorId: number }) {
+export async function upsertAdminAccess(input: { telegramId: number; role: AdminRole; permissions?: string[]; actorId: number; changeOnly?: boolean }) {
   if (!Object.hasOwn(ADMIN_ROLE_META, input.role)) throw new AdminPermissionError()
   await requireCanManage(input.actorId, input.telegramId)
   const before = await AdminAccessModel.findOne({ telegramId: input.telegramId }).lean()
   const permissions = rolePermissions(input.role, input.permissions)
-  const record = await AdminAccessModel.findOneAndUpdate({ telegramId: input.telegramId }, { $set: { role: input.role, permissions, active: true, ...(bootstrapAdminIds().includes(input.telegramId) && { developerOverride: true }) }, $setOnInsert: { addedBy: input.actorId } }, { upsert: true, new: true, runValidators: true })
-  await auditLogService.createLog({ type: before ? 'admin.role_changed' : 'admin.access_added', actorType: 'admin', actorTelegramId: input.actorId, targetUserId: input.telegramId, metadata: before ? { oldRole: before.role, newRole: input.role } : { role: input.role } })
+  const system = bootstrapAdminIds().includes(input.telegramId)
+  const existingOnly = input.changeOnly && !(system && !before?.developerOverride)
+  const record = await AdminAccessModel.findOneAndUpdate(
+    { telegramId: input.telegramId, ...(existingOnly && { active: true, removed: { $ne: true } }) },
+    { $set: { role: input.role, permissions, active: true, removed: false, ...(system && { developerOverride: true }) },
+      $setOnInsert: { addedBy: input.actorId } }, { upsert: !existingOnly, new: true, runValidators: true })
+  if (!record) throw new AdminPermissionError()
+  await auditLogService.createLog({ type: before && !before.removed ? 'admin.role_changed' : 'admin.access_added', actorType: 'admin', actorTelegramId: input.actorId, targetUserId: input.telegramId, metadata: before && !before.removed ? { oldRole: before.role, newRole: input.role } : { role: input.role } })
   return record
 }
 export async function setAdminPermission(input: { telegramId: number; permission: AdminPermission; enabled: boolean; actorId: number }) {
@@ -154,14 +160,27 @@ export async function setAdminPermission(input: { telegramId: number; permission
   await auditLogService.createLog({ type: 'admin.permission_changed', actorType: 'admin', actorTelegramId: input.actorId, targetUserId: input.telegramId, metadata: { permission: input.permission, oldValue, newValue: input.enabled } })
   return record
 }
-export async function disableAdminAccess(telegramId: number, actorId: number) {
+export async function disableAdminAccess(telegramId: number, actorId: number, remove = false) {
   await requireCanManage(actorId, telegramId)
-  const before = await AdminAccessModel.findOne({ telegramId, active: true }).lean()
+  const filter = { telegramId, removed: { $ne: true }, ...(!remove && { active: true }) }
+  const before = await AdminAccessModel.findOne(filter).lean()
   const system = bootstrapAdminIds().includes(telegramId)
   if (!before && !system) return null
-  const record = await AdminAccessModel.findOneAndUpdate(system ? { telegramId } : { telegramId, active: true },
-    { $set: { active: false, ...(system && { developerOverride: true }) },
+  // Keep the override so an ID from ADMIN_IDS cannot regain access on removal.
+  const record = await AdminAccessModel.findOneAndUpdate(system ? { telegramId } : filter,
+    { $set: { active: false, ...(remove && { removed: true }), ...(system && { developerOverride: true }) },
       ...(system && { $setOnInsert: { role: 'superadmin', addedBy: actorId } }) }, { new: true, upsert: system })
-  if (record) await auditLogService.createLog({ type: 'admin.access_disabled', actorType: 'admin', actorTelegramId: actorId, targetUserId: telegramId, metadata: { role: record.role } })
+  if (record) await auditLogService.createLog({ type: remove ? 'admin.access_removed' : 'admin.access_disabled', actorType: 'admin', actorTelegramId: actorId, targetUserId: telegramId, metadata: { role: record.role } })
+  return record
+}
+
+export async function restoreAdminAccess(telegramId: number, actorId: number) {
+  await requireCanManage(actorId, telegramId)
+  const record = await AdminAccessModel.findOneAndUpdate(
+    { telegramId, active: false, removed: { $ne: true } },
+    { $set: { active: true } }, { new: true })
+  if (!record) throw new AdminPermissionError()
+  await auditLogService.createLog({ type: 'admin.access_restored', actorType: 'admin', actorTelegramId: actorId,
+    targetUserId: telegramId, metadata: { role: record.role } })
   return record
 }

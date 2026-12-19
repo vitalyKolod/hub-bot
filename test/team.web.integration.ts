@@ -50,6 +50,31 @@ test('paid membership, targeted invitations, team access and support badges acro
   const team = await TeamModel.create({ name: 'Тестовая команда', ownerId: owner,
     members: [{ telegramId: owner, role: 'owner' }] })
   assert.equal(team.subscriptions.size, 0)
+  const staff = await import('../src/services/adminAccess.service.js')
+  const grant = { telegramId: owner, actorId: admin, role: 'mentor' as const, permissions: ['support.reply'] }
+  await staff.upsertAdminAccess(grant)
+  const original = await staff.getAdminAccess(owner)
+  assert.ok(original?.permissions.includes('support.reply'))
+  await staff.disableAdminAccess(owner, admin)
+  assert.equal(await staff.getAdminAccess(owner), null)
+  assert.equal((await staff.listAdminAccess()).find(row => row.telegramId === owner)?.active, false)
+  await assert.rejects(staff.restoreAdminAccess(owner, member))
+  await staff.restoreAdminAccess(owner, admin)
+  assert.deepEqual(await staff.getAdminAccess(owner), original)
+  await assert.rejects(staff.disableAdminAccess(admin, admin, true))
+  await assert.rejects(staff.disableAdminAccess(owner, member, true))
+  await staff.disableAdminAccess(owner, admin, true)
+  assert.equal(await staff.getAdminAccess(owner), null)
+  assert.ok(!(await staff.listAdminAccess()).some(row => row.telegramId === owner))
+  await assert.rejects(staff.restoreAdminAccess(owner, admin))
+  await assert.rejects(staff.upsertAdminAccess({ ...grant, changeOnly: true }))
+  assert.ok(await UserModel.exists({ telegramId: owner }))
+  assert.ok(await TeamModel.exists({ _id: team.id, ownerId: owner }))
+  await staff.upsertAdminAccess(grant)
+  await staff.disableAdminAccess(owner, admin)
+  await staff.disableAdminAccess(owner, admin, true)
+  assert.ok(!(await staff.listAdminAccess()).some(row => row.telegramId === owner))
+
   const ticket = await SupportTicketModel.create({ userId: member, threadId: 55, metadata: { category: 'team' } })
   await SupportMessageModel.create(['user','user','admin'].map((senderType,i) => ({
     senderType, ticketId: ticket.id, senderId: senderType === 'user' ? member : admin, text: 'Тест ' + i, source: 'telegram',
@@ -216,6 +241,20 @@ test('paid membership, targeted invitations, team access and support badges acro
       { tag: 'a', href: 'https://example.org/', children: ['Ссылка'] }],
     buttons: [{ label: 'Подробнее', href: 'https://example.org/' }],
   }
+  const guide = { version: 0, title: 'Вход', description: 'Вход в ХАБ', sections: [
+    { title: 'Первый шаг', message: [...content.message, { tag: 'photo', src: '/guides/login.png', caption: 'Войти' }] },
+  ] }
+  assert.equal(await call(member, 'guides/start'), null)
+  await call(member, 'admin/guides/start', guide, 403)
+  await call(admin, 'admin/guides/start', { ...guide, sections: [{ title: 'Тест', message: [
+    { tag: 'photo', src: 'https://example.org/1.png', caption: '' }, 'Текст',
+  ] }] }, 422)
+  await call(admin, 'admin/guides/start', guide)
+  assert.deepEqual((await call(member, 'guides/start')).sections, guide.sections)
+  assert.ok(!JSON.stringify(await call(member, 'guides')).includes('base64'))
+  await call(admin, 'admin/guides/start', guide, 409)
+  await call(admin, 'admin/guides/start', { ...guide, title: 'Вход с компьютера', version: 1 })
+  assert.equal((await call(member, 'guides/start')).title, 'Вход с компьютера')
   const draft = { kind: 'broadcast', title: 'Проверка', content }
   await call(member, 'admin/announcements', draft, 403)
   for (const invalid of [{ buttons: [{ label: 'Тест', href: 'javascript:foo' }] },
@@ -238,7 +277,35 @@ test('paid membership, targeted invitations, team access and support badges acro
   assert.deepEqual(await resolveAudience({ mode:'all', products:['cmg','yandex_360'] }), [other])
   assert.deepEqual(await resolveAudience({ mode:'only', products:['cmg','yandex_360'] }), [])
   assert.deepEqual(await resolveAudience({ mode:'any', products:['cmg'] }), [owner,other])
+  // The owner need not be duplicated in the members array.
+  await call(admin, 'teams/' + extraTeam.id, undefined, 404)
+  await call(owner, 'teams/' + extraTeam.id + '/rename', { name: 'Команда теста' })
+  const { teamScreen } = await import('../src/screens/team.js')
+  const expiry = new Date(Date.now() + 86400000)
+  await TeamModel.updateOne({ _id: extraTeam.id }, { $set: {
+    'subscriptions.propresenter': { status: 'active', expiresAt: expiry },
+    'subscriptions.sunday_screens': { status: 'active', expiresAt: expiry },
+  } })
+  const processing = await PaymentModel.create({ teamId: extraTeam.id, userId: owner, productId: 'storyloops',
+    amount: 725, currency: 'rub', paymentMethod: 'demo', operation: 'renewal', status: 'processing',
+    receipt: { type: 'photo', telegramFileId: 'test' } })
+  const webTeam = await call(owner, 'teams/' + extraTeam.id)
+  assert.deepEqual(webTeam.subscriptions.map((s: { productId: string }) => s.productId),
+    ['propresenter', 'sunday_screens', 'storyloops', 'cmg'])
+  assert.equal(webTeam.subscriptions[2].status, 'pending')
+  const botTeam = await teamScreen(other, extraTeam.id)
+  assert.match(botTeam.caption, /Команда теста.*ProPresenter.*Sunday Screens.*Story Loop.*На проверке.*Church Motion Graphics/s)
+  await TeamModel.updateOne({ _id: extraTeam.id }, { $set: {
+    'subscriptions.storyloops': { status: 'active', expiresAt: expiry },
+  } })
+  const renewed = (await call(other, 'teams/' + extraTeam.id)).subscriptions[2]
+  assert.equal(renewed.status, 'active')
+  assert.equal(renewed.renewalPending, true)
+  assert.match((await teamScreen(other, extraTeam.id)).caption, /Story Loop.*Продление: ⏳ На проверке/s)
+  await processing.deleteOne()
   await extraTeam.deleteOne()
+  await call(owner, 'teams/' + extraTeam.id, undefined, 404)
+  await assert.rejects(teamScreen(other, extraTeam.id), /Team not found/)
   const { ProPresenterStreamModel } = await import('../src/models/ProPresenterStream.js')
   await ProPresenterStreamModel.create({ flowNumber:7, email:'stream@example.org', password:'test' })
   const streamDraft = { ...draft, title:'Только поток 7', telegram:true, requestId:randomUUID(),

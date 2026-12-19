@@ -13,7 +13,7 @@ function link(value: unknown) {
 function record(value: unknown): asserts value is Record<string, unknown> {
   check(value && typeof value === 'object' && !Array.isArray(value))
 }
-export function parsePublication(value: unknown): { content: Publication; text: string } {
+export function parsePublication(value: unknown, guide = false): { content: Publication; text: string } {
   record(value)
   const { order, message, cover, buttons } = value
   check(Array.isArray(order) && order.length === 4 && ['cover','title','message','buttons'].every(k => order.includes(k)))
@@ -23,6 +23,7 @@ export function parsePublication(value: unknown): { content: Publication; text: 
     record(item)
     const { src, caption } = item
     check(++images <= 12 && typeof caption === 'string' && caption.length <= 180, 'До 12 изображений, подписи до 180 символов')
+    if (guide && typeof src === 'string' && /^\/guides\/[a-z0-9-]+\.png$/.test(src)) return { src, caption }
     check(typeof src === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(src), 'Проверь формат изображения')
     const bytes = Buffer.from(src.slice(src.indexOf(',')+1), 'base64')
     const type = src.slice(11,src.indexOf(';'))
@@ -68,5 +69,5 @@ export function parsePublication(value: unknown): { content: Publication; text: 
   }
   const text = plain.trim()
   check(text && text.length <= 6000, 'Добавь текст до 6000 символов')
-  return { content, text: text.replace(/\s+/g,' ').slice(0,240) }
+  return { content, text: text.replace(/\s+/g,' ').slice(0, guide ? 6000 : 240) }
 }

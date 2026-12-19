@@ -59,6 +59,8 @@ export const TYPE_LABELS: Record<AuditLogType, { emoji: string; title: string }>
   'admin.access_updated': { emoji: '👮', title: 'Доступ администратора изменён' },
   'admin.role_changed': { emoji: '🔄', title: 'Роль администратора изменена' },
   'admin.permission_changed': { emoji: '🔐', title: 'Право администратора изменено' },
+  'admin.access_restored': { emoji: '✅', title: 'Доступ администратора восстановлен' },
+  'admin.access_removed': { emoji: '🗑️', title: 'Сотрудник удалён из списка' },
   'admin.access_disabled': { emoji: '⛔️', title: 'Доступ администратора отключён' },
   'propresenter.request_title_changed': { emoji: '✏️', title: 'Название заявок изменено' },
   'propresenter.request_removed': { emoji: '🗑', title: 'Заявка на поток удалена' },

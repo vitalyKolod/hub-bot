@@ -145,7 +145,8 @@ test('only an owned team name contains the crown marker', () => {
 
 test('main menu keeps the requested section order without the profile button', () => {
   const buttons = mainScreen(100).keyboard.inline_keyboard.flat().filter((item) => 'text' in item)
-  assert.deepEqual(buttons.map((item) => item.text), ['МОИ КОМАНДЫ', 'ХАБ КОМЬЮНИТИ', 'ЯНДЕКС 360', 'ПОМОЩЬ'])
+  assert.ok('web_app' in buttons[0] && buttons[0].web_app.url.startsWith('https://'))
+  assert.deepEqual(buttons.map((item) => item.text), ['ВЕБ-ПРИЛОЖЕНИЕ', 'МОИ КОМАНДЫ', 'ХАБ КОМЬЮНИТИ', 'ЯНДЕКС 360', 'ПОМОЩЬ'])
 })
 
 test('profile back button returns through the existing home action', () => {

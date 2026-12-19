@@ -1,3 +1,4 @@
+import { readGuides, saveGuide } from './guides.js'
 import { canContact, resolveContact } from '../services/telegramContact.js'
 import { pushKey, registerDevice } from '../services/webPush.js'
 import { analyzeLesson } from './lessonAnalysis.js'
@@ -84,6 +85,16 @@ async function unreadByTicket(tickets: Awaited<ReturnType<typeof listAllSupportT
 export function createApiServer(options: ApiServerOptions, telegram = new Api(options.botToken)) {
   auditLogService.setTelegramApi(telegram)
   const auth = browserRoutes(telegram)
+  // The bot may change catalogue prices while the cabinet stays open.
+  let priceSync: Promise<void> | undefined
+  let pricesUpdatedAt = 0
+  async function syncTeamPrices() {
+    if (Date.now() - pricesUpdatedAt < 10000) return
+    priceSync ??= refreshProductPrices()
+      .then(() => { pricesUpdatedAt = Date.now() })
+      .finally(() => { priceSync = undefined })
+    await priceSync
+  }
   const uploads = supportUploads()
   const videos = supportUploads(19 * 1024 * 1024, true)
   const typing = new Map<string, number>()
@@ -145,6 +156,14 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (access?.permissions.length && (!permission || access.permissions.includes(permission))) return true
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
+      }
+      const guide = path.match(/^\/api\/guides(?:\/([a-z0-9-]{1,64}))?$/)
+      if (guide && request.method === 'GET')
+        return sendJson(response, 200, { data: await readGuides(guide[1]) })
+      const editGuide = path.match(/^\/api\/admin\/guides\/([a-z0-9-]{1,64})$/)
+      if (editGuide && request.method === 'POST') {
+        if (!adminRequired('broadcasts.send')) return
+        return sendJson(response, 200, { data: await saveGuide(editGuide[1], await readJson(request, 4_000_000)) })
       }
       const params = new URL(request.url!, 'http://localhost').searchParams
       const contact = path.match(/^\/api\/telegram\/([1-9]\d{0,15})$/)
@@ -706,7 +725,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         })
       }
       if (path === '/api/teams') {
-        const teams = await getUserTeams(session.user.id)
+        const [teams] = await Promise.all([getUserTeams(uid), syncTeamPrices()])
         const memberIds = [
           ...new Set(teams.flatMap((team) => team.members.map((member: any) => member.telegramId))),
         ]
@@ -723,8 +742,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         })
       }
       if (teamMatch) {
-        const team = await getTeamById(teamMatch[1])
-        if (!team || !isTeamMember(team, session.user.id)) {
+        const [team] = await Promise.all([getTeamById(teamMatch[1]), syncTeamPrices()])
+        if (!team || (team.ownerId !== uid && !isTeamMember(team, uid))) {
           return sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Team not found' } })
         }
         const memberIds = team.members.map((member: any) => member.telegramId)

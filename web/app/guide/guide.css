@@ -1,0 +1,102 @@
+.handbook .searchbox {
+  background: #101010;
+  margin-bottom: 12px;
+}
+.handbook nav > :is(a,button) {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.handbook nav > :is(a,button) > span:first-child {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #0e0e0e;
+  color: #e4e4e4;
+}
+.handbook strong { font-size: 16px }
+.handbook small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.handbook nav > :is(a,button) > svg { color: var(--muted) }
+.handbook nav > :is(a,button):is(:hover, :focus-visible) :is(strong, svg),
+.reading-grid nav a:is(:hover, :focus-visible) { color: var(--accent) }
+.handbook > .textlink { margin-top: 22px }
+.reader h1 {
+  font: 400 clamp(23px, 3vw, 36px)/1.18 Days, sans-serif;
+  letter-spacing: -.035em;
+  text-wrap: balance;
+  hyphens: auto;
+}
+.reader > p { color: var(--muted); margin: 10px 0 30px }
+.reading-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(210px, 20vw, 260px);
+  align-items: start;
+  gap: 32px;
+}
+.reading-grid nav {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: 38px;
+  display: grid;
+  gap: 12px;
+  border-left: 1px solid var(--line);
+  padding-left: 20px;
+}
+.reading-grid nav strong { color: var(--accent) }
+.reading-grid nav a { color: #cdcdce }
+.reading-grid article { min-width: 0; padding: clamp(18px, 3vw, 40px) }
+.reading-grid section {
+  margin-bottom: 28px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.reading-grid h2 {
+  font: 700 clamp(19px, 2vw, 23px)/1.28 Montserrat, sans-serif;
+  text-transform: none;
+}
+.reading-grid section:target h2 { color: var(--accent) }
+.reading-grid p { font-size: 16px; line-height: 1.7; color: #d3d3d4; margin-top: 14px }
+.guide-text { font-size: 16px; line-height: 1.7; color: #d3d3d4; overflow-wrap: anywhere }
+.guide-text > div { margin-top: 16px }
+.guide-picture { display: block; margin: 14px 0 30px; text-align: center }
+.guide-picture:last-child { margin-bottom: 0 }
+.guide-picture .media-thumb { overflow: hidden; border-radius: 14px; border: 1px solid #ffffff17; background: #0a0a0b }
+.guide-picture .media-thumb img { display: block; width: 100%; height: auto; max-height: 440px; object-fit: contain }
+.guide-picture > span { display: block; margin-top: 8px; color: var(--muted); font-size: 13px }
+.media-viewer[data-guide] .viewer-content { --available: calc(100dvh - 120px); max-width: 1440px }
+.media-viewer[data-guide] .viewer-close { background: #29292bea; border: 1px solid #ffffff30 }
+@media (prefers-reduced-motion: no-preference) {
+  .media-viewer[data-guide][data-state=open] .viewer-content { animation: guide-open .2s ease-out }
+  @keyframes guide-open { from { opacity: 0; scale: .96 } }
+}
+.reading-grid footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px }
+.reading-grid footer .backlink { margin: 0 }
+.reading-grid article > button { margin-bottom: 22px }
+@media (max-width: 1060px) {
+  .reading-grid { grid-template-columns: minmax(0, 1fr); gap: 22px }
+  .reading-grid nav { grid-column: 1; position: static; gap: 8px; padding-left: 14px }
+  .reading-grid nav a { padding-block: 4px }
+}
+@media (max-width: 600px) {
+  .handbook nav > :is(a,button) { gap: 11px }
+  .handbook strong { font-size: 14px }
+  .handbook small { font-size: 12px }
+  .handbook nav > :is(a,button) > span:first-child { width: 36px; height: 36px }
+  .reading-grid p { font-size: 15px }
+  .guide-text { font-size: 15px }
+  .guide-picture { margin-inline: -9px }
+  .reader > p { margin-bottom: 20px }
+}

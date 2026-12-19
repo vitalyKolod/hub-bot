@@ -1,0 +1,35 @@
+.guide-editor .letter-stage, .guide-editor .letter-fields { min-width: 0 }
+.guide-editor .letter-stage { background: #0c0c0e }
+.guide-editor .letter-stage .between { flex: none }
+.guide-preview {
+  width: 100%;
+  overflow: auto;
+  padding: 22px;
+  border: 1px solid var(--edge);
+  background: var(--surface);
+  border-radius: 16px;
+  scrollbar-width: thin;
+}
+.guide-preview[data-mobile=true] { max-width: 350px; padding: 16px }
+.guide-preview h2 { font-size: 21px; text-transform: none; margin-bottom: 6px }
+.guide-preview h3 { font-weight: 700; font-size: 19px; margin-top: 26px }
+.guide-preview .guide-text { font-size: 15px }
+.guide-tabs { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto }
+.guide-tabs button {
+  display: inline-flex;
+  align-items: center;
+  text-align: left;
+  border-radius: 9px;
+  background: #252527;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 10px;
+  gap: 4px;
+}
+.guide-tabs button[aria-pressed=true] { background: #ff812e1c; color: var(--hot) }
+.guide-editor button:disabled { opacity: .45 }
+.guide-editor .letter-body { max-height: min(45dvh, 500px) }
+@media (max-width: 850px) {
+  .guide-editor .letter-stage { max-height: 80dvh }
+  .guide-editor .letter-head .accent-button { width: fit-content }
+}
