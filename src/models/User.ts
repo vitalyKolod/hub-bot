@@ -21,7 +21,7 @@ const userSchema = new mongoose.Schema(
     crmSidebar: { type: [sidebarRow], default: undefined },
     completedLessons: { type: [String], default: undefined },
     favoritePacks: { type: [String], default: undefined },
-    featureVotes: { library: Boolean, learning: Boolean },
+    featureVotes: { library: Boolean, learning: Boolean, forum: Boolean },
 
     username: String,
 

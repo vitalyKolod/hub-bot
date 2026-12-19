@@ -136,6 +136,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
             .map(field => ({ [field + '.0']: { $exists: true } })),
           { 'featureVotes.library': { $type: 'bool' } },
           { 'featureVotes.learning': { $type: 'bool' } },
+          { 'featureVotes.forum': { $type: 'bool' } },
         ],
       }),
     ]) : [[], []]

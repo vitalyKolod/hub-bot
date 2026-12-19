@@ -1,4 +1,5 @@
 'use client'
+import { FeaturePoll } from './feature-preview'
 import { GraduationCap, Layers, MessagesSquare } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { NoticeCover } from './notice-card'
@@ -35,6 +36,7 @@ export function ComingSoon({ section }: { section: 'learning' | 'library' | 'for
         <small>Раздел в разработке</small>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
+        <FeaturePoll feature={section} />
         <button className="accent-button" onClick={home}>На главную</button>
       </DialogContent>
     </Dialog>

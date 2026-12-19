@@ -688,11 +688,24 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       if (request.method !== 'GET') return methodNotAllowed(response, ['GET'])
 
+      const poll = /^\/api\/feature-votes\/(library|learning|forum)$/.exec(path)
+      if (poll) {
+        const field = '$featureVotes.' + poll[1]
+        const [result] = await UserModel.aggregate([{ $group: {
+          _id: null,
+          yes: { $sum: { $cond: [{ $eq: [field, true] }, 1, 0] } },
+          no: { $sum: { $cond: [{ $eq: [field, false] }, 1, 0] } },
+          vote: { $max: { $cond: [{ $eq: ['$telegramId', uid] }, field, null] } },
+        } }])
+        return sendJson(response, 200, { data: {
+          yes: result?.yes ?? 0, no: result?.no ?? 0, vote: result?.vote ?? null,
+        } })
+      }
       if (path === '/api/admin/feature-votes') {
         if (!adminRequired('overview.view')) return
         const [totals] = await UserModel.aggregate([{ $group: {
           _id: null,
-          ...Object.fromEntries(['library', 'learning'].flatMap(feature =>
+          ...Object.fromEntries(['library', 'learning', 'forum'].flatMap(feature =>
             [true, false].map(vote => [feature + (vote ? 'Yes' : 'No'),
               { $sum: { $cond: [{ $eq: ['$featureVotes.' + feature, vote] }, 1, 0] } }]))),
         } }])

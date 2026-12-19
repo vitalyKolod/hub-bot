@@ -5,3 +5,41 @@
 .coming-soon[data-section='forum'],
 .coming-soon[data-section='library'] { --glow: #c6a0fa; }
 .coming-soon[data-section='learning'] { --glow: #ff994f; }
+
+.section-poll {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 10px;
+  margin-top: 5px;
+  padding-top: 16px;
+  border-top: 1px solid #ffffff16;
+  font-size: 14px;
+}
+.section-poll strong { grid-column: 1 / -1; }
+.section-poll button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 13px;
+  background: #232325;
+  border: 1px solid #ffffff13;
+  font-weight: 650;
+  transition: background-color .15s, border-color .15s;
+}
+.section-poll button span {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  opacity: .8;
+}
+.section-poll button:active { background: #333336; }
+.section-poll button[aria-pressed='true'] {
+  color: var(--glow);
+  border-color: var(--glow);
+  background: color-mix(in srgb, var(--glow) 12%, transparent);
+}
+.section-poll button[aria-pressed='true'] svg { fill: currentColor; }
+@media (max-height: 560px) {
+  .coming-soon .notice-cover { height: 84px; }
+}

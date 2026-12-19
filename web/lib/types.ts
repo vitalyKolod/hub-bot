@@ -10,7 +10,7 @@ export type User = {
   crmSidebar?: SidebarRow[]
   shortcuts?: string[]
   crmShortcuts?: string[]
-  featureVotes?: { library?: boolean; learning?: boolean }
+  featureVotes?: { library?: boolean; learning?: boolean; forum?: boolean }
   communityUrl: string
   permissions: string[]
   canReadLogs: boolean
