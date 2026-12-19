@@ -181,7 +181,7 @@ function PaymentRow({ p, admin, remember }: { p: Payment; admin: boolean; rememb
   const path = '/api/admin/payments/' + p.id
   return (
     <article id={'payment-' + p.id} className={admin ? 'card panel stack crm-payment' : 'card panel stack'}>
-      <div className={admin ? 'payment-head' : 'row flex-wrap'}>
+      <div className={admin ? 'payment-head' : 'row receipt-row'}>
         <ProductLogo id={p.productId} />
         <div className="grow">
           <strong>{p.productName}</strong>
@@ -219,7 +219,7 @@ function PaymentRow({ p, admin, remember }: { p: Payment; admin: boolean; rememb
             />
           </div>
         )}
-        <div className={admin ? 'payment-total' : 'contents'}>
+        <div className={admin ? 'payment-total' : 'payment-result'}>
           <strong>
             {p.amount} {p.currency === 'rub' ? '₽' : '$'}
           </strong>
