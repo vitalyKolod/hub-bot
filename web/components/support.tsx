@@ -362,7 +362,31 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
   const end = useAction()
   const list = tickets.data?.items || []
   return (
-    <div className={admin ? 'stack' : 'dashboard ticket-home'}>
+    <div className={admin ? 'stack' : 'grid2 ticket-home'}>
+      {!admin && (
+        <div className="card panel stack">
+          {!tickets.data ? <div className="skeleton h-32" /> : open ? (
+            <>
+              <Link className="accent-button" href={'/support/' + open + (consultation ? '?consultation=1' : '')}>
+                Продолжить диалог
+              </Link>
+              <Confirm title="Завершить текущий диалог?" description="Переписка останется в истории. Откроется форма нового обращения."
+                run={() => end.mutate({ path: base(false) + '/' + open + '/close' })}>
+                <button className="secondary-button" disabled={end.isPending}>Новое обращение</button>
+              </Confirm>
+            </>
+          ) : topics.data ? (
+            <NewTicket key={String(consultation)} consultation={consultation} topics={topics.data} go={(id) => router.push('/support/' + id)} />
+          ) : topics.error ? (
+            <ErrorState retry={topics.refetch} />
+          ) : (
+            <div className="skeleton h-32" />
+          )}
+          <a className="textlink" href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">
+            Написать разработчику
+          </a>
+        </div>
+      )}
       <section className="card panel">
         <h2>
           <MessageCircle />
@@ -410,33 +434,6 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
         )}
       {pagination}
       </section>
-      {!admin && (
-        <div className="card panel stack">
-          {!tickets.data ? <div className="skeleton h-32" /> : open ? (
-            <>
-              <Link className="accent-button" href={'/support/' + open + (consultation ? '?consultation=1' : '')}>
-                Продолжить диалог
-              </Link>
-              <Confirm title="Завершить текущий диалог?" description="Переписка останется в истории. Откроется форма нового обращения."
-                run={() => end.mutate({ path: base(false) + '/' + open + '/close' })}>
-                <button className="secondary-button" disabled={end.isPending}>Новое обращение</button>
-              </Confirm>
-            </>
-          ) : topics.data ? (
-            <NewTicket key={String(consultation)} consultation={consultation} topics={topics.data} go={(id) => router.push('/support/' + id)} />
-          ) : topics.error ? (
-            <ErrorState retry={topics.refetch} />
-          ) : (
-            <div className="skeleton h-32" />
-          )}
-          <Link className="secondary-button" href="/guide">
-            Инструкции
-          </Link>
-          <a className="textlink" href="https://t.me/vitaly_kolodchenko" target="_blank" rel="noreferrer">
-            Написать разработчику
-          </a>
-        </div>
-      )}
     </div>
   )
 }
