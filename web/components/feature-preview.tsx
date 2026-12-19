@@ -1,52 +1,66 @@
 'use client'
-import { GraduationCap, LibraryBig } from 'lucide-react'
-import { Heading } from './dashboard'
-import { useAction, useData, useHub } from '@/lib/data'
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ThumbsDown, ThumbsUp } from 'lucide-react'
+import { api } from '@/lib/api'
+import { post, useHub } from '@/lib/data'
+import { useToast } from './toast'
 
-export function FeaturePreview({ feature }: { feature: 'library' | 'learning' }) {
+type Poll = { yes: number; no: number; vote: boolean | null }
+
+function withVote(poll: Poll, vote: boolean): Poll {
+  if (poll.vote === vote) return poll
+  return {
+    yes: poll.yes + Number(vote) - Number(poll.vote === true),
+    no: poll.no + Number(!vote) - Number(poll.vote === false),
+    vote,
+  }
+}
+
+export function FeaturePoll({ feature }: { feature: 'library' | 'learning' | 'forum' }) {
   const { me } = useHub()
-  const library = feature === 'library'
-  const Icon = library ? LibraryBig : GraduationCap
-  const vote = me.featureVotes?.[feature]
-  const totals = useData<Record<string, number>>('/api/admin/feature-votes', 60000, me.permissions.includes('overview.view'))
-  const action = useAction()
-  return <main className="page">
-    <Heading title={library ? 'Библиотека контента' : 'Обучение'} tools={false} />
-    <article className="card panel feature-preview">
-      <Icon size={34} />
-      <h2>Раздел находится в разработке</h2>
-      {library ? <>
-        <p>Здесь соберём весь контент из твоих подписок. Всё как в чатах Telegram, только в одном месте.</p>
-        <strong>Что можно будет делать</strong>
-        <ul>
-          <li>Просматривать доступный контент для экранов.</li>
-          <li>Отправлять участникам запросы на загрузку паков.</li>
-          <li>Сохранять паки в избранное с телефона.</li>
-          <li>Скачивать контент с компьютера.</li>
-        </ul>
-      </> : <>
-        <p>Здесь ты сможешь записаться на индивидуальную консультацию по организации медиаслужения в твоей церкви.</p>
-        <p>В видеоуроках разберём функции программ, с которыми ты работаешь.</p>
-      </>}
-      <div className="feature-poll">
-        <strong>Было бы полезно?</strong>
-        <div className="poll-actions">
-          {[true, false].map(value => {
-            const label = value ? 'Да' : 'Нет'
-            const count = me.permissions.includes('overview.view') && totals.data
-              ? totals.data[feature + (value ? 'Yes' : 'No')] ?? 0
-              : undefined
-            return <button key={label} aria-pressed={vote === value}
-              aria-label={count === undefined ? label : label + ', голосов ' + count}
-              disabled={action.isPending}
-              onClick={() => vote !== value && action.mutate({ path: '/api/me/vote', body: { feature, vote: value } })}>
-              <span aria-hidden>{value ? '👍' : '👎'}</span>
-              {count !== undefined && count.toLocaleString('ru-RU')}
-            </button>
-          })}
-        </div>
-      </div>
-      <small aria-live="polite">{action.isPending ? 'Сохраняем…' : vote !== undefined && 'Спасибо! Голос можно изменить.'}</small>
-    </article>
-  </main>
+  const toast = useToast()
+  const client = useQueryClient()
+  const path = '/api/feature-votes/' + feature
+  const key = [path, me.telegramId]
+  const poll = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => api<Poll>(path, { signal }),
+    refetchInterval: 60000,
+  })
+
+  // Serialize writes per person and section, but always show the last tap.
+  const pending = useMutationState({
+    filters: { mutationKey: key, status: 'pending' },
+    select: mutation => mutation.state.variables as boolean,
+  })
+  const save = useMutation({
+    mutationKey: key,
+    scope: { id: key.join(':') },
+    mutationFn: (vote: boolean) => post('/api/me/vote', { feature, vote }),
+    onSuccess: async (_, vote) => {
+      await client.cancelQueries({ queryKey: key })
+      client.setQueryData<Poll>(key, old => old && withVote(old, vote))
+    },
+    onSettled: (_, error) => {
+      if (client.isMutating({ mutationKey: key }) !== 1) return
+      if (error) toast('Не удалось сохранить голос. Попробуй ещё раз.')
+      void client.invalidateQueries({ queryKey: key })
+    },
+  })
+  const last = pending.at(-1)
+  const result = poll.data && last !== undefined ? withVote(poll.data, last) : poll.data
+  const selected = result ? result.vote : last ?? me.featureVotes?.[feature]
+
+  return <div className="section-poll" role="group" aria-labelledby="poll-title">
+    <strong id="poll-title">Тебе интересен этот раздел?</strong>
+    {[true, false].map(vote => {
+      const Icon = vote ? ThumbsUp : ThumbsDown
+      return <button key={String(vote)} type="button" aria-pressed={selected === vote}
+        onClick={() => { if (selected !== vote) save.mutate(vote) }}>
+        <Icon size={18} aria-hidden="true" />
+        {vote ? 'Да' : 'Нет'}
+        <span aria-live="polite">{result ? (vote ? result.yes : result.no) : '—'}</span>
+      </button>
+    })}
+  </div>
 }

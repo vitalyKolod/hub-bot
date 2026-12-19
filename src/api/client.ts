@@ -70,7 +70,7 @@ export async function clientAction(
       update = { shortcuts: items }
     } else {
       const { feature, vote } = body
-      if ((feature !== 'library' && feature !== 'learning') || typeof vote !== 'boolean')
+      if ((feature !== 'library' && feature !== 'learning' && feature !== 'forum') || typeof vote !== 'boolean')
         throw new WebError('Проверь голос')
       update = { ['featureVotes.' + feature]: vote }
     }

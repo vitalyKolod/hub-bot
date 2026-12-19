@@ -92,6 +92,17 @@ test('paid membership, targeted invitations, team access and support badges acro
     assert.equal(response.status, expected, path + ' ' + JSON.stringify(json.error))
     return json.data
   }
+  for (const feature of ['library', 'learning', 'forum']) {
+    const poll = 'feature-votes/' + feature
+    assert.deepEqual(await call(member, poll), { yes: 0, no: 0, vote: null })
+    await call(member, 'me/vote', { feature, vote: true, telegramId: owner })
+    await call(member, 'me/vote', { feature, vote: true })
+    assert.deepEqual(await call(owner, poll), { yes: 1, no: 0, vote: null })
+    await call(owner, 'me/vote', { feature, vote: true })
+    await call(member, 'me/vote', { feature, vote: false })
+    assert.deepEqual(await call(member, poll), { yes: 1, no: 1, vote: false })
+    assert.deepEqual(await call(owner, poll), { yes: 1, no: 1, vote: true })
+  }
   const invites = 'teams/' + team.id + '/invites'
   const pay = async () => PaymentModel.create({ teamId: team.id, userId: owner, productId: 'add_member',
     amount: 100, currency: 'rub', paymentMethod: 'demo', operation: 'purchase',
