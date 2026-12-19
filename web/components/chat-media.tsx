@@ -114,12 +114,13 @@ export function MessageMedia({ path, type, name, mime, caption }: {
   return <MediaViewer kind={kind} src={src} name={name} caption={caption} fail={() => setFailed(true)} />
 }
 
-function MediaViewer({ kind, src, name, caption, fail }: {
+export function MediaViewer({ kind, src, name, caption, fail, guide }: {
+  guide?: boolean
   kind: 'image' | 'video'
   src: string
   name: string
   caption?: string | null
-  fail: () => void
+  fail?: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -136,13 +137,13 @@ function MediaViewer({ kind, src, name, caption, fail }: {
     setHidden(false)
     gesture.current = null
   }}>
-    <Viewer.Trigger className="media-thumb" aria-label={'Открыть ' + titles[kind].toLowerCase()}>
+    <Viewer.Trigger className="media-thumb" aria-label={guide ? 'Увеличить — ' + name : 'Открыть ' + titles[kind].toLowerCase()}>
       {kind === 'image' ? <Image unoptimized width={340} height={260} src={src} alt={name} onError={fail} />
         : <><video muted playsInline preload="metadata" src={src} onError={fail} /><span><Play size={22} fill="currentColor" /></span></>}
     </Viewer.Trigger>
     <Viewer.Portal>
       <Viewer.Overlay className="viewer-shade" />
-      <Viewer.Content className="media-viewer" aria-describedby={undefined} data-hidden={hidden || undefined}
+      <Viewer.Content className="media-viewer" data-guide={guide} aria-describedby={undefined} data-hidden={hidden || undefined}
         onClick={e => {
           if (e.target === e.currentTarget) setOpen(false)
           else if ((e.target as Element).tagName === 'IMG') setHidden(value => !value)
@@ -178,12 +179,12 @@ function MediaViewer({ kind, src, name, caption, fail }: {
                 const img = e.currentTarget
                 img.style.setProperty('--ratio', String(img.naturalWidth / img.naturalHeight))
               }} />
-          : <ChatVideo viewer src={src} fail={fail} />}
+          : <ChatVideo viewer src={src} fail={fail!} />}
         <Viewer.Close className="viewer-control viewer-close" aria-label="Закрыть"><X /></Viewer.Close>
         {caption && <p className="viewer-caption">{caption}</p>}
-        <a className="viewer-control viewer-download" href={src} download={name} aria-label="Скачать оригинал">
+        {!guide && <a className="viewer-control viewer-download" href={src} download={name} aria-label="Скачать оригинал">
           <Download size={21} />
-        </a>
+        </a>}
       </Viewer.Content>
     </Viewer.Portal>
   </Viewer.Root>

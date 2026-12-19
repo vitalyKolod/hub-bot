@@ -47,7 +47,7 @@ export function CartAction({ product, compact = false }: { product: Product; com
 export function ProductPay({ product, sub }: { product: Product; sub?: Subscription }) {
   const { team, openCart, busyProducts } = useHub()
   if (team?.viewerRole !== 'owner' || !product.cartable) return null
-  const pending = sub?.status === 'pending'
+  const pending = sub?.status === 'pending' || sub?.renewalPending
   const label = sub?.status === 'active' ? 'Продлить подписку' : sub?.status === 'expired' ? 'Восстановить' : 'Купить'
   // A product already in the cart must be submitted via the cart workflow.
   if (!pending && team.cart.some((item) => item.product === product.id))
@@ -74,7 +74,7 @@ export function ProductPay({ product, sub }: { product: Product; sub?: Subscript
 export function ProductCard({ product: p, sub }: { product: Product; sub?: Subscription }) {
   const { team } = useHub()
   const active = sub?.status === 'active',
-    pending = sub?.status === 'pending'
+    pending = sub?.status === 'pending' || sub?.renewalPending
   const available = p.cartable && !pending && (!active || (sub.daysLeft ?? Infinity) <= 14)
   const buy = p.cartable && team?.viewerRole === 'owner' && !active
   const href = p.id === 'other' ? '/support' : '/catalog/' + p.id

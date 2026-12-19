@@ -7,26 +7,31 @@ import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
 import { DEVICE_ICON, listFlowDevices } from '../services/proPresenterDevice.service.js'
 import { propData } from '../services/teamFlows.js'
 import { UserModel } from '../models/User.js'
-import { getProduct } from '../config/products.js'
+import { compareSubscriptions, getProduct } from '../config/products.js'
 import { createProtectedChatInvite } from '../services/groupJoinAccess.service.js'
 
-const PRODUCTS = [
+const contentProducts = [
   { id: 'procontent', name: 'ProContent', icon: '5251299351375937406' },
   { id: 'cmg', name: 'Church Motion Graphics', icon: '5310127020213043624' },
   { id: 'sunday_screens', name: 'Sunday Screens', icon: '5291749654017381020' },
   { id: 'cgs', name: 'Church Goods Studio', icon: '5190419001703963847' },
   { id: 'storyloops', name: 'Story Loop', icon: '5190877553887323413' },
 ] as const
+const sortedContent = () => [...contentProducts].sort((a, b) => compareSubscriptions(a.id, b.id))
 type Subscription = { status?: string; expiresAt?: Date | null; meta?: any } | undefined
-type Payment = { status?: string; rejectionReason?: string | null } | undefined
+type Payment = { operation?: string; status?: string; rejectionReason?: string | null } | undefined
 
+const checking = (payment: Payment) => payment?.status === 'pending' || payment?.status === 'processing'
+const renewing = (payment: Payment) => payment?.operation === 'renewal' && checking(payment)
 const active = (sub: Subscription) => sub?.status === 'active' && !!sub.expiresAt && new Date(sub.expiresAt).getTime() > Date.now()
 const days = (date?: Date | null) => date ? Math.max(0, Math.ceil((new Date(date).getTime() - Date.now()) / 86_400_000)) : 0
 const dateText = (date?: Date | null) => date ? new Date(date).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
 function status(sub: Subscription, payment?: Payment) {
   if (active(sub)) return '✅ Активна'
-  if (payment?.status === 'pending' || sub?.status === 'pending') return '⏳ На проверке'
+  if (checking(payment)) return '⏳ На проверке'
   if (payment?.status === 'rejected') return '❌ Оплата отклонена'
+  if (sub?.status === 'pending') return '⏳ На проверке'
+  if (sub?.status === 'rejected') return '❌ Оплата отклонена'
   if (sub?.status === 'expired' || sub?.status === 'active') return '❌ Подписка закончилась'
   return '❌ Нет'
 }
@@ -39,7 +44,7 @@ function productLine(name: string, icon: string, sub: Subscription, payment?: Pa
   if (active(sub)) {
     text = text.plain(`\n┗ Осталось: ${days(sub?.expiresAt)} дн.`)
     if (detailed) text = text.plain(`\n┗ До: ${dateText(sub?.expiresAt)}`)
-    if (payment?.status === 'pending') text = text.plain('\n┗ Продление: ⏳ На проверке')
+    if (renewing(payment)) text = text.plain('\n┗ Продление: ⏳ На проверке')
   } else if (detailed && payment?.status === 'rejected' && payment.rejectionReason) text = text.plain(`\n┗ Причина: ${payment.rejectionReason}`)
   return text
 }
@@ -66,9 +71,11 @@ export async function teamScreen(userId: number, input: string | { teamId: strin
   const { nextExpiry } = await propData(teamId, prop)
   let propQuote = new FormattedString('').emoji('🎬', '5251272469175631339').plain(' ProPresenter\n┗ Статус: ').bold(nextExpiry ? '✅ Активна' : status(prop, byProduct.get('propresenter')))
   if (nextExpiry) propQuote = propQuote.plain(`\n┗ Осталось: ${days(nextExpiry)} дн.`)
-  const activeContentCount = PRODUCTS.filter(product => active(team.subscriptions.get(product.id))).length
-  let contentQuote = new FormattedString('').emoji('🖥', '5373330964372004748').plain(' Контент для экранов\n\n').bold(`Подписок ${activeContentCount}/${PRODUCTS.length}\n`)
-  for (const product of PRODUCTS) contentQuote = contentQuote.plain('\n').concat(productLine(product.name, product.icon, team.subscriptions.get(product.id), byProduct.get(product.id))).plain('\n')
+  if (nextExpiry && renewing(byProduct.get('propresenter'))) propQuote = propQuote.plain('\n┗ Продление: ⏳ На проверке')
+  const products = sortedContent()
+  const activeContentCount = products.filter(product => active(team.subscriptions.get(product.id))).length
+  let contentQuote = new FormattedString('').emoji('🖥', '5373330964372004748').plain(' Контент для экранов\n\n').bold(`Подписок ${activeContentCount}/${products.length}\n`)
+  for (const product of products) contentQuote = contentQuote.plain('\n').concat(productLine(product.name, product.icon, team.subscriptions.get(product.id), byProduct.get(product.id))).plain('\n')
   const message = header(team.name).bold('⛪ ПОДПИСКИ\n\n').expandableBlockquote(propQuote).plain('\n\n━━━━━━━━━━━━━━\n').expandableBlockquote(contentQuote).plain('\n━━━━━━━━━━━━━━\n').bold('👑 Администратор команды\n').plain(`${owner?.fio || 'Не найден'}${team.ownerId === userId ? ' (ВЫ)' : ''}\n━━━━━━━━━━━━━━\n`).bold('Состав команды:\n').bold(`👥 Участников: ${team.members.length}`)
   const kb = new InlineKeyboard()
   kb.text('ProPresenter', packCb({ a: 'open', s: 'team_propresenter', p: teamId })).icon('5251272469175631339').row()
@@ -116,6 +123,7 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
   const hasActiveFlow = [...expiryByFlow.values()].some(date => date && new Date(date).getTime() > Date.now()) || (active(prop) && !!meta?.flowNumber)
   let quote = new FormattedString('').emoji('🎬', '5251272469175631339').plain(' ProPresenter\n┗ Статус: ').bold(nextExpiry ? '✅ Активна' : status(prop, byProduct.get('propresenter')))
   if (nextExpiry) quote = quote.plain(`\n┗ Осталось: ${days(nextExpiry)} дн.`)
+  if (nextExpiry && renewing(byProduct.get('propresenter'))) quote = quote.plain('\n┗ Продление: ⏳ На проверке')
   if (streams.length) {
     for (const stream of [...streams].sort((a, b) => a.flowNumber - b.flowNumber).slice(0, 5)) {
       quote = quote.plain(`\n┗ Поток №${stream.flowNumber}`)
@@ -148,17 +156,18 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
 
 export async function teamContentScreen(userId: number, teamId: string, ctx?: { api: any }): Promise<ScreenView> {
   const { team, byProduct } = await data(teamId, userId)
-  const activeContentCount = PRODUCTS.filter(product => active(team.subscriptions.get(product.id))).length
-  let quote = new FormattedString('').emoji('🖥', '5373330964372004748').plain(' Контент для экранов\n\n').bold(`Подписок ${activeContentCount}/${PRODUCTS.length}\n`)
-  for (const product of PRODUCTS) quote = quote.plain('\n').concat(productLine(product.name, product.icon, team.subscriptions.get(product.id), byProduct.get(product.id), true)).plain('\n')
+  const products = sortedContent()
+  const activeContentCount = products.filter(product => active(team.subscriptions.get(product.id))).length
+  let quote = new FormattedString('').emoji('🖥', '5373330964372004748').plain(' Контент для экранов\n\n').bold(`Подписок ${activeContentCount}/${products.length}\n`)
+  for (const product of products) quote = quote.plain('\n').concat(productLine(product.name, product.icon, team.subscriptions.get(product.id), byProduct.get(product.id), true)).plain('\n')
   const message = header(team.name).expandableBlockquote(quote)
   const kb = new InlineKeyboard()
-  for (const product of PRODUCTS) if (active(team.subscriptions.get(product.id)) && ctx) {
+  for (const product of products) if (active(team.subscriptions.get(product.id)) && ctx) {
     const invite = await createProtectedChatInvite(ctx.api, product.id, userId, true).catch(() => null)
     if (invite) kb.url(`Чат — ${product.name}`, invite.invite_link).icon(product.icon).row()
   }
   if (team.ownerId === userId) {
-    for (const product of PRODUCTS) if (shouldShowRenewal(team.subscriptions.get(product.id))) {
+    for (const product of products) if (!checking(byProduct.get(product.id)) && shouldShowRenewal(team.subscriptions.get(product.id))) {
       kb.text(`Продлить ${getProduct(product.id)?.name || product.name}`, packCb({ a: 'open', s: product.id, p: teamId })).icon('5346321684574003384').row()
     }
     kb.text('ДОБАВИТЬ ПОДПИСКУ', packCb({ a: 'open', s: 'content_menu', p: teamId })).icon('5397916757333654639').row()

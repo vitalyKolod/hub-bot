@@ -29,3 +29,26 @@ test('incomplete registration prevents joining even with an existing invite', as
   t.mock.method(UserModel, 'exists', async () => null)
   await assert.rejects(addMemberToTeam('team', 123), /регистрацию/)
 })
+
+test('a stale Telegram wait button can reach the last confirmation only after the delay', async t => {
+  const { confirmTeamDeletion } = await import('../src/handlers/teamDeletion.js')
+  let now = 0
+  t.mock.method(Date, 'now', () => now)
+  const key = deletionKey('bot', false, 42, 'example')
+  const token = startDeletion(key)
+  const messages: string[] = []
+  const ctx = {
+    from: { id: 42 },
+    answerCallbackQuery: async ({ text }: { text: string }) => messages.push(text),
+    editMessageCaption: async ({ caption }: { caption: string }) => messages.push(caption),
+  }
+  const unexpected = async () => assert.fail('Unexpected deletion or cancellation')
+  const tap = () => confirmTeamDeletion(ctx as any, 'example', 'Тест', false, 'wait', token, unexpected, unexpected)
+  await tap()
+  assert.match(messages[0], /Подождите/)
+  now += 5000
+  await tap()
+  assert.match(messages[1], /последнее подтверждение/)
+  await tap()
+  assert.match(messages[2], /устарело/)
+})

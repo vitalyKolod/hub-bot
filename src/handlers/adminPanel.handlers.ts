@@ -12,7 +12,7 @@ import { isAdmin } from '../config/admin.js'
 import {
   describeRole, sectionLabels, optionalSections, disableAdminAccess, isAdmin as hasAdminAccess,
   canManageTarget, getAdminAccess, hasAdminPermission, isSuperAdmin, listAdminAccess, requireAdminPermission,
-  setAdminPermission, upsertAdminAccess,
+  restoreAdminAccess, setAdminPermission, upsertAdminAccess,
 } from '../services/adminAccess.service.js'
 import {
   ADMIN_ROLE_META,
@@ -445,7 +445,7 @@ async function showAdminAccessCard(ctx: Context, telegramId: number) {
     rows: [
       { label: 'Telegram ID', value: String(telegramId) },
       { label: 'Username', value: user?.username ? '@' + user.username.replace(/^@/, '') : '—' },
-      { label: 'Роль', value: role.label, menu: editable, callback: editable ? apCb('admin', telegramId, 'roles') : undefined },
+      { label: 'Роль', value: role.label, menu: editable && access.active, callback: editable && access.active ? apCb('admin', telegramId, 'roles') : undefined },
       { label: 'Статус', value: status },
       { label: 'Доступ', value: role.description },
       ...(role.extra.length ? [{ label: 'Дополнительно', value: role.extra.join(', ') }] : []),
@@ -454,8 +454,13 @@ async function showAdminAccessCard(ctx: Context, telegramId: number) {
   const kb = new InlineKeyboard()
   if (editable && access.active && optionalSections[access.role]) kb.text('🔐 Права доступа', apCb('admin', telegramId, 'rights')).row()
   if (editable) {
-    kb.text('🔄 Изменить роль', apCb('admin', telegramId, 'roles')).row()
-    if (!web || access.active) kb.text('🚫 Отключить доступ', apCb('admin', telegramId, 'disable')).row()
+    if (access.active) {
+      kb.text('🔄 Изменить роль', apCb('admin', telegramId, 'roles')).row()
+      kb.text('🚫 Отключить доступ', apCb('admin', telegramId, 'disable')).row()
+    } else {
+      kb.text('✅ Восстановить доступ', apCb('admin', telegramId, 'restore')).row()
+    }
+    kb.text('🗑️ Удалить из сотрудников', apCb('admin', telegramId, web ? 'remove' : 'confirmremove')).row()
   }
   kb.text('← Назад', apCb('admins'))
   let text = new FormattedString('').emoji(meta.fallbackEmoji, meta.customEmojiId).plain(` ${role.label.toUpperCase()}\n\n`)
@@ -1695,7 +1700,7 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
         } else if (rest[1] === 'roles') {
           await showAdminRolePicker(ctx, telegramId)
         } else if (rest[1] === 'setrole') {
-          await upsertAdminAccess({ telegramId, role: rest[2] as AdminRole, permissions: [], actorId: ctx.from!.id })
+          await upsertAdminAccess({ telegramId, role: rest[2] as AdminRole, permissions: [], changeOnly: true, actorId: ctx.from!.id })
           await showAdminAccessCard(ctx, telegramId)
         } else if (rest[1] === 'rights') {
           await showAdminPermissions(ctx, telegramId)
@@ -1706,8 +1711,16 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
           const current = (await listAdminAccess()).find((item) => item.telegramId === telegramId)
           await setAdminPermission({ telegramId, permission, enabled: !current?.permissions.includes(permission), actorId: ctx.from!.id })
           await showAdminPermissions(ctx, telegramId)
-        } else if (rest[1] === 'disable') {
-          await disableAdminAccess(telegramId, ctx.from!.id)
+        } else if (rest[1] === 'restore') {
+          await restoreAdminAccess(telegramId, ctx.from!.id)
+          await showAdminAccessCard(ctx, telegramId)
+        } else if (rest[1] === 'confirmremove') {
+          const kb = new InlineKeyboard()
+            .text('Удалить', apCb('admin', telegramId, 'remove')).row()
+            .text('Отмена', apCb('admin', telegramId))
+          await render(ctx, `Убрать сотрудника с ID ${telegramId} из списка и закрыть доступ к CRM? Личный кабинет и команды сохранятся.`, kb, false)
+        } else if (rest[1] === 'disable' || rest[1] === 'remove') {
+          await disableAdminAccess(telegramId, ctx.from!.id, rest[1] === 'remove')
           await showAdmins(ctx)
         } else {
           await showAdminAccessCard(ctx, telegramId)

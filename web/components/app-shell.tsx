@@ -240,7 +240,8 @@ export function CartLink() {
   )
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
-  if (usePathname().startsWith('/telegram/')) return children
+  const path = usePathname()
+  if (path.startsWith('/telegram/') || path === '/privacy' || path === '/about') return children
   return <AuthenticatedShell>{children}</AuthenticatedShell>
 }
 function AuthenticatedShell({ children }: { children: React.ReactNode }) {
@@ -364,7 +365,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           </SheetContent>
         </Sheet>
         <div className="workspace">
-          {!crm && !teams.data && pathname !== '/forum' && pathname !== '/news' && !pathname.startsWith('/support') && pathname !== '/payments' ? (
+          {!crm && !teams.data && !pathname.startsWith('/guide') && pathname !== '/forum' && pathname !== '/news' && !pathname.startsWith('/support') && pathname !== '/payments' ? (
             teams.isLoading ? <PageSkeleton /> : <main className="page">
               <ErrorState message={teams.error?.message} retry={teams.refetch} />
             </main>

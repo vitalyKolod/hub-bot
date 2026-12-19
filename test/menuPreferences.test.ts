@@ -55,6 +55,9 @@ test('shortcuts and feedback belong to the authenticated user, totals require ad
   for (const invalid of [rows([...crm, '/admin/logs']), rows(cabinet), rows(crm.slice(1)), rows([...crm, '/admin']), rows(['', ...crm]),
     rows([...crm, '']), [{ path: '', label: ' ' }, ...rows(crm).slice(1)]])
     assert.equal((await request('admin/sidebar', { rows: invalid }, 10101)).status, 422)
+  const updatedCrm = [...crm, '/admin/guide']
+  assert.equal((await request('admin/sidebar', { rows: rows(updatedCrm) }, 10101)).status, 200)
+  assert.deepEqual((await (await request('me', undefined, 10101)).json()).data.crmSidebar, rows(updatedCrm))
   assert.equal((await request('admin/sidebar', { rows: rows(crm), telegramId: 20202 }, 10101)).status, 200)
   assert.equal((await request('me/sidebar', { rows: rows(cabinet) }, 10101)).status, 200)
   assert.equal((await adminMenu(['/admin/users'])).status, 200)

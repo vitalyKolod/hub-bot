@@ -253,7 +253,7 @@ export function getLatestPaymentStatesForTeam(teamId: string) {
   const rejectedSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   return PaymentModel.find({
     teamId,
-    $or: [{ status: 'pending' }, { status: 'rejected', rejectedAt: { $gte: rejectedSince } }],
+    $or: [{ status: { $in: ['pending', 'processing'] } }, { status: 'rejected', rejectedAt: { $gte: rejectedSince } }],
   }).sort({ createdAt: -1 })
 }
 

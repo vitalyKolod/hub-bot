@@ -141,3 +141,12 @@ export type Currency = 'rub' | 'usd'
 export function getProductPrice(product: ProductConfig, currency: Currency): number | null {
   return currency === 'rub' ? product.priceRub : product.priceUsd
 }
+
+// Both channels use the current catalogue price, independent of purchase date.
+export function compareSubscriptions(left: string, right: string) {
+  if (left === right) return 0
+  if (left === 'propresenter') return -1
+  if (right === 'propresenter') return 1
+  return (getProduct(right)?.priceRub ?? -1) - (getProduct(left)?.priceRub ?? -1)
+    || left.localeCompare(right)
+}

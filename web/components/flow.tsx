@@ -328,20 +328,23 @@ function AccessOption({
   const [role, ...person] = label.split(' · ')
   const developer = role === 'Разработчик'
   const revoke = label === 'Отключить доступ'
+  const remove = label === 'Удалить из сотрудников'
+  const restore = label === 'Восстановить доступ'
+  const confirmAccess = remove || restore || revoke
   const roleChange = step.rolePicker?.change
   const current = step.rolePicker?.current === label
   const button = (
     <button
       className={
-        revoke
+        revoke || remove
           ? 'secondary-button decline'
-          : label === 'Добавить' || label === 'Подтвердить'
+          : restore || label === 'Добавить' || label === 'Подтвердить'
             ? 'accent-button'
             : 'secondary-button'
       }
       disabled={pending || current}
       aria-pressed={step.rolePicker ? current : undefined}
-      onClick={revoke || roleChange ? undefined : run}
+      onClick={confirmAccess || roleChange ? undefined : run}
     >
       {info ? (
         <>
@@ -366,12 +369,14 @@ function AccessOption({
       ) : label}
     </button>
   )
-  if (revoke || (roleChange && !current))
+  if (confirmAccess || (roleChange && !current))
     return (
       <Confirm
-        title={revoke ? 'Отключить доступ к CRM?' : 'Назначить роль «' + label + '»?'}
+        title={remove ? 'Удалить из списка сотрудников?' : restore ? 'Восстановить доступ к CRM?' : revoke ? 'Отключить доступ к CRM?' : 'Назначить роль «' + label + '»?'}
         description={
-          revoke
+          remove ? 'Доступ к CRM и администрированию в Telegram закроется. Личный кабинет, команды и подписки сохранятся. Вернуть сотрудника можно через «Добавить».'
+          : restore ? 'Сотрудник снова получит прежнюю роль и дополнительные права в ХАБе и Telegram.'
+          : revoke
             ? 'Пользователь потеряет доступ к администрированию в ХАБ и Telegram.'
             : 'При смене роли индивидуальные права сбросятся. Изменения применятся в ХАБ и Telegram.'
         }

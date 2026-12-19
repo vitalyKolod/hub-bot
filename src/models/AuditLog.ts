@@ -50,6 +50,8 @@ export const AUDIT_LOG_TYPES = [
   'admin.role_changed',
   'admin.permission_changed',
   'admin.access_disabled',
+  'admin.access_restored',
+  'admin.access_removed',
   'propresenter.request_title_changed',
   'propresenter.request_removed',
   'propresenter.stream_created',

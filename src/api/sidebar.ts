@@ -7,7 +7,7 @@ const sections: Record<string, AdminPermission> = {
   '/admin/subscriptions': 'subscriptions.view', '/admin/payments': 'payments.view',
   '/admin/streams': 'streams.view', '/admin/requests': 'requests.view', '/admin/yandex': 'yandex.manage',
   '/admin/review': 'review.manage', '/admin/support': 'support.view', '/admin/library': 'library.manage',
-  '/admin/news': 'broadcasts.send', '/admin/lessons': 'tutorials.view',
+  '/admin/news': 'broadcasts.send', '/admin/guide': 'broadcasts.send', '/admin/lessons': 'tutorials.view',
 }
 export function crmPaths(access: ResolvedAdminAccess) {
   const paths = Object.keys(sections).filter(path => access.permissions.includes(sections[path]))
@@ -28,6 +28,9 @@ export function parseSidebar(rows: unknown, admin: boolean, access?: ResolvedAdm
       throw new WebError('Проверь видимость раздела')
     return { path: row.path as string, label: row.label.trim() as string, ...(row.hidden && { hidden: true }) }
   })
+  // Clients opened before the guide editor shipped still send their original menu.
+  // sidebarGroups merges new links into saved layouts on the next page load.
+  if (admin) remaining.delete('/admin/guide')
   if (remaining.size) throw new WebError('В меню должны остаться все разделы')
   return result
 }

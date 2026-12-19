@@ -75,7 +75,7 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
             )}
             {team.viewerRole !== 'owner' ? (
               <p className="muted">Оплатить подписку может администратор команды.</p>
-            ) : !p.cartable && sub?.status === 'pending' ? (
+            ) : !p.cartable && (sub?.status === 'pending' || sub?.renewalPending) ? (
               <Link href="/payments" className="textlink">
                 Платёж на проверке
               </Link>
@@ -86,12 +86,12 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
                 label={active ? 'Продлить доступ' : sub?.status === 'expired' ? 'Восстановить' : 'Присоединиться к потоку'}
                 teamId={team.id}
               />
-            ) : active && (sub.daysLeft || 0) > 14 ? (
+            ) : active && !sub.renewalPending && (sub.daysLeft || 0) > 14 ? (
               <p className="muted">Продление откроется за 14 дней до окончания подписки.</p>
             ) : (
               <>
                 <ProductPay product={p} sub={sub} />
-                {sub?.status !== 'pending' && <CartAction product={p} />}
+                {sub?.status !== 'pending' && !sub?.renewalPending && <CartAction product={p} />}
               </>
             )}
           </>
