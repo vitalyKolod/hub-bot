@@ -247,6 +247,10 @@ dialog.drawer:not([open]) {
   padding: 40px 4.5% 72px;
   animation: enter 0.29s ease-out;
 }
+.page.home-page {
+  min-height: 100dvh;
+  padding-bottom: 8px;
+}
 .heading,
 .between {
   justify-content: space-between;
@@ -740,6 +744,10 @@ body:has(dialog[open]) {
   }
   .page {
     padding: 24px 3% 110px;
+  }
+  .page.home-page {
+    min-height: calc(100dvh - 63px - env(safe-area-inset-top));
+    padding-bottom: calc(65px + env(safe-area-inset-bottom));
   }
   .heading h1,
   .title {
