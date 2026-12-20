@@ -13,6 +13,7 @@ const proPresenterWaitlistSchema = new mongoose.Schema(
       required: true,
     },
 
+    unitCents: { type: Number, min: 1 },
     deviceCount: { type: Number, required: true, min: 1, max: 20, default: 1 },
 
     status: {

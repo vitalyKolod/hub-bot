@@ -63,10 +63,11 @@ export function serializePayment(payment: any) {
     userId: payment.userId,
     teamId: payment.teamId,
     productId: payment.productId,
-    productName: getProduct(payment.productId)?.name || payment.productId,
+    productName: payment.campus?.title || getProduct(payment.productId)?.name || payment.productId,
     amount: payment.amount,
     currency: payment.currency,
     paymentMethod: payment.paymentMethod,
+    campus: Boolean(payment.campus),
     renewal: Boolean(payment.renewalCampaignId),
     operation: payment.operation,
     status: payment.status,
@@ -127,7 +128,7 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
     getLatestPaymentStatesForTeam(view.id),
     team.ownerId === viewer ? CartModel.findOne({ teamId: view.id }) : null,
   ])
-  const ratesByFlow = await renewalRates(flows.streams)
+  const ratesByFlow = await renewalRates(flows.streams, view.id)
   const subs = new Map(view.subscriptions.map((sub) => [sub.productId, sub]))
   if (flows.nextExpiry)
     subs.set(

@@ -19,6 +19,9 @@ const paymentSchema = new mongoose.Schema(
     teamId: { type: String, required: true, index: true },
     inviteRecipient: Number,
     productId: { type: String, required: true, index: true },
+    campus: { type: new mongoose.Schema({
+      flow: Number, order: String, cents: Number, title: String,
+    }, { _id: false }), default: undefined },
     renewalCampaignId: { type: String, default: null, index: true },
     renewalDeviceIds: { type: [String], default: [] },
     cartItemId: { type: String, default: null, index: true },

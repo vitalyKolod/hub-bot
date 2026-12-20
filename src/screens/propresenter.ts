@@ -15,7 +15,7 @@ export async function propresenterScreen(userId: number, teamId: string): Promis
 
   const stream = flowNumber ? await getStreamByNumber(flowNumber) : null
   const prices = streamPrices(stream)
-  const renewal = stream ? (await renewalRates([stream])).get(stream.flowNumber) : prices.renewalUsd
+  const renewal = stream ? (await renewalRates([stream], teamId)).get(stream.flowNumber) : prices.renewalUsd
   if (flowNumber) {
     kb.text(`✅ УЖЕ ЕСТЬ ПОТОК №${flowNumber}`, packCb({ a: 'noop' })).row()
   } else {

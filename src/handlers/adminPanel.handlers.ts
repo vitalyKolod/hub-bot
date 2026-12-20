@@ -1,3 +1,4 @@
+import { readCampus } from '../services/campusStore.js'
 // handlers/adminPanel.handlers.ts
 // Экраны и обработка callback/текста для админ-панели.
 // Подключение — см. WIRING.md (несколько вставок в bot.ts).
@@ -20,7 +21,7 @@ import {
   getAdminRoleDisplay, type AdminPermissionKey, type AdminRole,
 } from '../constants/admin-access.js'
 import { getProduct } from '../config/products.js'
-import { streamPrices, streamPriceLabels, parseStreamPrice, setDefaultStreamPrice, type StreamPriceField, formatPricePair, setProductPrice, validatePriceRub } from '../services/productPrice.service.js'
+import { campusPrices, campusLabels, streamPrices, streamPriceLabels, parseStreamPrice, setDefaultStreamPrice, type StreamPriceField, formatPricePair, setProductPrice, validatePriceRub } from '../services/productPrice.service.js'
 import {
   apCb,
   parseAdminPanelCallback,
@@ -306,7 +307,8 @@ export function callbackPermission(scope: string, rest: string[]) {
   if (scope === 'collections') return 'streams.view' as const
   if (scope === 'collection') return rest[1] && rest[1] !== 'teams' ? 'streams.edit' as const : 'streams.view' as const
   if (scope === 'ct') return 'teams.view' as const
-  if (scope === 'stream_prices') return 'streams.edit' as const
+  if (scope === 'stream_prices' || (scope === 'stream' && rest[1] === 'edit' &&
+    (rest[2] === 'connectionUsd' || rest[2] === 'renewalUsd'))) return 'subscriptions.edit' as const
   if (scope === 'stream_new') return 'streams.edit' as const
   if (scope === 'stream' && ['teams', 'addteam', 'addteam_pick'].includes(rest[1])) return 'streams.assign' as const
   if (scope === 'stream') return rest[1] ? 'streams.edit' as const : 'streams.view' as const
@@ -364,6 +366,8 @@ function subscriptionProduct(id: string) {
 
 async function showSubscriptions(ctx: Context) {
   const kb = new InlineKeyboard()
+  kb.text('ProPresenter Campus · Presenter', apCb('sub', 'propresenter')).row()
+  for (const id of ['cloud', 'storage'] as const) kb.text(campusLabels[id] + ' · ' + campusPrices[id] / 100 + ' $', apCb('sub', id)).row()
   for (const id of TEAM_PRODUCT_IDS.filter((productId) => productId !== 'propresenter')) {
     const product = subscriptionProduct(id)
     kb.text(product.name, apCb('sub', id)).icon(PRODUCT_CUSTOM_EMOJI_IDS[id]).row()
@@ -373,6 +377,18 @@ async function showSubscriptions(ctx: Context) {
 }
 
 async function showSubscription(ctx: Context, id: string) {
+  if (id === 'cloud' || id === 'storage' || id === 'propresenter') {
+    const title = id === 'propresenter' ? 'Presenter · новые подключения' : campusLabels[id]
+    const usd = id === 'propresenter' ? streamPrices().connectionUsd : campusPrices[id] / 100
+    const callback = apCb('sub', id, 'price')
+    const web = webNavigation.getStore()
+    if (web) web.fields = {
+      title, product: id, permission: 'subscriptions.edit',
+      rows: [{ label: id === 'propresenter' ? 'За место в год, $' : 'За период, $', value: usd + ' $', draft: String(usd), callback }],
+    }
+    const kb = new InlineKeyboard().text('Изменить цену', callback).row().text('‹ Подписки', apCb('subs'))
+    return render(ctx, title + '\n' + usd + (id === 'propresenter' ? ' $ за место в год. На продления цена не влияет.' : ' $ за период'), kb, false)
+  }
   const product = subscriptionProduct(id)
   const kb = new InlineKeyboard()
   const web = webNavigation.getStore()
@@ -388,7 +404,7 @@ async function showSubscription(ctx: Context, id: string) {
 }
 
 async function showSubscriptionEdit(ctx: Context, id: string) {
-  if (webNavigation.getStore()) return showSubscription(ctx, id)
+  if (id === 'cloud' || id === 'storage' || id === 'propresenter' || webNavigation.getStore()) return showSubscription(ctx, id)
   const product = subscriptionProduct(id)
   if (!product.cartable || product.priceRub === null) throw new Error('Редактирование этой подписки недоступно')
   const kb = new InlineKeyboard()
@@ -398,6 +414,10 @@ async function showSubscriptionEdit(ctx: Context, id: string) {
 }
 
 async function promptSubscriptionPrice(ctx: Context, id: string) {
+  if (id === 'cloud' || id === 'storage' || id === 'propresenter') {
+    getSession(ctx).adminPanelInput = { mode: 'edit_product_price', product: id } as ApInput
+    return render(ctx, 'Введи цену в долларах', new InlineKeyboard().text('‹ Назад', apCb('sub', id)), false)
+  }
   const product = subscriptionProduct(id)
   if (!product.cartable) throw new Error('Цена этой подписки недоступна для редактирования')
   getSession(ctx).adminPanelInput = { mode: 'edit_product_price', product: id } as ApInput
@@ -1470,7 +1490,7 @@ async function showStreamsList(ctx: Context) {
   }) : [])
   if (web) {
     web.proStreams = []
-    kb.text('Цены', apCb('stream_prices')).row()
+    if (await isSuperAdmin(ctx.from!.id)) kb.text('Цены', apCb('stream_prices')).row()
     kb.text('Сборы', apCb('collections', 0)).row().text('Новый поток', apCb('stream_new')).row()
   }
   for (const s of streams) {
@@ -1523,7 +1543,7 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
   const completedRenewal = await ProPresenterRenewalCampaignModel.findOne({ flowNumber, status: 'completed' }).sort({ completedAt: -1 })
   const devices = await listFlowDevices(flowNumber)
   const web = webNavigation.getStore()
-  const prices = priceRows(flowNumber, streamPrices(s))
+  const prices = await isSuperAdmin(ctx.from!.id) ? priceRows(flowNumber, streamPrices(s)) : []
   if (web) web.proStream = {
     view: 'card', number: flowNumber, active: s.status === 'active',
     teams: teamCount, users: userCount, devices: devices.length,
@@ -1572,6 +1592,9 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
     .row()
     .text('Устройства', `dv:admin:${flowNumber}`).icon(DEVICE_ICON)
     .row()
+  if (ctx.from && (await isSuperAdmin(ctx.from.id) || (await hasAdminPermission(ctx.from.id, 'streams.edit') &&
+      (await readCampus(flowNumber)).managers.includes(ctx.from.id))))
+    kb.text('Campus · ресурсы', 'cp:admin:' + flowNumber).row()
   for (const row of prices) kb.text(row.label, row.callback).row()
   if (!renewal && ctx.from && await hasAdminPermission(ctx.from.id, 'streams.edit')) kb.text('📣 Начать сбор продления', `pr:a:preview:${flowNumber}`)
     .row()
@@ -1706,7 +1729,9 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
         if (rest[1] === 'edit') await showSubscriptionEdit(ctx, id)
         else if (rest[1] === 'price') await promptSubscriptionPrice(ctx, id)
         else if (rest[1] === 'save') {
-          await setProductPrice(id, validatePriceRub(rest[2] || ''))
+          if (id === 'propresenter') await setDefaultStreamPrice('connectionUsd', parseStreamPrice(rest[2] || ''))
+          else if (id === 'cloud' || id === 'storage') await setProductPrice(id, Math.round(parseStreamPrice(rest[2] || '') * 100))
+          else await setProductPrice(id, validatePriceRub(rest[2] || ''))
           await showSubscriptionEdit(ctx, id)
         } else await showSubscription(ctx, id)
         break
@@ -2022,7 +2047,8 @@ export async function handleAdminPanelText(ctx: Context): Promise<boolean> {
   if (!input) return false
   if (!ctx.from || !(await hasAdminAccess(ctx.from.id))) return false
 
-  const permission = inputPermission(input.mode)
+  const permission = input.mode === 'stream_field' && (input.field === 'connectionUsd' || input.field === 'renewalUsd')
+    ? 'subscriptions.edit' : inputPermission(input.mode)
   if (permission && !(await hasAdminPermission(ctx.from.id, permission))) {
     session.adminPanelInput = undefined
     await ctx.reply('⛔ Недостаточно прав для выполнения этого действия.')
@@ -2053,12 +2079,13 @@ export async function handleAdminPanelText(ctx: Context): Promise<boolean> {
         break
       }
       case 'edit_product_price': {
-        const rub = validatePriceRub(text)
+        const presenter = ['propresenter', 'cloud', 'storage'].includes(input.product!)
+        const amount = presenter ? parseStreamPrice(text) : validatePriceRub(text)
         const kb = new InlineKeyboard()
-          .text('✅ Всё верно', apCb('sub', input.product!, 'save', rub)).row()
+          .text('✅ Всё верно', apCb('sub', input.product!, 'save', amount)).row()
           .text('✏️ Изменить', apCb('sub', input.product!, 'price')).row()
           .text('‹ Отмена', apCb('sub', input.product!, 'edit'))
-        await render(ctx, `${productName(input.product!)}\n\nНовая цена: ${formatPricePair(rub)}\n\nВсё верно?`, kb, false)
+        await render(ctx, `${productName(input.product!)}\n\nНовая цена: ${presenter ? amount + ' $' : formatPricePair(amount)}\n\nВсё верно?`, kb, false)
         break
       }
       case 'search_user':
@@ -2218,6 +2245,8 @@ export async function handleAdminPanelText(ctx: Context): Promise<boolean> {
           }
           break
         }
+        if (!['email','password','chatLink','capacity'].includes(input.field!)) throw new Error('Поле недоступно')
+        if (input.field === 'capacity' && (!Number.isInteger(Number(text)) || Number(text) < 1 || Number(text) > 20)) throw new Error('Укажи от 1 до 20 мест')
         await ap.adminUpdateStream(input.flowNumber!, {
           [input.field!]: input.field === 'capacity' ? Number(text) : text,
         } as any)
@@ -2323,11 +2352,12 @@ async function handleStreamCreationStep(ctx: Context, input: ApInput, text: stri
   if (input.step === 'chatLink') {
     draft.chatLink = text === '-' ? '' : text
     session.adminPanelInput = { mode: 'stream_new', step: 'capacity', draft } as ApInput
-    await ctx.reply('Введи вместимость (число, или "-" для значения по умолчанию 30):')
+    await ctx.reply('Введи вместимость (число, или "-" для значения по умолчанию 20):')
     return
   }
   if (input.step === 'capacity') {
-    draft.capacity = text === '-' ? 30 : Number(text)
+    draft.capacity = text === '-' ? 20 : Number(text)
+    if (!Number.isInteger(draft.capacity) || draft.capacity < 1 || draft.capacity > 20) throw new Error('Укажи от 1 до 20 мест')
     const stream = await ap.adminCreateStream({
       email: String(draft.email),
       password: String(draft.password),

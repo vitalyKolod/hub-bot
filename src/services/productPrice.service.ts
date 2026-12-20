@@ -23,15 +23,20 @@ export function formatPricePair(priceRub: number): string {
 export const streamPriceLabels = { connectionUsd: 'Подключение, $', renewalUsd: 'Продление, $' }
 export type StreamPriceField = keyof typeof streamPriceLabels
 
-let renewalUsd = 40
+let renewalUsd = 45
+export const campusPrices = { cloud: 2250, storage: 100 }
+export const campusLabels = { cloud: 'Cloud Editor · место', storage: 'Хранилище · 1 ГБ' }
+export function campaignRate(campaign: { priceRub: number; priceUsd: number; personalCents?: Map<string, number> | null }, team: string) {
+  const cents = campaign.personalCents?.get(team)
+  return cents == null ? { priceUsd: campaign.priceUsd, priceRub: campaign.priceRub } : { priceUsd: cents / 100, priceRub: cents }
+}
 
 export function streamPrices(stream?: Partial<Record<StreamPriceField, number | null>> | null) {
   const renewal = stream?.renewalUsd ?? renewalUsd
-  const rub = Number(process.env.PROP_DEVICE_PRICE_RUB || 4000)
   return {
     connectionUsd: stream?.connectionUsd ?? PRODUCTS.propresenter.priceUsd!,
     renewalUsd: renewal,
-    renewalRub: stream?.renewalUsd == null && renewal === 40 ? rub : Math.round(renewal * RUB_PER_USD),
+    renewalRub: Math.round(renewal * RUB_PER_USD),
   }
 }
 
@@ -39,13 +44,17 @@ export function deviceTotalUsd(usd: number, quantity: number) {
   return Math.round(usd * 100) * quantity / 100
 }
 
-export async function renewalRates(streams: { flowNumber: number; renewalUsd?: number | null }[]) {
-  const rates = new Map(streams.map(stream => [stream.flowNumber, streamPrices(stream).renewalUsd]))
+export async function renewalRates(streams: { flowNumber: number; renewalUsd?: number | null; personalCents?: Map<string, number> | null }[], team = '') {
+  const rates = new Map(streams.map(stream => [stream.flowNumber, (stream.personalCents?.get(team) ?? Math.round(streamPrices(stream).renewalUsd * 100)) / 100]))
   if (!rates.size) return rates
   const campaigns = await ProPresenterRenewalCampaignModel.find({
     flowNumber: { $in: [...rates.keys()] }, status: 'active', billingMode: 'device',
-  }).select('flowNumber priceUsd').lean()
-  for (const campaign of campaigns) rates.set(campaign.flowNumber, campaign.priceUsd)
+  }).select('flowNumber priceUsd personalCents').lean()
+  for (const campaign of campaigns) {
+    const prices = campaign.personalCents as unknown as Record<string, number> | undefined
+    const personal = prices?.[team]
+    rates.set(campaign.flowNumber, personal == null ? campaign.priceUsd : personal / 100)
+  }
   return rates
 }
 
@@ -64,6 +73,8 @@ export async function setDefaultStreamPrice(field: StreamPriceField, value: numb
 }
 
 function applyPrice(productId: string, rub: number) {
+  if (productId === 'campus.cloud') { campusPrices.cloud = rub; return }
+  if (productId === 'campus.storage') { campusPrices.storage = rub; return }
   if (productId === 'propresenter.renewalUsd') { renewalUsd = priceUsd(rub); return }
   if (productId === 'propresenter.connectionUsd') { PRODUCTS.propresenter.priceUsd = priceUsd(rub); return }
   const product = PRODUCTS[productId]
@@ -78,6 +89,13 @@ export async function refreshProductPrices() {
 }
 
 export async function setProductPrice(productId: string, rub: number) {
+  if (productId === 'cloud' || productId === 'storage') {
+    if (!Number.isSafeInteger(rub) || rub <= 0) throw new Error('Некорректная цена')
+    const key = 'campus.' + productId
+    await ProductPriceModel.findOneAndUpdate({ productId: key }, { $set: { priceRub: rub } }, { upsert: true, runValidators: true })
+    applyPrice(key, rub)
+    return
+  }
   const product = PRODUCTS[productId]
   if (!product || product.priceRub === null || !product.cartable) throw new Error('Цена этой подписки недоступна для редактирования')
   if (!Number.isSafeInteger(rub) || rub <= 0) throw new Error('Некорректная цена')

@@ -1,3 +1,4 @@
+import { streamPrices } from './productPrice.service.js'
 import { ProPresenterWaitlistModel } from '../models/ProPresenterWaitlist.js'
 import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
 import { ProPresenterRequestBatchModel } from '../models/ProPresenterRequestBatch.js'
@@ -108,7 +109,7 @@ export async function addToWaitlist(teamId: string, requestedBy: number, deviceC
   const entry = await ProPresenterWaitlistModel.create({
     teamId,
     requestedBy,
-    deviceCount,
+    deviceCount, unitCents: Math.round(streamPrices().connectionUsd * 100),
     status: 'pending',
     assignedFlowNumber,
   })

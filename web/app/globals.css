@@ -3869,8 +3869,8 @@ a[href="/support"] { --tone: var(--accent); }
 }
 
 .directory .returned-row { animation: directory-return 3.2s ease-out; }
-@keyframes directory-return { 0%,35% { background:#ff812e21; box-shadow:inset 3px 0 var(--accent); } }
-@media(prefers-reduced-motion: reduce) { .directory .returned-row { animation:none; border-left:3px solid var(--accent); } }
+@keyframes directory-return { 0%,35% { background:#ff812e21; } }
+@media(prefers-reduced-motion: reduce) { .directory .returned-row { animation:none; background:#ff812e21; } }
 
 
 @media(max-width: 410px) {

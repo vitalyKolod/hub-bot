@@ -41,27 +41,28 @@ test('replacement request records the old device and keeps the device count unch
   assert.equal(submitted.replacesDeviceId, deviceId)
   assert.equal(submitted.deviceName, 'New Mac')
   old.paidThrough = new Date(Date.now() + 86_400_000)
-  await assert.rejects(createDeviceRequest({ action: 'add', teamId, requesterId: 10, deviceName: 'Another Mac', toFlow: 2, replacesDeviceId: deviceId }), /уже оплачено/)
+  await createDeviceRequest({ action: 'add', teamId, requesterId: 10, deviceName: 'Another Mac', toFlow: 2, replacesDeviceId: deviceId })
+  assert.equal(submitted.replacesDeviceId, deviceId)
+  assert.equal(old.name, 'Old Mac')
 })
 
-test('approving a replacement adds the new device and releases the old one', async (t) => {
+test('approving a replacement preserves the seat, paid date and prior hardware history', async (t) => {
   const requestId = '507f1f77bcf86cd799439012'
-  const old: any = { id: deviceId, teamId, flowNumber: 2, status: 'active', name: 'Old Mac', paidThrough: null,
-    history: [], async save() { return this } }
-  const request: any = { _id: requestId, action: 'add', teamId, toFlow: 2, deviceName: 'New Mac', replacesDeviceId: deviceId }
-  t.mock.method(ProPresenterDeviceRequestModel as any, 'findOneAndUpdate', async () => request)
-  t.mock.method(ProPresenterDeviceRequestModel as any, 'findOne', async () => null)
-  t.mock.method(ProPresenterDeviceModel as any, 'findOne', async (filter: any) => filter['history.requestId'] ? null : old)
-  t.mock.method(ProPresenterDeviceModel as any, 'findById', async () => old)
-  t.mock.method(ProPresenterRenewalSeatModel as any, 'exists', async () => false)
-  t.mock.method(TeamModel as any, 'findById', async () => ({ ownerId: 10 }))
-  t.mock.method(ProPresenterStreamModel as any, 'findOne', async () => ({ status: 'active', flowNumber: 2 }))
-  let added: any
-  t.mock.method(ProPresenterDeviceModel as any, 'create', async (value: any) => { added = value; return { _id: '507f1f77bcf86cd799439013', ...value } })
-
+  const paidThrough = new Date(Date.now() + 86400000)
+  const old = { _id: deviceId, id: deviceId, teamId, flowNumber: 2, status: 'active', name: 'Old Mac', paidThrough }
+  const request = { _id: requestId, action: 'add', teamId, toFlow: 2, deviceName: 'New Mac', replacesDeviceId: deviceId }
+  t.mock.method(ProPresenterDeviceRequestModel, 'findOneAndUpdate', async () => request)
+  t.mock.method(ProPresenterDeviceModel, 'findOne', async () => old)
+  t.mock.method(ProPresenterRenewalSeatModel, 'exists', async () => false)
+  const update = t.mock.method(ProPresenterDeviceModel, 'findOneAndUpdate', async () => old)
+  const create = t.mock.method(ProPresenterDeviceModel, 'create', async () => null)
   await decideDeviceRequest(requestId, 99, true)
-  assert.equal(added.name, 'New Mac')
-  assert.equal(old.status, 'released')
+  const [filter, change] = update.mock.calls[0].arguments
+  assert.equal(filter._id, deviceId)
+  assert.deepEqual(change.$set, { name: 'New Mac' })
+  assert.equal(change.$push.history.previousName, 'Old Mac')
+  assert.equal(change.$push.history.requestId, requestId)
+  assert.equal(create.mock.callCount(), 0)
 })
 
 test('hub admin cannot move a device while an owner request is pending', async (t) => {

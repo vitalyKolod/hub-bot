@@ -1,3 +1,4 @@
+import { campaignRate } from '../services/productPrice.service.js'
 import { deviceTotalUsd } from '../services/productPrice.service.js'
 // crypto-payment.ts
 import { InlineKeyboard } from 'grammy'
@@ -87,13 +88,17 @@ export async function cryptoPaymentScreen(
 
     amount = productConfig?.priceUsd ?? null
   }
+  if (ctx?.session?.payment?.campus) {
+    productName = ctx.session.payment.campus.title
+    amount = ctx.session.payment.campus.cents / 100
+  }
   const campaignId = ctx?.session?.payment?.renewalCampaignId
   if (campaignId) {
     const campaign = await getRenewalCampaign(campaignId)
     if (campaign) {
       const quantity = campaign.billingMode === 'device' ? ctx?.session?.payment?.renewalDeviceIds?.length || 0 : 1
       productName = `Продление ProPresenter · поток №${campaign.flowNumber} · ${quantity} устройств`
-      amount = deviceTotalUsd(campaign.priceUsd, quantity)
+      amount = deviceTotalUsd(campaignRate(campaign, ctx.session.payment.teamId).priceUsd, quantity)
     }
   }
 

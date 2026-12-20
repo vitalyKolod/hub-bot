@@ -17,6 +17,7 @@ export function supportNavigation(id: string, via: string | null) {
 
 export function recordParent(origin: string) {
   if (/^\/teams\/[a-f0-9]{24}$/.test(origin)) return origin
+  if (/^\/admin\/review\?kind=(all|payment|stream|device|waitlist|yandex)&status=(all|pending|accepted|rejected)&page=\d+$/.test(origin)) return origin
   if (['/admin', '/admin/logs', '/admin/payments', '/admin/support'].includes(origin)) return origin
   return /^\/admin\/support\/[a-zA-Z0-9_-]+(?:\?via=[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*)?$/.test(origin)
     ? origin : ''

@@ -1,3 +1,4 @@
+import { campaignRate } from '../services/productPrice.service.js'
 import { deviceTotalUsd } from '../services/productPrice.service.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
@@ -36,13 +37,18 @@ export async function paymentScreen(userId: number, params: any, ctx: any): Prom
     amountRub = productConfig?.priceRub ?? null
     amountUsd = productConfig?.priceUsd ?? null
   }
+  if (payment?.campus) {
+    productName = payment.campus.title
+    amountRub = payment.campus.cents
+    amountUsd = payment.campus.cents / 100
+  }
   if (payment?.renewalCampaignId) {
     const campaign = await getRenewalCampaign(payment.renewalCampaignId)
     if (campaign) {
       const quantity = campaign.billingMode === 'device' ? payment.renewalDeviceIds?.length || 0 : 1
       productName = `Продление ProPresenter · поток №${campaign.flowNumber} · ${quantity} устройств`
-      amountRub = campaign.priceRub * quantity
-      amountUsd = deviceTotalUsd(campaign.priceUsd, quantity)
+      amountRub = campaignRate(campaign, teamId).priceRub * quantity
+      amountUsd = deviceTotalUsd(campaignRate(campaign, teamId).priceUsd, quantity)
     }
   }
 

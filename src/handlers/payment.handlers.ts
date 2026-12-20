@@ -1,3 +1,4 @@
+import { campaignRate } from '../services/productPrice.service.js'
 import { checkRecipient } from '../api/teamInvitations.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
@@ -23,7 +24,7 @@ import { acceptPayment, attachPaymentTelegramLocation, createPayment, getPayment
 import { deliverAcceptedPayment, deliverRejectedPayment } from '../adapters/telegram/paymentDelivery.js'
 import { createProtectedChatInvite } from '../services/groupJoinAccess.service.js'
 import { appendConversationContactButtons } from '../services/conversation.service.js'
-import { eligibleSeats, getPayableRenewalForFlow, getRenewalCampaign, getRenewalSeat, renewalAcceptsNewPayments, setRenewalPaymentStatus, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
+import { applyLateRenewalPayment, eligibleSeats, getPayableRenewalForFlow, getRenewalCampaign, getRenewalSeat, renewalAcceptsNewPayments, setRenewalPaymentStatus, syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
 import { ProPresenterDeviceModel } from '../models/ProPresenterDevice.js'
 import { sendDeviceChoices } from './proPresenterRenewal.handlers.js'
 import { hasAdminPermission } from '../services/adminAccess.service.js'
@@ -40,6 +41,15 @@ export async function startRenewalCheckout(ctx: MyContext, campaignId: string, t
   if (seat.paymentStatus === 'pending') throw new Error('Чек этой команды уже находится на проверке')
   const renewalDeviceIds = seat.devices.filter((device) => device.active !== false && device.paymentStatus === 'none' && device.vote === 'yes' && device.deviceId).map((device) => device.deviceId!)
   if (!renewalDeviceIds.length) throw new Error('Нет устройств для оплаты')
+  if (campaignRate(campaign, teamId).priceUsd === 0) {
+    const id = 'free-' + campaignId + '-' + teamId
+    await setRenewalPaymentStatus(campaignId, teamId, id, 'pending', renewalDeviceIds)
+    await setRenewalPaymentStatus(campaignId, teamId, id, 'paid', renewalDeviceIds)
+    await applyLateRenewalPayment(campaignId, teamId, renewalDeviceIds)
+    await syncRenewalSummary(ctx.api, campaignId)
+    await ctx.reply('Продление подтверждено по индивидуальному тарифу. Оплата не требуется.')
+    return
+  }
   ctx.session.payment = {
     paymentId: new Types.ObjectId().toString(),
     product: 'propresenter', teamId, renewalCampaignId: campaignId, renewalDeviceIds, method: null,
@@ -124,7 +134,7 @@ export async function fullAdminPaymentKeyboard(payment: any) {
     } else if (item.status === 'accepted') {
       kb.text('✅ Принято', packCb({ a: 'noop' })).row()
       if (item.renewalCampaignId) kb.text('↩️ Изменить решение', packCb({ a: 'payment_undo_confirm', p: item.id })).row()
-    } else if (item.status === 'rejected') {
+    } else if (item.status === 'rejected' && !item.campus) {
       kb.text(`↩️ Вернуть ${getProduct(item.productId)?.name || item.productId} на проверку`, packCb({ a: 'payment_retry', p: item.id })).row()
     }
   }
@@ -347,7 +357,7 @@ export async function handlePayProduct(
 }
 
 export async function handlePayMethod(ctx: MyContext, userId: number, method: string) {
-  if (method === 'rub' && ctx.session.payment?.product === 'propresenter' && !ctx.session.payment?.renewalCampaignId) {
+  if (method === 'rub' && ctx.session.payment?.product === 'propresenter' && !ctx.session.payment?.renewalCampaignId && !ctx.session.payment?.campus) {
     await ctx.answerCallbackQuery({ text: 'Стоимость в рублях пока не указана', show_alert: true })
     return
   }
@@ -575,15 +585,15 @@ export async function handleReceiptUpload(ctx: MyContext) {
         kb.url('👤 Открыть Telegram-профиль', `tg://user?id=${userId}`)
       }
     } else {
-      operationText = payment?.renewalCampaignId
+      operationText = payment.campus ? 'Campus №' + payment.campus.flow + ' · ' + payment.campus.title + ' · ' + payment.campus.cents / 100 + ' $' : payment?.renewalCampaignId
         ? `🔄 Продление ProPresenter · поток №${(await getRenewalCampaign(payment.renewalCampaignId))?.flowNumber} · ${payment.renewalDeviceIds?.length || 0} устройств`
         : operationFor(payment?.product)
       threadId = await createReceiptTopic(operationText)
       const persistentPayment = await createPayment({
         id: payment.paymentId, userId, teamId: validTeamId!, productId: payment.product, currency,
         inviteRecipient: payment.product === 'add_member' ? payment.volunteerId ?? ctx.session.webInviteRecipient : undefined,
-        paymentMethod: methodText, operation: payment.renewalCampaignId || operationFor(payment.product).includes('Продление') ? 'renewal' : 'purchase', receipt,
-        renewalCampaignId: payment.renewalCampaignId,
+        paymentMethod: methodText, operation: payment.campus ? 'purchase' : payment.renewalCampaignId || operationFor(payment.product).includes('Продление') ? 'renewal' : 'purchase', receipt,
+        campus: payment.campus, renewalCampaignId: payment.renewalCampaignId,
         renewalDeviceIds: payment.renewalDeviceIds,
       })
       createdPayments.push(persistentPayment)

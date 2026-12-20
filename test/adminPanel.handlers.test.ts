@@ -583,7 +583,7 @@ test('subscriptions show content products and list only active teams', async (t)
   const labels = keyboardButtons(menuEdits[0]).map((button) => button.text)
   assert.ok(labels.includes('ProContent'))
   assert.ok(labels.includes('Sunday Screens'))
-  assert.ok(!labels.includes('Pro Presenter'))
+  assert.equal(labels[0], 'ProPresenter Campus · Presenter')
 
   t.mock.method(TeamModel as any, 'find', (filter: any) => {
     assert.equal(filter['subscriptions.procontent.status'], 'active')

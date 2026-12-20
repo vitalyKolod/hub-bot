@@ -15,6 +15,8 @@ export function tint(id: string) {
 export function identify(label: string) {
   const text = label.toLowerCase().replace(/[^a-zа-я0-9]/g, '')
   return Object.entries({
+    cloud: 'cloudeditor',
+    storage: 'хранилище1гб',
     propresenter: 'propresenter',
     procontent: 'procontent',
     cmg: 'churchmotion',

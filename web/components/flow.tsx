@@ -6,6 +6,7 @@ import { RenewalList, type RenewalGroup } from './renewal-list'
 import { TeamSearch, ProStreamPanel, type ProStream } from './pro-stream-panel'
 import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
+import { CampusSummary, CampusFields, type CampusView } from './campus'
 import { SubscriptionPrices } from './subscription-prices'
 import { Secret, Login } from './secret'
 import Link from 'next/link'
@@ -82,6 +83,8 @@ function AdminOption({ option, busy, run }: { option: Option; busy: boolean; run
 }
 
 type Step = {
+  campus?: CampusView
+  campusInput?: string
   picker?: 'team' | 'yandex'
   teamCreator?: { fio: string; city: string; church: string }
   rolePicker?: { change: boolean; current?: string }
@@ -649,7 +652,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                 ) : inline && clean(step.text).trim() === label ? null : mode === 'receipt' ? (
                   <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
                 ) : (
-                  <StepText step={access && mode === 'text' ? { ...step,
+                  step.campus ? <CampusSummary data={step.campus} /> : <StepText step={access && mode === 'text' ? { ...step,
                     text: step.text.replace('Отправьте Telegram ID пользователя.', 'Найди пользователя по нику, имени или Telegram ID.') } : step} />
                 )}
                 {step.renewalGroups && <RenewalList groups={step.renewalGroups}/>}
@@ -670,20 +673,19 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                         .getAll('file')
                         .filter((file): file is File => file instanceof File && file.size > 0)
                       action.mutate({
-                        data: { token: step.token, text: form.get('text') },
+                        data: { token: step.token, text: step.campusInput ? form.getAll('text').join(' | ') : form.get('text') },
                         files,
                       })
                     }}
                   >
-                    {mode === 'text' && access ? (
+                    {mode === 'text' && step.campusInput ? <CampusFields key={step.token} action={step.campusInput} space={step.text.includes('пространство')} /> : mode === 'text' && access ? (
                       <PersonPicker key={step.token} label="Продолжить" busy={action.isPending} />
                     ) : (
                       (mode === 'text' || mode === 'broadcast') && (
                         <Textarea
                           className={mode === 'broadcast' ? 'broadcast-text' : undefined}
-                          aria-label={entry === 'team_propresenter' ? 'Название устройства' : 'Ответ'}
-                          placeholder={entry === 'team_propresenter' ? 'Например, Mac mini в зале' :
-                            mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
+                          aria-label="Ответ"
+                          placeholder={mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
                           }
                           name="text"
                           required={mode === 'text'}

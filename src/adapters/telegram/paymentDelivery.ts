@@ -11,6 +11,10 @@ export async function deliverAcceptedPayment(api: Api, result: PaymentDecisionRe
   const team = await getTeamById(payment.teamId)
   if (!team) throw new Error('Team not found for payment delivery')
   const product = getProduct(payment.productId)
+  if (payment.campus) {
+    await api.sendMessage(team.ownerId, 'Оплата Campus подтверждена · ' + payment.campus.title + '. Ожидается выдача администратором.')
+    return
+  }
   if (payment.renewalCampaignId) {
     const { getRenewalCampaign } = await import('../../services/proPresenterRenewal.service.js')
     const campaign = await getRenewalCampaign(payment.renewalCampaignId)
