@@ -8,7 +8,7 @@ import { sendPrompt } from './ui.js'
 export async function startRegistration(ctx: any, userId: number) {
   await getOrCreateUser(userId)
   const started = await UserModel.updateOne(
-    { telegramId: userId, reg: 'none' },
+    { telegramId: userId, $or: [{ reg: 'none' }, { reg: null }] },
     { reg: 'in_progress', regStep: 'fio', username: ctx.from?.username || 'нету' }
   )
   if (started.modifiedCount) await recordOperationalEvent({
@@ -24,6 +24,7 @@ export async function handleRegistrationText(ctx: any, userId: number, text: str
 
   const answer = text.trim()
 
+  if (!answer) return sendPrompt(ctx, userId, await buildQuestionText(userId))
   switch (user.regStep) {
     case 'fio':
       if (answer.length < 3) {
@@ -31,27 +32,24 @@ export async function handleRegistrationText(ctx: any, userId: number, text: str
       }
 
       await UserModel.updateOne(
-        { telegramId: userId },
+        { telegramId: userId, reg: 'in_progress', regStep: user.regStep },
         { fio: answer, regStep: 'city' },
-        { upsert: true }
       )
 
       return sendPrompt(ctx, userId, await buildQuestionText(userId))
 
     case 'city':
       await UserModel.updateOne(
-        { telegramId: userId },
+        { telegramId: userId, reg: 'in_progress', regStep: user.regStep },
         { city: answer, regStep: 'church' },
-        { upsert: true }
       )
 
       return sendPrompt(ctx, userId, await buildQuestionText(userId))
 
     case 'church':
       await UserModel.updateOne(
-        { telegramId: userId },
+        { telegramId: userId, reg: 'in_progress', regStep: user.regStep },
         { church: answer, regStep: 'confirm_registration' },
-        { upsert: true }
       )
 
       return sendPrompt(ctx, userId, await buildQuestionText(userId))

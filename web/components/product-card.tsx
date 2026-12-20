@@ -9,7 +9,11 @@ import { ProductIcon, tint } from './subscription-card'
 import { FlowButton } from './flow'
 import { Button } from './ui/button'
 
-export function price(product: Product) {
+export function price(product: Product, sub?: Subscription) {
+  if (product.id === 'propresenter' && sub?.status === 'active' && sub.renewalPrices?.length) {
+    const rates = sub.renewalPrices.map(row => row.usd)
+    return (new Set(rates).size > 1 ? 'от ' : '') + Math.min(...rates) + ' $'
+  }
   return product.priceRub != null
     ? product.priceRub.toLocaleString('ru-RU') + ' ₽'
     : product.priceUsd != null
@@ -91,10 +95,10 @@ export function ProductCard({ product: p, sub }: { product: Product; sub?: Subsc
         {p.id === 'yandex_360' ? 'Поток, адреса почты и статус подключения.' : p.description}
       </p>
       <div className="between product-foot">
-        {price(p) ? (
+        {price(p, sub) ? (
           <div className="annual">
-            <strong>{price(p)}</strong>
-            <small>в год</small>
+            <strong>{price(p, sub)}</strong>
+            <small>{p.id === 'propresenter' ? (active ? 'Продление' : 'Подключение') + ' за устройство в год' : 'в год'}</small>
           </div>
         ) : (
           <strong>Открыть</strong>

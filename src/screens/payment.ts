@@ -1,3 +1,4 @@
+import { deviceTotalUsd } from '../services/productPrice.service.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 
@@ -41,7 +42,7 @@ export async function paymentScreen(userId: number, params: any, ctx: any): Prom
       const quantity = campaign.billingMode === 'device' ? payment.renewalDeviceIds?.length || 0 : 1
       productName = `Продление ProPresenter · поток №${campaign.flowNumber} · ${quantity} устройств`
       amountRub = campaign.priceRub * quantity
-      amountUsd = campaign.priceUsd * quantity
+      amountUsd = deviceTotalUsd(campaign.priceUsd, quantity)
     }
   }
 

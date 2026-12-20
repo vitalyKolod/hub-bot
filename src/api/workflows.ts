@@ -6,7 +6,7 @@ import type { TelegramWebAppUser } from './auth/telegramWebAppAuth.js'
 import { CartModel } from '../models/Cart.js'
 import { getProduct } from '../config/products.js'
 import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
-import { refreshProductPrices, validatePriceRub } from '../services/productPrice.service.js'
+import { parseStreamPrice, refreshProductPrices, validatePriceRub } from '../services/productPrice.service.js'
 import { checkRecipient } from './teamInvitations.js'
 import { WebError, requireTeam } from './client.js'
 import { packCb, parseCb } from '../core/callback.js'
@@ -252,6 +252,7 @@ function serializeStreams({ proStreams }: UiState, buttons: Step['buttons']) {
     rows: proStreams.map(stream => ({
       ...stream, index: indices.get(apCb('stream', stream.number)) ?? -1,
     })),
+    prices: indices.get(apCb('stream_prices')) ?? -1,
     collections: indices.get(apCb('collections', 0)) ?? -1,
     create: indices.get(apCb('stream_new')) ?? -1,
   }
@@ -389,6 +390,9 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     } else if (field && !field.menu && body.value !== undefined) {
       if (typeof body.value !== 'string' || !body.value.trim() || body.value.length > 4000)
         throw new WebError('Проверь значение поля')
+      if (/:(connectionUsd|renewalUsd)$/.test(input.callback || '')) {
+        try { parseStreamPrice(body.value) } catch { throw new WebError('Введи цену в долларах больше нуля, например 40 или 40,50') }
+      }
       const product = flow.ui.fields?.product
       if (product && input.callback === apCb('sub', product, 'price')) {
         // The inline checkmark confirms the amount. Use the same permission-checked save action as Telegram.

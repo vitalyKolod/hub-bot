@@ -1,3 +1,4 @@
+import { streamPrices } from '../services/productPrice.service.js'
 import { InlineKeyboard } from 'grammy'
 import type { ScreenView } from '../core/render.js'
 import { packCb } from '../core/callback.js'
@@ -154,9 +155,11 @@ export async function devicesScreen(
     back()
   } else if (step === 'add_confirm') {
     caption += `Добавить «${params.name}» в поток №${params.flowNumber}? Заявка уйдёт администраторам.`
-    if ((await availableDeviceFlows()).some((stream) => stream.flowNumber === params.flowNumber))
+    const target = (await availableDeviceFlows()).find(stream => stream.flowNumber === params.flowNumber)
+    if (target) {
+      caption += `\nПодключение — ${streamPrices(target).connectionUsd} $ за устройство в год.`
       kb.text('✅ Новое устройство · отправить заявку', `dv:ac:${params.teamId}`).row()
-    else
+    } else
       caption +=
         '\nПоток заполнен. Для замены вернитесь к устройствам и нажмите «Заменить устройство».'
     back()

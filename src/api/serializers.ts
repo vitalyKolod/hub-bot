@@ -1,4 +1,5 @@
 import { compareSubscriptions, getProduct } from '../config/products.js'
+import { renewalRates, streamPrices } from '../services/productPrice.service.js'
 import { propData } from '../services/teamFlows.js'
 import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
 import { CartModel } from '../models/Cart.js'
@@ -126,6 +127,7 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
     getLatestPaymentStatesForTeam(view.id),
     team.ownerId === viewer ? CartModel.findOne({ teamId: view.id }) : null,
   ])
+  const ratesByFlow = await renewalRates(flows.streams)
   const subs = new Map(view.subscriptions.map((sub) => [sub.productId, sub]))
   if (flows.nextExpiry)
     subs.set(
@@ -156,7 +158,14 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
   }
   return {
     ...view,
-    subscriptions: [...subs.values()]
+    subscriptions: [...subs.values()].map(sub => {
+      if (sub.productId !== 'propresenter' || sub.status !== 'active') return sub
+      const rates = flows.streams.filter(stream => {
+        const expires = flows.expiryByFlow.get(stream.flowNumber)
+        return expires && expires.getTime() > Date.now()
+      }).map(stream => ({ flow: stream.flowNumber, usd: ratesByFlow.get(stream.flowNumber)! }))
+      return { ...sub, renewalPrices: rates.length ? rates : [{ flow: sub.flowNumber, usd: streamPrices().renewalUsd }] }
+    })
       .filter((s) => s.status !== 'none')
       .sort((a, b) => compareSubscriptions(a.productId, b.productId)),
     cart:

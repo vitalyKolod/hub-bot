@@ -34,3 +34,20 @@ test('saved price is used by an existing unpaid cart and restored from the datab
     PRODUCTS.procontent.priceUsd = oldUsd
   }
 })
+
+test('ProPresenter keeps separate defaults and stream overrides for new and existing devices', async t => {
+  const { streamPrices, parseStreamPrice, setDefaultStreamPrice, deviceTotalUsd } = await import('../src/services/productPrice.service.js')
+  assert.equal(deviceTotalUsd(40.1, 3), 120.3)
+  assert.equal(streamPrices().connectionUsd, 180)
+  assert.equal(streamPrices().renewalUsd, 40)
+  for (const bad of ['0', '-1', '1.234', 'NaN', '1e2']) assert.throws(() => parseStreamPrice(bad))
+  assert.equal(parseStreamPrice('45,50'), 45.5)
+  const rates = streamPrices({ connectionUsd: 200, renewalUsd: 45.5 })
+  assert.deepEqual(rates, { connectionUsd: 200, renewalUsd: 45.5, renewalRub: 4550 })
+  t.mock.method(ProductPriceModel, 'findOneAndUpdate', async () => ({}))
+  await setDefaultStreamPrice('connectionUsd', 190)
+  assert.equal(streamPrices().connectionUsd, 190)
+  assert.equal(streamPrices().renewalUsd, 40)
+  assert.equal(PRODUCTS.propresenter.priceRub, null)
+  await setDefaultStreamPrice('connectionUsd', 180)
+})

@@ -454,8 +454,9 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
       setDeletion(result.deleteUser ? result : undefined)
       if (!result.deleteUser) setStep(result)
       ref.current?.scrollTo(0, 0)
-      if (entry === 'subscriptions' && data.value && result.fields) {
+      if ((entry === 'subscriptions' || entry === 'streams') && data.value && result.fields) {
         void client.invalidateQueries({ queryKey: ['/api/products'] })
+        if (entry === 'streams') void client.invalidateQueries({ queryKey: ['/api/teams'] })
       } else if (data.value) {
         void client.invalidateQueries({ predicate: q => /^\/api\/(me$|teams|inbox|admin\/(directory|support|payments|inbox|overview))/.test(String(q.queryKey[0])) })
       } else if (!data.entry) void client.invalidateQueries()

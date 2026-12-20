@@ -1,3 +1,4 @@
+import { renewalRates, streamPrices } from '../services/productPrice.service.js'
 // src/screens/propresenter.ts
 
 import { InlineKeyboard } from 'grammy'
@@ -5,12 +6,16 @@ import { FormattedString } from '@grammyjs/parse-mode'
 
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
+import { getStreamByNumber } from '../services/proPresenterStream.service.js'
 import { getActiveProPresenterFlowNumber } from '../services/team.service.js'
 
 export async function propresenterScreen(userId: number, teamId: string): Promise<ScreenView> {
   const kb = new InlineKeyboard()
   const flowNumber = await getActiveProPresenterFlowNumber(teamId)
 
+  const stream = flowNumber ? await getStreamByNumber(flowNumber) : null
+  const prices = streamPrices(stream)
+  const renewal = stream ? (await renewalRates([stream])).get(stream.flowNumber) : prices.renewalUsd
   if (flowNumber) {
     kb.text(`✅ УЖЕ ЕСТЬ ПОТОК №${flowNumber}`, packCb({ a: 'noop' })).row()
   } else {
@@ -47,8 +52,8 @@ export async function propresenterScreen(userId: number, teamId: string): Promis
 
     .emoji('💰', '5980930633298350051')
     .plain(
-      ' По новым условиям Renewed Vision лицензия на 10 устройств стоит 175$ за устройство в год.\n\n' +
-        'Стоимость «в складчину» через ХАБ: от 180$/год за одно устройство.\n\n'
+      flowNumber ? ` Продление — ${renewal} $ за устройство в год.\n\n`
+        : ` Подключение — ${prices.connectionUsd} $ за устройство в год.\n\n`
     )
 
     .emoji('📡', '5980930633298350051')

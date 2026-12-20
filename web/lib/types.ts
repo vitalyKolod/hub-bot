@@ -23,6 +23,7 @@ export type User = {
   avatarUrl: string | null
 }
 export type Subscription = {
+  renewalPrices?: { flow: number | null; usd: number }[]
   renewalPending?: boolean
   productId: string
   productName: string

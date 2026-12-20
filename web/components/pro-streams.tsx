@@ -4,6 +4,7 @@ import { ProductIcon } from './subscription-card'
 import type { Option } from './checkout'
 
 export type ProStreamList = {
+  prices: number
   create: number
   collections: number
   rows: {
@@ -36,7 +37,9 @@ export function ProStreams({ data, buttons, choose, busy, error }: {
         <MonitorPlay size={18}/> Активные потоки
         <b className="text-white">{rows.filter(row => row.active).length} из {rows.length}</b>
       </span>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        {canCreate && buttons[data.prices] && <button className="secondary-button" disabled={busy}
+          onClick={() => choose(buttons[data.prices])}>Цены</button>}
         {collections && <button className="secondary-button" disabled={busy} onClick={() => choose(collections)}>
           <ChartNoAxesCombined size={17}/> Сборы
         </button>}

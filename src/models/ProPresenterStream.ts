@@ -26,6 +26,9 @@ const proPresenterStreamSchema = new mongoose.Schema(
       default: '',
     },
 
+    connectionUsd: { type: Number, min: 0.01 },
+    renewalUsd: { type: Number, min: 0.01 },
+
     capacity: {
       type: Number,
       default: 30,

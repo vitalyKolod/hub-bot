@@ -1,6 +1,6 @@
 import { InlineKeyboard, type Api } from 'grammy'
 import { Types } from 'mongoose'
-import { getProduct } from '../config/products.js'
+import { streamPrices } from './productPrice.service.js'
 import { TeamModel } from '../models/Team.js'
 import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
 import { ProPresenterRenewalCampaignModel, ProPresenterRenewalSeatModel } from '../models/ProPresenterRenewal.js'
@@ -57,10 +57,9 @@ export async function renewalPreview(flowNumber: number) {
   if (!stream.expiresAt) throw new Error('Сначала укажите дату окончания потока')
   const devices = await ProPresenterDeviceModel.find({ flowNumber, status: 'active' })
   const teams = await TeamModel.find({ _id: { $in: devices.map((device) => device.teamId) } }).sort({ name: 1 })
-  const product = getProduct('propresenter')
-  if (!product?.priceUsd) throw new Error('Не настроена стоимость ProPresenter')
+  const prices = streamPrices(stream)
   const existing = await ProPresenterRenewalCampaignModel.findOne({ flowNumber, cycleEndsAt: stream.expiresAt })
-  return { stream, teams, devices, product, existing }
+  return { stream, teams, devices, prices, existing }
 }
 
 function renewalTargetDate(campaign: { cycleEndsAt: Date; targetEndsAt?: Date | null; startedAt?: Date | null }) {
@@ -127,13 +126,13 @@ export async function getPayableRenewalForFlow(flowNumber: number) {
 }
 
 export async function launchRenewal(api: Api, flowNumber: number, adminId: number) {
-  const { stream, teams, devices, existing } = await renewalPreview(flowNumber)
+  const { stream, teams, devices, prices, existing } = await renewalPreview(flowNumber)
   const cycleEndsAt = stream.expiresAt
   if (!cycleEndsAt) throw new Error('Дата окончания потока не задана')
   if (stream.status !== 'active') throw new Error('Поток закрыт. Откройте его перед запуском сбора')
   if (!stream.chatId) throw new Error('Чат потока не привязан. Выполните /bind_stream в чате потока.')
   if (!teams.length || !devices.length) throw new Error('Сначала добавьте и подтвердите устройства этого потока')
-  const priceRub = Number(process.env.PROP_DEVICE_PRICE_RUB || 4000)
+  const { renewalRub: priceRub, renewalUsd: priceUsd } = prices
   if (!Number.isFinite(priceRub) || priceRub <= 0) throw new Error('Укажите PROP_DEVICE_PRICE_RUB — цену одного устройства в рублях')
   if (existing?.status === 'active' || existing?.status === 'completed') {
     throw new Error('Сбор для этой даты уже запускался')
@@ -144,13 +143,13 @@ export async function launchRenewal(api: Api, flowNumber: number, adminId: numbe
   }
   const campaign = existing || await ProPresenterRenewalCampaignModel.create({
     flowNumber, cycleEndsAt, chatId: stream.chatId,
-    priceRub, priceUsd: 40, billingMode: 'device',
+    priceRub, priceUsd, billingMode: 'device',
     startedBy: adminId,
   })
-  if (campaign.billingMode !== 'device') {
+  if (existing) {
     campaign.billingMode = 'device'
     campaign.priceRub = priceRub
-    campaign.priceUsd = 40
+    campaign.priceUsd = priceUsd
     await campaign.save()
   }
   await reconcileRenewalDevices(campaign)
@@ -175,7 +174,8 @@ export async function convertLegacyRenewal(api: Api, campaignId: string) {
   const campaign = await getRenewalCampaign(campaignId)
   if (!campaign || campaign.status !== 'active') throw new Error('Активный сбор не найден')
   if (campaign.billingMode === 'device') return campaign
-  const priceRub = Number(process.env.PROP_DEVICE_PRICE_RUB || 4000)
+  const prices = streamPrices(await ProPresenterStreamModel.findOne({ flowNumber: campaign.flowNumber }))
+  const { renewalRub: priceRub, renewalUsd: priceUsd } = prices
   if (!Number.isFinite(priceRub) || priceRub <= 0) throw new Error('Сначала укажите цену устройства PROP_DEVICE_PRICE_RUB')
   if (!await ProPresenterDeviceModel.exists({ flowNumber: campaign.flowNumber, status: 'active' })) {
     throw new Error('Сначала добавьте устройства в этот поток')
@@ -185,7 +185,7 @@ export async function convertLegacyRenewal(api: Api, campaignId: string) {
   }
   campaign.billingMode = 'device'
   campaign.priceRub = priceRub
-  campaign.priceUsd = 40
+  campaign.priceUsd = priceUsd
   await campaign.save()
   await reconcileRenewalDevices(campaign)
   await syncRenewalPollKeyboard(api, campaign)

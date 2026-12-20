@@ -1,3 +1,4 @@
+import { deviceTotalUsd } from '../services/productPrice.service.js'
 import { InlineKeyboard, type Api, type Context } from 'grammy'
 import { ProPresenterRenewalCampaignModel, ProPresenterRenewalSeatModel } from '../models/ProPresenterRenewal.js'
 import { TeamModel } from '../models/Team.js'
@@ -45,7 +46,7 @@ export async function sendDeviceChoices(api: Api, userId: number, campaignId: st
   const selected = devices.filter((device) => device.paymentStatus === 'none' && device.vote === 'yes')
   if (selected.length && seat.paymentStatus !== 'pending') kb.text(`💳 Оплатить ${selected.length} устр.`, `pr:c:${campaignId}:${teamId}`).row()
   const lines = devices.map((device) => `• ${device.name} — ${device.paymentStatus === 'paid' ? '💸 оплачено' : device.paymentStatus === 'pending' ? '🧾 чек на проверке' : device.vote === 'yes' ? '✅ выбрано' : device.vote === 'no' ? '☑️ не выбрано' : '☑️ не выбрано'}`)
-  const text = `📡 ProPresenter · поток №${campaign.flowNumber}\nКоманда «${seat.teamName}»\n\nОтметьте устройства для продления. Серая галочка — не выбрано, зелёная — выбрано:\n${lines.join('\n')}\n\n${selected.length ? `К оплате: ${selected.length} × ${campaign.priceRub} ₽ = ${selected.length * campaign.priceRub} ₽ или ${selected.length * campaign.priceUsd} USDT.` : 'Выберите хотя бы одно устройство, чтобы перейти к оплате.'}\n\nВыбор можно изменить до отправки чека.`
+  const text = `📡 ProPresenter · поток №${campaign.flowNumber}\nКоманда «${seat.teamName}»\n\nОтметьте устройства для продления. Серая галочка — не выбрано, зелёная — выбрано:\n${lines.join('\n')}\n\n${selected.length ? `К оплате: ${selected.length} × ${campaign.priceRub} ₽ = ${selected.length * campaign.priceRub} ₽ или ${deviceTotalUsd(campaign.priceUsd, selected.length)} USDT.` : 'Выберите хотя бы одно устройство, чтобы перейти к оплате.'}\n\nВыбор можно изменить до отправки чека.`
   if (messageId) {
     try { return await api.editMessageText(userId, messageId, text, { reply_markup: kb }) }
     catch (error) { if (String((error as any)?.description || error).includes('message is not modified')) return; }
@@ -88,7 +89,7 @@ async function showAdminPreview(ctx: any, flowNumber: number, notice?: string, s
       new InlineKeyboard().text('✏️ Карточка потока', apCb('stream', flowNumber)), sendNew)
     return
   }
-  const { stream, teams, devices, existing } = preview
+  const { stream, teams, devices, existing, prices } = preview
   let chatTitle = 'чат не привязан'
   if (stream.chatId) {
     const chat = await ctx.api.getChat(stream.chatId).catch(() => null)
@@ -102,7 +103,7 @@ async function showAdminPreview(ctx: any, flowNumber: number, notice?: string, s
     `ID чата: ${stream.chatId || 'не привязан'}`,
     `Команд с подпиской: ${teams.length}`,
     `Подтверждённых устройств: ${devices.length}`,
-    `Цена за устройство: ${process.env.PROP_DEVICE_PRICE_RUB || 4000} ₽ или 40 USDT`,
+    `Цена за устройство: ${prices.renewalRub} ₽ или ${prices.renewalUsd} USDT`,
     existing ? `Сбор для этой даты: ${existing.status}` : 'Сбор ещё не запускался',
     stream.status !== 'active' ? '⚠️ Поток закрыт' : '',
     stream.expiresAt!.getTime() <= Date.now() ? 'ℹ️ Прежняя дата потока прошла; сбор можно запустить вручную' : '',

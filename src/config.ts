@@ -25,7 +25,6 @@ export const config = {
   PAYMENT_BYBIT: '210547658',
 
   PRICE_CONTENT: '1000₽',
-  PRICE_PROPRESENTER: '1000₽',
 
   ADMIN_GROUP_ID: Number(process.env.ADMIN_GROUP_ID || '0'),
 
