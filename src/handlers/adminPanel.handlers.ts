@@ -1512,7 +1512,8 @@ async function showStreamsList(ctx: Context) {
 }
 
 function priceRows(flow: number, prices: ReturnType<typeof streamPrices>) {
-  return (Object.keys(streamPriceLabels) as StreamPriceField[]).map(field => ({
+  const fields: StreamPriceField[] = flow ? ['renewalUsd'] : ['connectionUsd', 'renewalUsd']
+  return fields.map(field => ({
     label: streamPriceLabels[field], value: prices[field] + ' $' + (field === 'renewalUsd' ? ' · ' + prices.renewalRub + ' ₽' : ''),
     draft: String(prices[field]),
     callback: flow ? apCb('stream', flow, 'edit', field) : apCb('stream_prices', field),
