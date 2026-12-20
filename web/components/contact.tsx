@@ -18,15 +18,18 @@ export function Contact({
   person,
   teams = [],
   payment = false,
+  origin,
   onNavigate,
 }: {
+  origin?: string
   payment?: boolean
   onNavigate?: () => void
   person?: Person
   teams?: { name: string; id: string }[]
 }) {
   const { me } = useHub()
-  const from = '?from=' + encodeURIComponent(usePathname())
+  const pathname = usePathname()
+  const from = '?from=' + encodeURIComponent(origin || pathname)
   return (
     <div className="contact stack">
       {person && me.permissions.includes('users.view') && (

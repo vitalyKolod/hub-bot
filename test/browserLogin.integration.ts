@@ -217,7 +217,19 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   await AdminAccessModel.updateOne({ telegramId: id }, { role: 'admin' })
   assert.equal((await flow(settings)).status, 403)
   await TeamModel.deleteOne({ _id: team._id })
+  const reviews = '/admin/review?kind=stream&status=accepted&page=0'
+  assert.equal((await call(reviews, session)).status, 403)
   await AdminAccessModel.updateOne({ telegramId: id }, { role: 'superadmin' })
+  const { ProPresenterVerificationModel } = await import('../src/models/ProPresenterVerification.js')
+  const history = { teamId: initialTeams[0].id, flowNumber: 12, status: 'accepted', decidedBy: id }
+  await ProPresenterVerificationModel.create({ ...history, adminMessageId: 20 })
+  await ProPresenterVerificationModel.create({ ...history, adminMessageId: 21, requestedBy: target })
+  const [recent, legacy] = (await call(reviews, session)).data.items
+  assert.equal(recent.applicant.telegramId, target)
+  assert.equal(recent.owner.telegramId, id)
+  assert.equal(recent.reviewer.fio, 'Тестовый участник')
+  assert.equal(legacy.applicant, undefined)
+  assert.equal(legacy.teamId, initialTeams[0].id)
   assert.equal((await call('/admin/overview', session)).data.users, 1)
   const products = (await flow({ entry: 'subscriptions' })).data
   const product = (await flow({ token: products.token, action: 0 })).data

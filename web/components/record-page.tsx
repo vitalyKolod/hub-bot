@@ -21,7 +21,7 @@ export function RecordPage() {
     : !user && /^\d+$/.test(profile) ? '/admin/users/' + profile + (parent ? '?from=' + encodeURIComponent(parent) : '')
     : parent || (user ? '/admin/users' : '/admin/teams')
   const label = back.startsWith('/admin/teams/') || back.startsWith('/teams/') ? 'К команде' : back.startsWith('/admin/users/') ? 'К профилю'
-    : parent === '/admin' ? 'В CRM' : parent.endsWith('/logs') ? 'К логам' : parent.endsWith('/payments') ? 'К платежам'
+    : parent.startsWith('/admin/review?') ? 'К проверкам' : parent === '/admin' ? 'В CRM' : parent.endsWith('/logs') ? 'К логам' : parent.endsWith('/payments') ? 'К платежам'
     : parent === '/admin/support' ? 'К обращениям' : parent.includes('/support/') ? 'К обращению' : user ? 'К пользователям' : 'К командам'
   const title = user ? 'Профиль' : product ? 'Настройки подписки' : 'Команда'
   return <main className="page record-page">
