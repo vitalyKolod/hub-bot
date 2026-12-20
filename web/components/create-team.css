@@ -1,0 +1,31 @@
+.page > .create-team { margin-bottom: var(--gap) }
+.create-team {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap);
+  grid-column: 1 / -1;
+  container-type: inline-size;
+}
+.create-team > div { display: grid; gap: 4px; justify-items: start }
+.create-team h2 { margin: 0 }
+.create-team h2 svg { color: var(--accent) }
+.create-team .field { min-width: 0; margin: 0 }
+.create-team .accent-button { min-height: 48px }
+.create-team .accent-button:disabled { opacity: .65 }
+@container (max-width: 620px) {
+  .create-team > * { grid-column: 1 / -1 }
+  .create-team > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between }
+}
+.team-actions { margin-bottom: var(--gap); align-items: stretch }
+.team-actions h2 svg { color: var(--accent); flex-shrink: 0 }
+.team-actions form { display: flex; flex-direction: column; gap: 16px }
+.team-actions form h2 { min-height: 24px }
+.team-actions form button:is(.accent-button, .secondary-button) {
+  align-self: stretch;
+  min-height: 46px;
+}
+.team-actions form button:last-child { margin-top: auto }
+@media (min-width: 731px) and (max-width: 1100px) {
+  .team-actions form h2 { min-height: 44px }
+}

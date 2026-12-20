@@ -154,6 +154,12 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.equal(initialTeams[0].viewerRole, 'owner')
   assert.equal((await call('/admin/overview', session)).status, 403)
   assert.equal((await call('/admin/inbox', session)).status, 403)
+  const extra = await call('/teams', session, { name: 'Команда' })
+  assert.equal(extra.status, 200)
+  const afterCreate = (await call('/teams', session)).data
+  assert.equal(afterCreate.length, 2)
+  assert.equal(afterCreate.find((t: any) => t.id === initialTeams[0].id)?.name, 'Новая жизнь, Тверь')
+  assert.equal(afterCreate.find((t: any) => t.id === extra.data.id)?.viewerRole, 'owner')
   const target = 987654
   await UserModel.create({ telegramId: target, username: 'former_handle', reg: 'done' })
   const contactPath = '/telegram/' + target
@@ -193,7 +199,7 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.equal((await flow(edit)).data.card.city, 'Сочи')
   assert.equal((await flow(edit)).status, 409)
   const { TeamModel } = await import('../src/models/Team.js')
-  const team = await TeamModel.create({ name: 'Команда', ownerId: id, members: [{ telegramId: id, role: 'owner' }] })
+  const team = await TeamModel.findById(extra.data.id).orFail()
   const card = (await flow({ entry: 'teamCard', teamId: team.id })).data
   assert.equal(card.card.owner.id, id)
   assert.equal(card.card.products.length, 6)
@@ -211,7 +217,19 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   await AdminAccessModel.updateOne({ telegramId: id }, { role: 'admin' })
   assert.equal((await flow(settings)).status, 403)
   await TeamModel.deleteOne({ _id: team._id })
+  const reviews = '/admin/review?kind=stream&status=accepted&page=0'
+  assert.equal((await call(reviews, session)).status, 403)
   await AdminAccessModel.updateOne({ telegramId: id }, { role: 'superadmin' })
+  const { ProPresenterVerificationModel } = await import('../src/models/ProPresenterVerification.js')
+  const history = { teamId: initialTeams[0].id, flowNumber: 12, status: 'accepted', decidedBy: id }
+  await ProPresenterVerificationModel.create({ ...history, adminMessageId: 20 })
+  await ProPresenterVerificationModel.create({ ...history, adminMessageId: 21, requestedBy: target })
+  const [recent, legacy] = (await call(reviews, session)).data.items
+  assert.equal(recent.applicant.telegramId, target)
+  assert.equal(recent.owner.telegramId, id)
+  assert.equal(recent.reviewer.fio, 'Тестовый участник')
+  assert.equal(legacy.applicant, undefined)
+  assert.equal(legacy.teamId, initialTeams[0].id)
   assert.equal((await call('/admin/overview', session)).data.users, 1)
   const products = (await flow({ entry: 'subscriptions' })).data
   const product = (await flow({ token: products.token, action: 0 })).data

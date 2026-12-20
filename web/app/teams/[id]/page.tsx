@@ -1,4 +1,5 @@
 'use client'
+import { CreateTeam } from '@/components/create-team'
 import { TelegramContact } from '@/components/telegram-contact'
 import { DeleteTeam, TeamTitle } from '@/components/team-settings'
 import { UserAvatar } from '@/components/user-avatar'
@@ -37,6 +38,7 @@ export default function TeamPage() {
     <main className="page">
       <Heading back={back} tools={false} title={mine ? <TeamTitle key={id} id={id} name={team.name} /> : team.name} />
 
+      <CreateTeam key={id} compact />
       <section className="card panel">
         <h2>
           <UsersRound />

@@ -129,7 +129,7 @@ export async function handlePropConfirmStream(ctx: MyContext, userId: number, pa
   })
   await ProPresenterVerificationModel.updateOne(
     { adminMessageId: notice.message_id },
-    { $setOnInsert: { teamId, flowNumber: Number(flowNumber), status: 'pending' } },
+    { $setOnInsert: { teamId, requestedBy: userId, flowNumber: Number(flowNumber), status: 'pending' } },
     { upsert: true }
   )
 
