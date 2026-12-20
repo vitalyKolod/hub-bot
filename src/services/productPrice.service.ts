@@ -24,8 +24,21 @@ export const streamPriceLabels = { connectionUsd: 'Подключение, $', r
 export type StreamPriceField = keyof typeof streamPriceLabels
 
 let renewalUsd = 45
-export const campusPrices = { cloud: 2250, storage: 100 }
-export const campusLabels = { cloud: 'Cloud Editor · место', storage: 'Хранилище · 1 ГБ' }
+export const packages = [5, 10, 15, 25, 50, 100]
+export const campusLabels: Record<string, string> = {
+  cloud: 'Cloud Editor · место',
+  ...Object.fromEntries(packages.map(gb => ['storage' + gb, 'Хранилище · ' + gb + ' ГБ'])),
+}
+export const isCampusAddon = (id: string) => Object.hasOwn(campusLabels, id)
+export const isDollarPrice = (id: string) => id === 'propresenter' || isCampusAddon(id)
+export const campusPrices: Record<string, number> = {
+  cloud: 2250,
+  ...Object.fromEntries(packages.map(gb => ['storage' + gb, gb * 100])),
+}
+export function packagePrice(gb: number) {
+  if (!packages.includes(gb)) throw new Error('Выбери пакет из списка')
+  return campusPrices['storage' + gb]
+}
 export function campaignRate(campaign: { priceRub: number; priceUsd: number; personalCents?: Map<string, number> | null }, team: string) {
   const cents = campaign.personalCents?.get(team)
   return cents == null ? { priceUsd: campaign.priceUsd, priceRub: campaign.priceRub } : { priceUsd: cents / 100, priceRub: cents }
@@ -73,8 +86,11 @@ export async function setDefaultStreamPrice(field: StreamPriceField, value: numb
 }
 
 function applyPrice(productId: string, rub: number) {
-  if (productId === 'campus.cloud') { campusPrices.cloud = rub; return }
-  if (productId === 'campus.storage') { campusPrices.storage = rub; return }
+  if (productId.startsWith('campus.')) {
+    const id = productId.slice(7)
+    if (isCampusAddon(id)) campusPrices[id] = rub
+    return
+  }
   if (productId === 'propresenter.renewalUsd') { renewalUsd = priceUsd(rub); return }
   if (productId === 'propresenter.connectionUsd') { PRODUCTS.propresenter.priceUsd = priceUsd(rub); return }
   const product = PRODUCTS[productId]
@@ -85,11 +101,14 @@ function applyPrice(productId: string, rub: number) {
 
 export async function refreshProductPrices() {
   const records = await ProductPriceModel.find({}).lean()
+  // The legacy per-GB rate only supplies defaults for packages without a saved price.
+  const legacy = records.find(record => record.productId === 'campus.storage')?.priceRub ?? 100
+  for (const gb of packages) campusPrices['storage' + gb] = gb * legacy
   for (const record of records) applyPrice(record.productId, record.priceRub)
 }
 
 export async function setProductPrice(productId: string, rub: number) {
-  if (productId === 'cloud' || productId === 'storage') {
+  if (isCampusAddon(productId)) {
     if (!Number.isSafeInteger(rub) || rub <= 0) throw new Error('Некорректная цена')
     const key = 'campus.' + productId
     await ProductPriceModel.findOneAndUpdate({ productId: key }, { $set: { priceRub: rub } }, { upsert: true, runValidators: true })

@@ -89,3 +89,26 @@ test('Bible licenses remain with the team after expiry and device release', () =
   assert.equal(c.rights[0].team,'a')
   assert.equal(c.rights[0].end,0)
 })
+
+test('package prices are independent of GB count, old bills and later price changes', async t => {
+  const { ProductPriceModel } = await import('../src/models/ProductPrice.js')
+  const { refreshProductPrices } = await import('../src/services/productPrice.service.js')
+  const records = [{ productId: 'campus.storage15', priceRub: 1249 }, { productId: 'campus.storage', priceRub: 120 }]
+  t.mock.method(ProductPriceModel as any, 'find', () => ({ lean: async () => records }))
+  await refreshProductPrices()
+  const c = emptyCampus(2)
+  c.capacity = 200
+  const order = request(c, 'a', 1, [offer('storage', 15), offer('storage', 5)], end, now)
+  assert.equal(total(order.lines), 1249 + 600)
+  assert.equal(total([{product:'storage', title:'Хранилище, ГБ', units:10, cents:120}]), 1200)
+  order.payment = 'test'
+  order.status = 'paid'
+  grant(c, order, now)
+  assert.equal(quota(c, 'a', now).extra, 20)
+  records[0].priceRub = 999
+  await refreshProductPrices()
+  assert.equal(total(order.lines), 1849)
+  assert.equal(total(renewalLines(c, 'a', c.rights.map(r => r.id), end)), 999 + 600)
+  records.length = 0
+  await refreshProductPrices()
+})

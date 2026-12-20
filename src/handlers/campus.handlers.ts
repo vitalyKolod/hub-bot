@@ -9,13 +9,13 @@ import { packCb } from '../core/callback.js'
 import { renderScreen } from '../core/render.js'
 import { goTo, webNavigation } from '../state/ui.js'
 import { getActiveRenewalForFlow, getRenewalSeat, renewalTargetDate } from '../services/proPresenterRenewal.service.js'
-import { campusPrices, campaignRate, parseStreamPrice, streamPrices } from '../services/productPrice.service.js'
-import { check, grant, live, offer, packages, quota, renewalLines, request, reserve, resources, total, validateCapacity, type Line } from '../services/campus.js'
+import { campusPrices, packagePrice, refreshProductPrices, campaignRate, parseStreamPrice, streamPrices } from '../services/productPrice.service.js'
+import { check, grant, live, lineTitle, lineTotal, offer, packages, quota, renewalLines, request, reserve, resources, total, validateCapacity, type Line } from '../services/campus.js'
 import { attach, bill, campusAccess, campusTeams, confirmSeats, detach, registerEditor, saveCampus } from '../services/campusStore.js'
 import { createSupportTicketForUser, saveSupportMessage } from '../services/support.service.js'
 import { SUPPORT_GROUP_ID, ADMIN_GROUP_ID, PROP_STREAM_VERIFY_THREAD_ID } from '../config/env.js'
 
-type Action = { label: string; op: string; arg: string; prompt?: string }
+type Action = { label: string; op: string; arg: string; prompt?: string; quote?: number }
 export type CampusSession = {
   flow: number; team: string; admin: boolean; token: string; version: number
   summary?: { header: string[]; rows: string[]; usage?: { gb: number; limit: number } }
@@ -24,7 +24,7 @@ export type CampusSession = {
 const money = (cents: number) => (cents / 100).toLocaleString('ru-RU') + ' $'
 const date = (ms: number) => new Date(ms).toLocaleDateString('ru-RU', { timeZone: 'Europe/Moscow' })
 const states = { waiting: 'Заявка', reserved: 'К оплате', checking: 'Чек на проверке', paid: 'Оплачено, ожидает выдачи', active: 'Выдано', cancelled: 'Отменено' }
-const lineText = (l: Line) => l.title + ' × ' + l.units + (l.cents ? ' · ' + money(l.cents * l.units) : ' · цена по запросу')
+const lineText = (l: Line) => lineTitle(l) + (l.cents ? ' · ' + money(lineTotal(l)) : ' · цена по запросу')
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim()
 
 export async function campusStep(ctx: MyContext, data?: string) {
@@ -62,6 +62,7 @@ export async function campusStep(ctx: MyContext, data?: string) {
     return ctx.reply(text, { reply_markup: kb })
   }
   try {
+    if (!webNavigation.getStore()) await refreshProductPrices()
     const { c, stream, group, owner, manager, billing, superuser, devices, current } = await campusAccess(flow, team, uid, admin)
     check(start || s.version === c.version, 'Заявки изменились. Обнови данные')
     s.token = randomUUID().slice(0, 12)
@@ -70,7 +71,8 @@ export async function campusStep(ctx: MyContext, data?: string) {
     s.input = undefined
     s.summary = undefined
     s.actions = []
-    const add = (label: string, op: string, arg = '', prompt?: string) => s.actions.push({ label, op, arg, prompt })
+    const add = (label: string, op: string, arg = '', prompt?: string, quote?: number) =>
+      s.actions.push({ label, op, arg, prompt, quote })
     if (a?.prompt && data) {
       s.input = a
       kb.text('Отмена', restart)
@@ -109,6 +111,8 @@ export async function campusStep(ctx: MyContext, data?: string) {
       } else if (op === 'presenter') items = [offer('presenter', Number(input), '', Math.round(streamPrices(stream).connectionUsd * 100))]
       else if (op === 'cloud') items = [offer('cloud', Number(input))]
       else items = [offer('storage', Number(arg))]
+      if (op === 'storage' || op === 'renew')
+        check(a?.quote === total(items), 'Цена изменилась. Обнови Campus и проверь сумму')
       const created = request(c, team, uid, items, expires, now, startAt)
       changes.push(created.id, ...items.map(lineText))
       lines.push(states[created.status] + ' · ' + items.map(lineText).join(', '))
@@ -274,7 +278,7 @@ export async function campusStep(ctx: MyContext, data?: string) {
         '', 'Хранилище · ' + q.base + ' + ' + q.extra + ' = ' + q.limit + ' ГБ',
         usage ? '▰'.repeat(filled) + '▱'.repeat(10 - filled) + '  ' + usage.gb + ' ГБ · вручную ' + date(usage.at) : 'Использовано · нет данных',
         q.remaining == null ? '' : (q.remaining < 0 ? 'Превышение · ' : 'Свободно · ') + Math.abs(q.remaining).toLocaleString('ru-RU') + ' ГБ',
-        'Пакеты на следующий период · ' + money(q.extra * campusPrices.storage), 'Учёт вручную. ХАБ не проверяет активацию и не удаляет файлы.')
+        'Пакеты на следующий период · ' + money(active.reduce((sum, r) => r.product === 'storage' ? sum + packagePrice(r.units) : sum, 0)), 'Учёт вручную. ХАБ не проверяет активацию и не удаляет файлы.')
       if (superuser) {
         lines.push('Индивидуальный тариф · ' + (stream.personalCents?.get(team) == null ? 'по потоку' : money(stream.personalCents.get(team)!)))
         add('Личная цена продления', 'rate', '', 'Цена за место в долларах, 0 для бесплатного продления или «-» для тарифа потока. Открытый сбор не изменится.')
@@ -288,7 +292,7 @@ export async function campusStep(ctx: MyContext, data?: string) {
         add('Увеличить объём', 'packages')
         add('Запросить перевод Библии · от 17,50 $', 'bible', '', 'Название перевода | число лицензий. Точную цену уточнит поддержка.')
       }
-      if (op === 'packages') for (const n of packages) add('+' + n + ' ГБ · ' + money(n * campusPrices.storage), 'storage', String(n))
+      if (op === 'packages') for (const n of packages) add('+' + n + ' ГБ · ' + money(packagePrice(n)), 'storage', String(n), undefined, packagePrice(n))
       add('Синодальный перевод · бесплатно', 'guide')
       if (op === 'guide') lines.push('В ProPresenter открой Библии, затем управление переводами. Найди русский Синодальный перевод и выбери установку. Если его нет в списке, напиши в поддержку ХАБа.')
       if ((owner || manager) && current) add('Зарегистрировать Local Editor', 'editor', '', 'По желанию введи название | идентификатор устройства')
@@ -328,7 +332,7 @@ export async function campusStep(ctx: MyContext, data?: string) {
           'Presenter оплачивается отдельно в сборе потока. Текущие права действуют до конца срока.')
         if (selected.length && !campaign.targetEndsAt) lines.push('Счёт появится после подтверждения новой даты потока.')
         if (selected.length && !renewalDevices.some(d => d.paymentStatus === 'paid')) lines.push('Оформи продление Presenter в сборе потока перед оплатой дополнительных услуг.')
-        if (selected.length && campaign.targetEndsAt && renewalDevices.some(d => d.paymentStatus === 'paid')) add('Продлить выбранные услуги · ' + money(total(selected)), 'renew')
+        if (selected.length && campaign.targetEndsAt && renewalDevices.some(d => d.paymentStatus === 'paid')) add('Продлить выбранные услуги · ' + money(total(selected)), 'renew', '', undefined, total(selected))
       }
       for (const order of c.orders.filter(v => v.team === team).reverse()) {
         const name = order.lines.map(lineText).join(', ') + ' · №' + order.id.slice(0, 6)

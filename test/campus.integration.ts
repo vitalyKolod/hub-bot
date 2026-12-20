@@ -134,5 +134,32 @@ test('Campus · каталог, заявки и одновременное ре�
   await click(/Внести расход/)
   view = await step({token:view.token, text:'8,4'})
   assert.equal(view.campus.usage.gb,8.4)
+  view = await step({ entry: 'subscriptions' })
+  await click(/Хранилище · 15 ГБ/)
+  await click(/Изменить цену/, '12,49')
+  assert.equal(view.fields.rows[0].draft, '12.49')
+  const { campusStep } = await import('../src/handlers/campus.handlers.js')
+  const { campusPrices } = await import('../src/services/productPrice.service.js')
+  // Simulate a bot process that hasn't read the latest web edit yet.
+  campusPrices.storage15 = 1500
+  let buttons: { text: string; callback_data: string }[] = []
+  const botContext = {
+    from: { id: admin }, chat: { type: 'private' }, session: {}, answerCallbackQuery: async () => {},
+    reply: async (_text: string, options: any) => { buttons = options.reply_markup.inline_keyboard.flat() },
+  } as any
+  await campusStep(botContext, 'cp:team:12:' + team.id)
+  await campusStep(botContext, buttons.find(b => b.text === 'Увеличить объём')!.callback_data)
+  assert.ok(buttons.some(b => b.text === '+15 ГБ · 12,49 $'))
+  assert.ok(buttons.some(b => b.text === '+10 ГБ · 10 $'))
+  const capacity = await readCampus(12)
+  capacity.capacity = 200
+  await saveCampus(capacity, admin, '', 'capacity')
+  view = await step({entry: 'team_propresenter', teamId: team.id})
+  await click(/Campus/)
+  await click(/Увеличить объём/)
+  assert.equal(view.buttons.filter((b: any) => /ГБ ·/.test(b.text)).length, 6)
+  await click(/15 ГБ · 12,49/)
+  await click(/Оплатить.*15 ГБ/)
+  assert.equal(view.order.usd, 12.49)
   assert.equal(+(await TeamModel.findById(team.id))!.subscriptions.get('propresenter')!.expiresAt!, +expiresAt)
 })

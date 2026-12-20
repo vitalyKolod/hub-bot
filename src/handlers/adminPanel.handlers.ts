@@ -21,7 +21,7 @@ import {
   getAdminRoleDisplay, type AdminPermissionKey, type AdminRole,
 } from '../constants/admin-access.js'
 import { getProduct } from '../config/products.js'
-import { campusPrices, campusLabels, streamPrices, streamPriceLabels, parseStreamPrice, setDefaultStreamPrice, type StreamPriceField, formatPricePair, setProductPrice, validatePriceRub } from '../services/productPrice.service.js'
+import { isCampusAddon, isDollarPrice, refreshProductPrices, campusPrices, campusLabels, streamPrices, streamPriceLabels, parseStreamPrice, setDefaultStreamPrice, type StreamPriceField, formatPricePair, setProductPrice, validatePriceRub } from '../services/productPrice.service.js'
 import {
   apCb,
   parseAdminPanelCallback,
@@ -140,7 +140,7 @@ async function guard(ctx: Context): Promise<boolean> {
 }
 
 function productName(id: string): string {
-  return getProduct(id)?.name || id
+  return isCampusAddon(id) ? campusLabels[id] : getProduct(id)?.name || id
 }
 
 function escapeMd(text: string): string {
@@ -367,7 +367,8 @@ function subscriptionProduct(id: string) {
 async function showSubscriptions(ctx: Context) {
   const kb = new InlineKeyboard()
   kb.text('ProPresenter Campus · Presenter', apCb('sub', 'propresenter')).row()
-  for (const id of ['cloud', 'storage'] as const) kb.text(campusLabels[id] + ' · ' + campusPrices[id] / 100 + ' $', apCb('sub', id)).row()
+  if (!webNavigation.getStore()) await refreshProductPrices()
+  for (const id of Object.keys(campusLabels)) kb.text(campusLabels[id] + ' · ' + campusPrices[id] / 100 + ' $', apCb('sub', id)).row()
   for (const id of TEAM_PRODUCT_IDS.filter((productId) => productId !== 'propresenter')) {
     const product = subscriptionProduct(id)
     kb.text(product.name, apCb('sub', id)).icon(PRODUCT_CUSTOM_EMOJI_IDS[id]).row()
@@ -377,7 +378,8 @@ async function showSubscriptions(ctx: Context) {
 }
 
 async function showSubscription(ctx: Context, id: string) {
-  if (id === 'cloud' || id === 'storage' || id === 'propresenter') {
+  if (isDollarPrice(id)) {
+    if (!webNavigation.getStore()) await refreshProductPrices()
     const title = id === 'propresenter' ? 'Presenter · новые подключения' : campusLabels[id]
     const usd = id === 'propresenter' ? streamPrices().connectionUsd : campusPrices[id] / 100
     const callback = apCb('sub', id, 'price')
@@ -404,7 +406,7 @@ async function showSubscription(ctx: Context, id: string) {
 }
 
 async function showSubscriptionEdit(ctx: Context, id: string) {
-  if (id === 'cloud' || id === 'storage' || id === 'propresenter' || webNavigation.getStore()) return showSubscription(ctx, id)
+  if (isDollarPrice(id) || webNavigation.getStore()) return showSubscription(ctx, id)
   const product = subscriptionProduct(id)
   if (!product.cartable || product.priceRub === null) throw new Error('Редактирование этой подписки недоступно')
   const kb = new InlineKeyboard()
@@ -414,9 +416,9 @@ async function showSubscriptionEdit(ctx: Context, id: string) {
 }
 
 async function promptSubscriptionPrice(ctx: Context, id: string) {
-  if (id === 'cloud' || id === 'storage' || id === 'propresenter') {
+  if (isDollarPrice(id)) {
     getSession(ctx).adminPanelInput = { mode: 'edit_product_price', product: id } as ApInput
-    return render(ctx, 'Введи цену в долларах', new InlineKeyboard().text('‹ Назад', apCb('sub', id)), false)
+    return render(ctx, productName(id) + ' · введи цену в долларах', new InlineKeyboard().text('‹ Назад', apCb('sub', id)), false)
   }
   const product = subscriptionProduct(id)
   if (!product.cartable) throw new Error('Цена этой подписки недоступна для редактирования')
@@ -1731,7 +1733,7 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
         else if (rest[1] === 'price') await promptSubscriptionPrice(ctx, id)
         else if (rest[1] === 'save') {
           if (id === 'propresenter') await setDefaultStreamPrice('connectionUsd', parseStreamPrice(rest[2] || ''))
-          else if (id === 'cloud' || id === 'storage') await setProductPrice(id, Math.round(parseStreamPrice(rest[2] || '') * 100))
+          else if (isCampusAddon(id)) await setProductPrice(id, Math.round(parseStreamPrice(rest[2] || '') * 100))
           else await setProductPrice(id, validatePriceRub(rest[2] || ''))
           await showSubscriptionEdit(ctx, id)
         } else await showSubscription(ctx, id)
@@ -2080,7 +2082,7 @@ export async function handleAdminPanelText(ctx: Context): Promise<boolean> {
         break
       }
       case 'edit_product_price': {
-        const presenter = ['propresenter', 'cloud', 'storage'].includes(input.product!)
+        const presenter = isDollarPrice(input.product!)
         const amount = presenter ? parseStreamPrice(text) : validatePriceRub(text)
         const kb = new InlineKeyboard()
           .text('✅ Всё верно', apCb('sub', input.product!, 'save', amount)).row()

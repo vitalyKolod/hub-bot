@@ -1,6 +1,6 @@
 import mongoose from 'mongoose'
 import { randomUUID } from 'node:crypto'
-import { check, emptyCampus, live, validateCapacity, type Campus, type Order, total } from './campus.js'
+import { check, emptyCampus, live, validateCapacity, type Campus, type Order, lineTitle, total } from './campus.js'
 import { ProPresenterDeviceModel } from '../models/ProPresenterDevice.js'
 import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
 import { TeamModel } from '../models/Team.js'
@@ -92,7 +92,7 @@ export function detach(c: Campus, team: string, id: string) {
 }
 export type CampusBill = { flow: number; order: string; cents: number; title: string }
 export function bill(flow: number, o: Order): CampusBill {
-  return { flow, order: o.id, title: o.lines.map(l => l.title + ' × ' + l.units).join(', '),
+  return { flow, order: o.id, title: o.lines.map(lineTitle).join(', '),
     cents: total(o.lines) }
 }
 export async function paymentStage(b: CampusBill, team: string, uid: number, payment: string, stage: 'checking' | 'paid' | 'reserved', attempts = 3): Promise<void> {

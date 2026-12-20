@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { campusPrices } from './productPrice.service.js'
+import { campusPrices, packagePrice } from './productPrice.service.js'
 
-export const packages = [5, 10, 25, 50, 100]
+export { packages } from './productPrice.service.js'
 export type Product = 'cloud' | 'storage' | 'bible' | 'presenter'
-export type Line = { product: Product; title: string; units: number; cents: number; previous?: string }
+export type Line = { product: Product; title: string; units: number; cents: number; packagePrice?: true; previous?: string }
 export type Order = {
   id: string; team: string; lines: Line[]; by: number; created: number; start: number; end: number
   status: 'waiting' | 'reserved' | 'checking' | 'paid' | 'active' | 'cancelled'
@@ -27,7 +27,11 @@ export function emptyCampus(flow: number): Campus {
 export function check(value: unknown, why: string): asserts value {
   if (!value) throw new Error(why)
 }
-export const total = (lines: Line[]) => lines.reduce((sum, line) => sum + line.cents * line.units, 0)
+// Existing orders store cents per GB. New storage lines snapshot the entire package.
+export const lineTotal = (line: Line) => line.packagePrice ? line.cents : line.cents * line.units
+export const lineTitle = (line: Line) => line.product === 'storage'
+  ? 'Хранилище · ' + line.units + ' ГБ' : line.title + ' × ' + line.units
+export const total = (lines: Line[]) => lines.reduce((sum, line) => sum + lineTotal(line), 0)
 export const live = (r: Right, now: number) => r.start <= now && (!r.end || r.end > now)
 export const reserved = (o: Order, now: number) => o.status === 'checking' || o.status === 'paid' ||
   (o.status === 'reserved' && (o.until || 0) > now)
@@ -58,11 +62,11 @@ export function validateCapacity(c: Campus, now: number) {
 }
 export function offer(product: Product, units: number, title = '', cents = 0): Line {
   check(Number.isSafeInteger(units) && units > 0 && units <= 150, 'Проверь количество')
-  if (product === 'storage') check(packages.includes(units), 'Выбери пакет из списка')
+  if (product === 'storage') return { product, units, title: 'Хранилище', cents: packagePrice(units), packagePrice: true }
   if (product === 'presenter') check(units <= 20, 'В потоке не больше 20 мест')
   if (product === 'bible') check(title.length >= 2 && title.length <= 70 && !/синодаль/i.test(title), 'Синодальный перевод бесплатный. Укажи другое название')
-  const names = { presenter: 'Presenter', storage: 'Хранилище, ГБ', cloud: 'Cloud Editor', bible: title }
-  return { product, units, title: names[product], cents: product === 'storage' || product === 'cloud' ? campusPrices[product] : cents }
+  const names = { presenter: 'Presenter', cloud: 'Cloud Editor', bible: title }
+  return { product, units, title: names[product], cents: product === 'cloud' ? campusPrices.cloud : cents }
 }
 export function reserve(c: Campus, o: Order, now: number) {
   check(o.status === 'waiting' && (!o.end || o.end > now), 'Заявка уже обработана или период завершён')
