@@ -29,7 +29,7 @@ export function propresenterNoStreamScreen(
       (step === 'confirm' && deviceCount
         ? `Вы планируете подключить *${deviceCount}* устройств. Всё верно?`
         : step === 'final' && deviceCount
-          ? `Заявка на новый поток ProPresenter: *${deviceCount}* устройств.\nСтоимость: *${streamPrices().connectionUsd} $ за устройство в год*.\n\nПосле подачи мы сообщим, когда поток будет открыт. Подать заявку?`
+          ? `Заявка на новый поток ProPresenter: *${deviceCount}* устройств.\nСтоимость: *${streamPrices().connectionUsd} $ за место в год*. Итого *${Math.round(streamPrices().connectionUsd * 100) * deviceCount / 100} $*.\n\nПосле подачи мы сообщим, когда поток будет открыт. Подать заявку?`
           : `Сколько устройств ваша команда планирует подключить к новому потоку?\n\n*ОТПРАВЬТЕ КОЛИЧЕСТВО ЦИФРОЙ*. Сообщение с числом бот удалит.`),
     keyboard: kb,
   }

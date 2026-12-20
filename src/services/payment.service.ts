@@ -1,3 +1,5 @@
+import { paymentStage, type CampusBill } from './campusStore.js'
+import { campaignRate } from '../services/productPrice.service.js'
 import { deviceTotalUsd } from './productPrice.service.js'
 import { Types } from 'mongoose'
 import { getProduct, type Currency } from '../config/products.js'
@@ -27,6 +29,7 @@ export type CreatePaymentInput = {
   paymentMethod: string
   operation: 'purchase' | 'renewal'
   receipt: ReceiptInput
+  campus?: CampusBill
   renewalCampaignId?: string
   renewalDeviceIds?: string[]
 }
@@ -60,8 +63,9 @@ export async function createPayment(input: CreatePaymentInput) {
   }
   const quantity = campaign?.billingMode === 'device' ? input.renewalDeviceIds?.length || 0 : 1
   if (campaign?.billingMode === 'device' && !quantity) throw new Error('Не выбраны устройства для оплаты')
-  const amount = campaign
-    ? input.currency === 'rub' ? campaign.priceRub * quantity : deviceTotalUsd(campaign.priceUsd, quantity)
+  if (input.campus && (campaign || input.cartItemId || input.productId !== 'propresenter' || !input.id)) throw new Error('Неверные данные счёта')
+  const amount = input.campus ? input.campus.cents / (input.currency === 'usd' ? 100 : 1) : campaign
+    ? input.currency === 'rub' ? campaignRate(campaign, input.teamId).priceRub * quantity : deviceTotalUsd(campaignRate(campaign, input.teamId).priceUsd, quantity)
     : input.currency === 'rub' ? product.priceRub : product.priceUsd
   if (amount === null) throw new Error('Product has no configured price')
   if (campaign) {
@@ -73,6 +77,20 @@ export async function createPayment(input: CreatePaymentInput) {
       throw new Error('У команды уже есть другая оплата ProPresenter на проверке')
     }
   }
+  if (input.campus) {
+    const id = input.id!
+    const existing = await PaymentModel.findById(id)
+    if (existing && existing.campus?.order === input.campus.order && existing.userId === input.userId && existing.status === 'pending') return existing
+    await paymentStage(input.campus, input.teamId, input.userId, id, 'checking')
+    try {
+      return await PaymentModel.create({ ...input, _id: new Types.ObjectId(id), amount, status: 'pending' })
+    } catch (error) {
+      const current = await PaymentModel.findById(id)
+      if (current?.campus?.order === input.campus.order && current.status === 'pending') return current
+      if (!current) await paymentStage(input.campus, input.teamId, input.userId, id, 'reserved')
+      throw error
+    }
+  }
   const filter = input.cartItemId
     ? { cartItemId: input.cartItemId }
     : {
@@ -80,7 +98,7 @@ export async function createPayment(input: CreatePaymentInput) {
         teamId: input.teamId,
         productId: input.productId,
         operation: input.operation,
-        status: 'pending' as const,
+        campus: { $exists: false }, status: 'pending' as const,
       }
   return PaymentModel.findOneAndUpdate(
     filter,
@@ -134,7 +152,9 @@ export async function acceptPayment(paymentId: string, adminId: number): Promise
     if (!team) throw new Error('Team not found')
     let isExtension = false
     let teamInviteCode: string | undefined
-    if (payment.renewalCampaignId) {
+    if (payment.campus) {
+      await paymentStage(payment.campus as CampusBill, payment.teamId, adminId, payment.id, 'paid')
+    } else if (payment.renewalCampaignId) {
       const campaign = await getRenewalCampaign(payment.renewalCampaignId)
       const sub = team.subscriptions.get('propresenter')
       if (!campaign || !['active', 'completed'].includes(campaign.status) || team.ownerId !== payment.userId ||
@@ -195,6 +215,7 @@ export async function rejectPayment(paymentId: string, adminId: number, reason: 
     return { payment: current, applied: false }
   }
   const team = await getTeamById(payment.teamId)
+  if (payment.campus) await paymentStage(payment.campus as CampusBill, payment.teamId, adminId, payment.id, 'reserved')
   if (payment.renewalCampaignId) {
     await setRenewalPaymentStatus(payment.renewalCampaignId, payment.teamId, payment.id, 'none', payment.renewalDeviceIds)
   }
@@ -212,7 +233,7 @@ export async function rejectPayment(paymentId: string, adminId: number, reason: 
 
 export async function returnPaymentToPending(paymentId: string, adminId: number): Promise<PaymentDecisionResult> {
   const payment = await PaymentModel.findOneAndUpdate(
-    { _id: paymentId, status: 'rejected' },
+    { _id: paymentId, status: 'rejected', campus: { $exists: false } },
     { $set: { status: 'pending', adminId, decisionError: null } },
     { new: true }
   )
@@ -253,7 +274,7 @@ export async function returnAcceptedRenewalPaymentToPending(paymentId: string, a
 export function getLatestPaymentStatesForTeam(teamId: string) {
   const rejectedSince = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   return PaymentModel.find({
-    teamId,
+    teamId, campus: { $exists: false },
     $or: [{ status: { $in: ['pending', 'processing'] } }, { status: 'rejected', rejectedAt: { $gte: rejectedSince } }],
   }).sort({ createdAt: -1 })
 }

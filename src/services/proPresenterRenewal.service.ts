@@ -1,3 +1,4 @@
+import { syncCampusDates } from './campusStore.js'
 import { InlineKeyboard, type Api } from 'grammy'
 import { Types } from 'mongoose'
 import { streamPrices } from './productPrice.service.js'
@@ -62,7 +63,7 @@ export async function renewalPreview(flowNumber: number) {
   return { stream, teams, devices, prices, existing }
 }
 
-function renewalTargetDate(campaign: { cycleEndsAt: Date; targetEndsAt?: Date | null; startedAt?: Date | null }) {
+export function renewalTargetDate(campaign: { cycleEndsAt: Date; targetEndsAt?: Date | null; startedAt?: Date | null }) {
   if (campaign.targetEndsAt) return campaign.targetEndsAt
   const next = new Date(Math.max(campaign.cycleEndsAt.getTime(), campaign.startedAt?.getTime() || Date.now()))
   next.setFullYear(next.getFullYear() + 1)
@@ -143,12 +144,13 @@ export async function launchRenewal(api: Api, flowNumber: number, adminId: numbe
   }
   const campaign = existing || await ProPresenterRenewalCampaignModel.create({
     flowNumber, cycleEndsAt, chatId: stream.chatId,
-    priceRub, priceUsd, billingMode: 'device',
+    priceRub, priceUsd, personalCents: stream.personalCents, billingMode: 'device',
     startedBy: adminId,
   })
   if (existing) {
     campaign.billingMode = 'device'
     campaign.priceRub = priceRub
+    campaign.personalCents = stream.personalCents
     campaign.priceUsd = priceUsd
     await campaign.save()
   }
@@ -174,7 +176,9 @@ export async function convertLegacyRenewal(api: Api, campaignId: string) {
   const campaign = await getRenewalCampaign(campaignId)
   if (!campaign || campaign.status !== 'active') throw new Error('Активный сбор не найден')
   if (campaign.billingMode === 'device') return campaign
-  const prices = streamPrices(await ProPresenterStreamModel.findOne({ flowNumber: campaign.flowNumber }))
+  const source = await ProPresenterStreamModel.findOne({ flowNumber: campaign.flowNumber })
+  if (!source) throw new Error('Поток не найден')
+  const prices = streamPrices(source)
   const { renewalRub: priceRub, renewalUsd: priceUsd } = prices
   if (!Number.isFinite(priceRub) || priceRub <= 0) throw new Error('Сначала укажите цену устройства PROP_DEVICE_PRICE_RUB')
   if (!await ProPresenterDeviceModel.exists({ flowNumber: campaign.flowNumber, status: 'active' })) {
@@ -185,6 +189,7 @@ export async function convertLegacyRenewal(api: Api, campaignId: string) {
   }
   campaign.billingMode = 'device'
   campaign.priceRub = priceRub
+  campaign.personalCents = source.personalCents
   campaign.priceUsd = priceUsd
   await campaign.save()
   await reconcileRenewalDevices(campaign)
@@ -453,6 +458,7 @@ export async function completeRenewal(api: Api, campaignId: string, adminId: num
   const paidSeats = await ProPresenterRenewalSeatModel.find({ campaignId })
   const paidDeviceIds = paidSeats.flatMap((seat) => seat.devices.filter((device) => device.active !== false && device.paymentStatus === 'paid').map((device) => device.deviceId))
   const paidTeamIds = paidSeats.filter((seat) => seat.devices.some((device) => device.active !== false && device.paymentStatus === 'paid')).map((seat) => seat.teamId)
+  await syncCampusDates(campaign.flowNumber, paidDeviceIds, campaign.appliedEndsAt || campaign.cycleEndsAt, next, adminId)
   await adminSetStreamExpiry(campaign.flowNumber, next, adminId, paidTeamIds)
   if (campaign.appliedEndsAt && campaign.appliedEndsAt.getTime() !== next.getTime()) {
     await ProPresenterDeviceModel.updateMany({ _id: { $in: paidDeviceIds }, paidThrough: campaign.appliedEndsAt }, { $set: { paidThrough: next } })
@@ -488,6 +494,7 @@ export async function changeCompletedRenewalDate(api: Api, campaignId: string, t
   const seats = await ProPresenterRenewalSeatModel.find({ campaignId })
   const paidSeats = seats.filter((seat) => seat.devices.some((device) => device.active !== false && device.paymentStatus === 'paid'))
   const paidDeviceIds = paidSeats.flatMap((seat) => seat.devices.filter((device) => device.active !== false && device.paymentStatus === 'paid').map((device) => device.deviceId))
+  await syncCampusDates(campaign.flowNumber, paidDeviceIds, campaign.targetEndsAt, targetEndsAt, adminId)
   await adminSetStreamExpiry(campaign.flowNumber, targetEndsAt, adminId, paidSeats.map((seat) => seat.teamId))
   await ProPresenterDeviceModel.updateMany({ _id: { $in: paidDeviceIds }, paidThrough: campaign.targetEndsAt }, { $set: { paidThrough: targetEndsAt } })
   campaign.targetEndsAt = targetEndsAt
@@ -511,6 +518,7 @@ export async function reopenRenewal(api: Api, campaignId: string) {
 export async function applyLateRenewalPayment(campaignId: string, teamId: string, deviceIds: string[]) {
   const campaign = await getRenewalCampaign(campaignId)
   if (!campaign || campaign.status !== 'completed' || !campaign.targetEndsAt) return
+  await syncCampusDates(campaign.flowNumber, deviceIds, campaign.cycleEndsAt, campaign.targetEndsAt, campaign.startedBy)
   await ProPresenterDeviceModel.updateMany({ _id: { $in: deviceIds }, teamId, flowNumber: campaign.flowNumber, status: 'active' }, { $max: { paidThrough: campaign.targetEndsAt } })
   await TeamModel.updateOne({ _id: teamId, 'subscriptions.propresenter.meta.flowNumber': campaign.flowNumber }, {
     $set: { 'subscriptions.propresenter.expiresAt': campaign.targetEndsAt, 'subscriptions.propresenter.status': 'active' },
@@ -533,6 +541,7 @@ export async function reverseRenewalPayment(campaignId: string, teamId: string, 
   seat.paymentStatus = active.length && active.every((device) => device.paymentStatus === 'paid') ? 'paid' :
     active.some((device) => device.paymentStatus === 'pending') ? 'pending' : 'none'
   await seat.save()
+  await syncCampusDates(campaign.flowNumber, deviceIds, renewalTargetDate(campaign), campaign.cycleEndsAt, campaign.startedBy)
   await ProPresenterDeviceModel.updateMany({ _id: { $in: deviceIds }, paidThrough: renewalTargetDate(campaign) }, { $set: { paidThrough: campaign.cycleEndsAt } })
   if (campaign.status === 'completed' && campaign.targetEndsAt) {
     if (!active.some((device) => device.paymentStatus === 'paid')) {

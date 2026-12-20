@@ -37,7 +37,7 @@ for (const kind of ['request', 'confirmation'] as const) {
     if (kind === 'confirmation') {
       assert.deepEqual(verification.mock.calls[0].arguments, [
         { adminMessageId: 123 },
-        { $setOnInsert: { teamId, flowNumber: 12, status: 'pending' } },
+        { $setOnInsert: { teamId, requestedBy: 42, flowNumber: 12, status: 'pending' } },
         { upsert: true },
       ])
       assert.ok(buttons.some((button: any) => button.text === '✅ Подтвердить'))

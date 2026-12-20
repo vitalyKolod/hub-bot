@@ -578,12 +578,14 @@ test('subscription price input is deleted and applied only after confirmation', 
 })
 
 test('subscriptions show content products and list only active teams', async (t) => {
+  t.mock.method(ProductPriceModel as any, 'find', () => ({ lean: async () => [] }))
   const { ctx: menu, edits: menuEdits } = callbackContext(111, apCb('subs'))
   await handleAdminPanelCallback(menu, menu.callbackQuery.data)
   const labels = keyboardButtons(menuEdits[0]).map((button) => button.text)
   assert.ok(labels.includes('ProContent'))
   assert.ok(labels.includes('Sunday Screens'))
-  assert.ok(!labels.includes('Pro Presenter'))
+  assert.equal(labels[0], 'ProPresenter Campus · Presenter')
+  assert.deepEqual(labels.filter(label => label.startsWith('Хранилище')), [5,10,15,25,50,100].map(gb => 'Хранилище · ' + gb + ' ГБ · ' + gb + ' $'))
 
   t.mock.method(TeamModel as any, 'find', (filter: any) => {
     assert.equal(filter['subscriptions.procontent.status'], 'active')
@@ -719,4 +721,24 @@ test('stream assignment does not allow admin to edit the stream or manage collec
     const permission = callbackPermission(scope, ['1', action])!
     assert.ok(!admin.includes(permission) && plus.includes(permission))
   }
+})
+
+test('Telegram saves a price for the selected storage package only', async t => {
+  let saved: { productId: string; priceRub: number } | undefined
+  t.mock.method(ProductPriceModel as any, 'find', () => ({ lean: async () => saved ? [saved] : [] }))
+  t.mock.method(ProductPriceModel as any, 'findOneAndUpdate', async (filter: any, update: any) => {
+    saved = { productId: filter.productId, priceRub: update.$set.priceRub }
+  })
+  const { ctx: prompt, edits } = callbackContext(111, apCb('sub', 'storage15', 'price'))
+  prompt.chat.type = 'private'
+  await handleAdminPanelCallback(prompt, prompt.callbackQuery.data)
+  const { ctx: input } = textContext(111, '12,49', prompt.session, edits)
+  input.chat.type = 'private'
+  await handleAdminPanelText(input)
+  assert.match(edits.at(-1)!.text, /15 ГБ/)
+  const save = keyboardButtons(edits.at(-1)!).find(b => b.callback_data === apCb('sub','storage15','save',12.49))
+  assert.ok(save)
+  const { ctx: confirm } = callbackContext(111, save.callback_data!)
+  await handleAdminPanelCallback(confirm, confirm.callbackQuery.data)
+  assert.deepEqual(saved, { productId: 'campus.storage15', priceRub: 1249 })
 })

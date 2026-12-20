@@ -2,6 +2,7 @@ import 'dotenv/config'
 import { readFileSync } from 'node:fs'
 import { connectDB } from './db.js'
 import { startApiServer } from './src/api/server.js'
+import { ProPresenterStreamModel } from './src/models/ProPresenterStream.js'
 import { refreshProductPrices } from './src/services/productPrice.service.js'
 
 async function start() {
@@ -15,6 +16,7 @@ async function start() {
     : undefined
   await connectDB()
   await refreshProductPrices()
+  await ProPresenterStreamModel.updateMany({ renewalUsd: null }, { $set: { renewalUsd: 45 } }, { timestamps: false })
   startApiServer({
     botToken,
     tls,

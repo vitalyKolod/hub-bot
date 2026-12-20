@@ -29,6 +29,7 @@ import { Confirm } from './controls'
 import Link from 'next/link'
 import { UserAvatar } from './user-avatar'
 type Payment = ReceiptPayment & {
+  campus?: boolean
   operation: string
   person?: Person
   teamName?: string
@@ -255,7 +256,7 @@ function PaymentRow({ p, admin, remember }: { p: Payment; admin: boolean; rememb
               <Decision p={p} action="accept" />
               <Decision p={p} action="reject" />
             </>
-          ) : p.status === 'rejected' || (p.status === 'accepted' && p.renewal) ? (
+          ) : (p.status === 'rejected' && !p.campus) || (p.status === 'accepted' && p.renewal) ? (
             <Decision key={p.status} p={p} action={p.status === 'rejected' ? 'retry' : 'undo'} />
           ) : null}
         </div>

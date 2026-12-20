@@ -3,6 +3,7 @@ import { API_CONSTANTS, Bot } from 'grammy'
 import { config } from './src/config.js'
 import { registerHandlers } from './src/bot.js'
 import { connectDB } from './db.js'
+import { ProPresenterStreamModel } from './src/models/ProPresenterStream.js'
 import { refreshProductPrices } from './src/services/productPrice.service.js'
 import { runReminders } from './src/services/reminder.service.js'
 
@@ -13,6 +14,7 @@ export async function start() {
     // 1. Подключаем БД
     await connectDB()
     await refreshProductPrices()
+    await ProPresenterStreamModel.updateMany({ renewalUsd: null }, { $set: { renewalUsd: 45 } }, { timestamps: false })
     // The web admin and bot run in separate processes. Prices live in MongoDB.
     if (process.env.DISABLE_BACKGROUND_JOBS !== 'true') {
       setInterval(() => {

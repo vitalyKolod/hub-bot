@@ -108,6 +108,7 @@ export function ProStreamPanel({ stream, fields, buttons, busy, run, error }: {
   const { number, active } = stream
   const get = (kind: string) => buttons.find(b => b.kind === kind)
   const toggle = get('toggle'), teams = get('teams'), devices = get('devices'), renew = get('renew'), remove = get('delete')
+  const campus = get('campus')
   const addTeam = get('addteam'), addDevice = get('addDevice')
   const statusAction = active ? 'Закрыть поток' : 'Открыть поток'
   const StatusIcon = active ? LockKeyhole : LockKeyholeOpen
@@ -123,6 +124,7 @@ export function ProStreamPanel({ stream, fields, buttons, busy, run, error }: {
         </button>}
       </div>}/>
     <div className="pro-controls">
+      {campus && <button className="secondary-button" disabled={busy} onClick={() => run(campus.index)}>Campus · ресурсы</button>}
       {manage && renew && <button className="accent-button" disabled={disabled} onClick={() => run(renew.index)}>
         <RefreshCw size={17}/>Начать сбор продления
       </button>}

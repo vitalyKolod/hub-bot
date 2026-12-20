@@ -5,7 +5,8 @@ import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../mode
 import { getProduct } from '../config/products.js'
 import { PaymentModel } from '../models/Payment.js'
 import { ProPresenterWaitlistModel } from '../models/ProPresenterWaitlist.js'
-import { Yandex360RequestModel } from '../models/Yandex360.js'
+import { UserModel } from '../models/User.js'
+import { Yandex360MemberModel, Yandex360StreamModel, Yandex360RequestModel } from '../models/Yandex360.js'
 import { TeamModel } from '../models/Team.js'
 import { syncRenewalSummary } from '../services/proPresenterRenewal.service.js'
 import { WebError } from './client.js'
@@ -52,30 +53,53 @@ export async function reviewQueue(access: ResolvedAdminAccess, params = new URLS
       ? [r.replacesDeviceId]
       : [],
   )
-  const [teams, originals] = await Promise.all([
-    TeamModel.find({ _id: { $in: requests.flatMap(r => 'teamId' in r ? [r.teamId] : []).filter(id => /^[a-f0-9]{24}$/i.test(id)) } }).select('name'),
+  const mail = requests.filter(r => 'proposedEmail' in r)
+  const [members, streams, teams, originals] = await Promise.all([
+    mail.length ? Yandex360MemberModel.find({ _id: { $in: mail.map(r => r.memberId) } }).select('name streamId telegramId') : [],
+    mail.length ? Yandex360StreamModel.find({ _id: { $in: mail.map(r => r.streamId) } }).select('name') : [],
+    TeamModel.find({ _id: { $in: requests.flatMap(r => 'teamId' in r ? [r.teamId] : []).filter(id => /^[a-f0-9]{24}$/i.test(id)) } }).select('name ownerId'),
     replacements.length
       ? ProPresenterDeviceModel.find({ _id: { $in: replacements }, status: 'active' }).select('name teamId flowNumber')
       : [],
   ])
-  const names = new Map(teams.map((t) => [t.id, t.name]))
+  const byTeam = new Map(teams.map(t => [t.id, t]))
+  const ids = new Set([...teams.map(t => t.ownerId), ...members.map(m => m.telegramId),
+    ...requests.flatMap(r => [
+      'requestedBy' in r ? r.requestedBy : 'userId' in r ? r.userId : null,
+      'decidedBy' in r ? r.decidedBy : 'adminId' in r ? r.rejectedBy || r.adminId : null,
+    ])].filter((id): id is number => !!id))
+  const profiles = access.permissions.includes('users.view') && ids.size
+    ? await UserModel.find({ telegramId: { $in: [...ids] } }).select('telegramId fio username city church createdAt -_id').lean() : []
+  const people = new Map(profiles.map(user => [user.telegramId, user]))
+  const person = (id?: number | null) => id && access.permissions.includes('users.view')
+    ? people.get(id) || { telegramId: id } : undefined
   const active = new Map(originals.map((d) => [d.id, d]))
   const items = requests.map((r) => {
-    const base = { id: r.id, createdAt: r.createdAt }
+    const current = 'teamId' in r ? byTeam.get(r.teamId) : undefined
+    const member = 'proposedEmail' in r ? members.find(m => m.id === String(r.memberId) && String(m.streamId) === String(r.streamId)) : undefined
+    const base = {
+      id: r.id, createdAt: r.createdAt,
+      teamId: access.permissions.includes('teams.view') ? current?.id : undefined,
+      owner: access.permissions.includes('teams.view') ? person(current?.ownerId) : undefined,
+      applicant: person('userId' in r ? r.userId : 'requestedBy' in r ? r.requestedBy : member?.telegramId),
+      reviewer: person('decidedBy' in r ? r.decidedBy : 'adminId' in r ? r.rejectedBy || r.adminId : null),
+    }
     if ('proposedEmail' in r) return {
-      ...base, kind: 'yandex', team: 'Яндекс 360', title: (r.oldEmailId ? 'Замена' : 'Подключение') + ' · ' + r.proposedEmail,
+      ...base, kind: 'yandex', member: member?.name, team: streams.find(s => s.id === String(r.streamId))?.name || 'Яндекс 360', title: (r.oldEmailId ? 'Замена' : 'Подключение') + ' · ' + r.proposedEmail,
       status: r.status === 'approved' ? 'accepted' : r.status, decidedBy: r.decidedBy, decidedAt: r.decidedAt,
     }
-    const team = names.get(r.teamId) || r.teamId
+    const team = current?.name || r.teamId
     if ('productId' in r) return {
       ...base, kind: 'payment', team: access.permissions.includes('teams.view') ? team : 'Платёж',
-      product: r.productId, title: (getProduct(r.productId)?.name || r.productId) + ' · ' + r.amount + (r.currency === 'rub' ? ' ₽' : ' $'),
+      operation: r.operation === 'renewal' ? 'Продление' : 'Покупка', method: r.paymentMethod,
+      quantity: r.renewalDeviceIds?.length || undefined,
+      product: r.productId, title: (r.campus?.title || getProduct(r.productId)?.name || r.productId) + ' · ' + r.amount + (r.currency === 'rub' ? ' ₽' : ' $'),
       status: r.status, decidedBy: r.rejectedBy || r.adminId, decidedAt: r.rejectedAt || r.acceptedAt,
       rejectionReason: r.rejectionReason,
     }
     if ('deviceCount' in r) return {
       ...base, kind: 'waitlist', team, decidedAt: r.updatedAt,
-      title: 'Новый поток' + (r.assignedFlowNumber ? ' №' + r.assignedFlowNumber : '') + ' · устройств: ' + r.deviceCount,
+      title: 'Новый поток' + (r.assignedFlowNumber ? ' №' + r.assignedFlowNumber : '') + ' · устройств: ' + r.deviceCount + (r.unitCents ? ' · ' + r.unitCents * r.deviceCount / 100 + ' $' : ''),
       status: r.status === 'assigned' ? 'accepted' : r.status === 'cancelled' ? 'rejected' : 'pending',
     }
     const item = { ...base, team,
@@ -87,18 +111,18 @@ export async function reviewQueue(access: ResolvedAdminAccess, params = new URLS
     const details = r.deviceName + (r.action === 'move' ? ' · из потока №' + r.fromFlow + ' в №' + r.toFlow
       : ' · поток №' + (r.toFlow || r.fromFlow))
     if (r.action === 'add' && r.replacesDeviceId) {
-      if (r.status !== 'pending') return { ...item, kind: 'device', title: 'Замена устройства · ' + details }
+      if (r.status !== 'pending') return { ...item, kind: 'device', deviceId: r.replacesDeviceId, title: 'Замена устройства · ' + details }
       const old = active.get(r.replacesDeviceId.toLowerCase())
       const valid = old && old.teamId === r.teamId && old.flowNumber === r.toFlow
       return {
         ...item,
-        kind: 'device',
+        kind: 'device', deviceId: valid ? r.replacesDeviceId : undefined,
         title: 'Замена устройства · ' + (valid ? old.name + ' на ' : '') + details,
         blockedReason: valid ? undefined : 'В этом потоке больше нет устройства для замены. Заявку нужно отклонить, чтобы администратор команды мог подать новую.',
       }
     }
     const action = { add: 'Добавить', release: 'Освободить', move: 'Перенести' }[r.action]
-    return { ...item, kind: 'device', title: action + ' · ' + details }
+    return { ...item, kind: 'device', deviceId: r.deviceId, title: action + ' · ' + details }
   })
   return { items, total: deviceCount + streamCount + waitCount + emailCount + paymentCount, size }
 }

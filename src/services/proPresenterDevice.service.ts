@@ -1,3 +1,4 @@
+import { releaseCampusDevice } from './campusStore.js'
 import { Types } from 'mongoose'
 import { TeamModel } from '../models/Team.js'
 import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
@@ -26,16 +27,27 @@ async function requireStream(flowNumber: number) {
   return stream
 }
 
+export async function nextDeviceSlot(flowNumber: number) {
+  const active = await ProPresenterDeviceModel.find({ flowNumber, status: 'active' }).select('slot')
+  const used = new Set(active.map(device => device.slot))
+  // Leave room for unnumbered legacy devices without assigning them paid rights.
+  if (active.length < 20) {
+    for (let slot = 1; slot <= 20; slot++) if (!used.has(slot)) return slot
+  }
+  throw new Error('В потоке уже заняты 20 мест Presenter')
+}
+
 async function requireDeviceCapacity(flowNumber: number) {
   const stream = await requireStream(flowNumber)
   const count = await ProPresenterDeviceModel.countDocuments({ flowNumber, status: 'active' })
-  if (stream.capacity && count >= stream.capacity) throw new Error(`Поток №${flowNumber} заполнен: ${count}/${stream.capacity} устройств`)
+  const capacity = Math.min(20, stream.capacity || 20)
+  if (count >= capacity) throw new Error(`Поток №${flowNumber} заполнен: ${count}/${capacity} устройств`)
   const reserved = await ProPresenterWaitlistModel.find({ status: 'assigned', assignedFlowNumber: flowNumber })
   if (reserved.length && stream.capacity) {
     const reservedTeams = reserved.map((entry) => entry.teamId)
     const extraDevices = await ProPresenterDeviceModel.countDocuments({ flowNumber, status: 'active', teamId: { $nin: reservedTeams } })
     const occupied = reserved.reduce((total, entry) => total + (entry.deviceCount || 1), 0) + extraDevices
-    if (occupied >= stream.capacity) throw new Error(`Все места потока №${flowNumber} уже заняты или зарезервированы`)
+    if (occupied >= capacity) throw new Error(`Все места потока №${flowNumber} уже заняты или зарезервированы`)
   }
   return stream
 }
@@ -65,7 +77,7 @@ export async function assignReservedDevice(teamId: string, userId: number, flowN
   await requireStream(flowNumber)
   const used = await ProPresenterDeviceModel.countDocuments({ teamId, flowNumber, status: 'active' })
   if (used >= (entry.deviceCount || 1)) throw new Error('Все места команды уже назначены')
-  return ProPresenterDeviceModel.create({ name: normalizeName(rawName), teamId, flowNumber, createdBy: userId, status: 'active' })
+  return ProPresenterDeviceModel.create({ slot: await nextDeviceSlot(flowNumber), name: normalizeName(rawName), teamId, flowNumber, createdBy: userId, status: 'active' })
 }
 
 export async function reduceReservedSeats(teamId: string, userId: number, flowNumber: number, count: number) {
@@ -88,8 +100,8 @@ export async function availableDeviceFlows(exclude?: number) {
   const extraCounts = await Promise.all(streams.map((stream, index) => reservations[index].length
     ? ProPresenterDeviceModel.countDocuments({ flowNumber: stream.flowNumber, status: 'active', teamId: { $nin: reservations[index].map((entry) => entry.teamId) } })
     : Promise.resolve(0)))
-  return streams.filter((stream, index) => !stream.capacity || (counts[index] < stream.capacity &&
-    reservations[index].reduce((total, entry) => total + (entry.deviceCount || 1), 0) + extraCounts[index] < stream.capacity))
+  return streams.filter((stream, index) => (counts[index] < Math.min(20, stream.capacity || 20) &&
+    reservations[index].reduce((total, entry) => total + (entry.deviceCount || 1), 0) + extraCounts[index] < Math.min(20, stream.capacity || 20)))
 }
 
 export async function createDeviceRequest(input: {
@@ -109,7 +121,6 @@ export async function createDeviceRequest(input: {
     if (input.replacesDeviceId && !replaced) throw new Error('Заменяемое устройство не найдено в этом потоке')
     if (replaced) {
       await requireNoPendingPayment(replaced.id)
-      if (replaced.paidThrough && new Date(replaced.paidThrough).getTime() > Date.now()) throw new Error('Устройство уже оплачено. Замену согласуйте с администратором отдельно')
       if (await ProPresenterDeviceRequestModel.exists({ status: 'pending', $or: [{ deviceId: replaced.id }, { replacesDeviceId: replaced.id }] })) throw new Error('По заменяемому устройству уже есть заявка')
       await requireStream(flowNumber)
     } else await requireDeviceCapacity(flowNumber)
@@ -159,16 +170,16 @@ export async function decideDeviceRequest(requestId: string, adminId: number, ap
       if (request.replacesDeviceId && !replaced) throw new Error('Заменяемое устройство больше не находится в этом потоке')
       if (replaced) {
         await requireNoPendingPayment(replaced.id)
-        if (replaced.paidThrough && new Date(replaced.paidThrough).getTime() > Date.now()) throw new Error('Устройство уже оплачено. Нужна ручная проверка переноса оплаты')
-      }
-      const created = await createApprovedDevice({ name: request.deviceName, teamId: request.teamId,
-        flowNumber: request.toFlow!, adminId, requestId, replacingDeviceId: replaced?.id })
-      if (replaced) {
-        try { await applyDeviceChange(replaced.id, 'release', undefined, adminId, requestId) }
-        catch (error) {
-          await ProPresenterDeviceModel.deleteOne({ _id: created._id, 'history.requestId': requestId }).catch(() => {})
-          throw error
-        }
+        const changed = await ProPresenterDeviceModel.findOneAndUpdate(
+          { _id: replaced._id, teamId: request.teamId, status: 'active', updatedAt: replaced.updatedAt },
+          { $set: { name: normalizeName(request.deviceName) }, $unset: { externalId: 1 },
+            $push: { history: { action: 'replaced', previousName: replaced.name, newName: request.deviceName,
+              fromFlow: request.toFlow, toFlow: request.toFlow, at: new Date(), actorId: adminId, requestId } } },
+        )
+        if (!changed) throw new Error('Устройство изменилось после подачи заявки')
+      } else {
+        await createApprovedDevice({ name: request.deviceName, teamId: request.teamId,
+          flowNumber: request.toFlow!, adminId, requestId })
       }
     } else {
       const device = await ProPresenterDeviceModel.findById(request.deviceId)
@@ -185,17 +196,16 @@ export async function decideDeviceRequest(requestId: string, adminId: number, ap
   }
 }
 
-export async function createApprovedDevice(input: { name: string; teamId: string; flowNumber: number; adminId: number; requestId?: string; replacingDeviceId?: string }) {
+export async function createApprovedDevice(input: { name: string; teamId: string; flowNumber: number; adminId: number; requestId?: string }) {
   const team = await TeamModel.findById(input.teamId)
   if (!team) throw new Error('Команда не найдена')
   if (input.requestId) {
     const existing = await ProPresenterDeviceModel.findOne({ 'history.requestId': input.requestId })
     if (existing) return existing
   }
-  if (input.replacingDeviceId) await requireStream(input.flowNumber)
-  else await requireDeviceCapacity(input.flowNumber)
+  await requireDeviceCapacity(input.flowNumber)
   return ProPresenterDeviceModel.create({
-    name: normalizeName(input.name), teamId: input.teamId, flowNumber: input.flowNumber,
+    slot: await nextDeviceSlot(input.flowNumber), name: normalizeName(input.name), teamId: input.teamId, flowNumber: input.flowNumber,
     createdBy: input.adminId,
     history: [{ action: 'added', toFlow: input.flowNumber, at: new Date(), actorId: input.adminId, requestId: input.requestId }],
   })
@@ -214,7 +224,10 @@ export async function applyDeviceChange(deviceId: string, action: 'release' | 'm
     await requireDeviceCapacity(toFlow)
   }
   const fromFlow = device.flowNumber
-  if (action === 'move') device.flowNumber = toFlow!
+  if (action === 'move') {
+    device.slot = await nextDeviceSlot(toFlow!)
+    device.flowNumber = toFlow!
+  }
   else {
     device.status = 'released'
     device.releasedAt = new Date()
@@ -222,6 +235,7 @@ export async function applyDeviceChange(deviceId: string, action: 'release' | 'm
   device.history.push({ action: action === 'move' ? 'moved' : 'released',
     fromFlow, toFlow: action === 'move' ? toFlow : undefined, at: new Date(), actorId: adminId, requestId })
   await device.save()
+  await releaseCampusDevice(fromFlow, device.teamId, deviceId, adminId)
   return device
 }
 
@@ -238,7 +252,7 @@ export async function replaceTeamDevice(input: { teamId: string; deviceId: strin
   if (name === device.name) throw new Error('Укажите другое название нового устройства')
   const updated = await ProPresenterDeviceModel.findOneAndUpdate(
     { _id: device._id, teamId: input.teamId, status: 'active', name: device.name, updatedAt: device.updatedAt },
-    { $set: { name }, $push: { history: { action: 'replaced', previousName: device.name, newName: name, fromFlow: device.flowNumber, toFlow: device.flowNumber, at: new Date(), actorId: input.requesterId } } },
+    { $set: { name }, $unset: { externalId: 1 }, $push: { history: { action: 'replaced', previousName: device.name, newName: name, fromFlow: device.flowNumber, toFlow: device.flowNumber, at: new Date(), actorId: input.requesterId } } },
     { new: true }
   )
   if (!updated) throw new Error('Устройство изменилось. Начните замену заново')

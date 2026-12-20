@@ -1,3 +1,4 @@
+import { campusFlows } from '../services/campusStore.js'
 import { renewalRates } from '../services/productPrice.service.js'
 import { FormattedString } from '@grammyjs/parse-mode'
 import { InlineKeyboard } from 'grammy'
@@ -126,7 +127,7 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
   if (nextExpiry) quote = quote.plain(`\n┗ Осталось: ${days(nextExpiry)} дн.`)
   if (nextExpiry && renewing(byProduct.get('propresenter'))) quote = quote.plain('\n┗ Продление: ⏳ На проверке')
   if (streams.length) {
-    const rates = await renewalRates(streams)
+    const rates = await renewalRates(streams, teamId)
     for (const stream of [...streams].sort((a, b) => a.flowNumber - b.flowNumber).slice(0, 5)) {
       quote = quote.plain(`\n┗ Поток №${stream.flowNumber}`)
       const expiry = expiryByFlow.get(stream.flowNumber)
@@ -147,6 +148,8 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
   const message = header(team.name).bold('⛪ ПОДПИСКИ\n\n').expandableBlockquote(quote)
   const kb = new InlineKeyboard()
   if (devices.length || ['active', 'expired'].includes(prop?.status || '')) kb.text('УСТРОЙСТВА', packCb({ a: 'open', s: 'devices', p: teamId })).icon(DEVICE_ICON).row()
+  for (const flow of new Set([...streams.map(s => s.flowNumber), ...await campusFlows(teamId)]))
+    kb.text('Campus · места и облако №' + flow, 'cp:team:' + flow + ':' + teamId).row()
   for (const stream of visible) kb.text('Все устройства потока №' + stream.flowNumber, devicePage(stream.flowNumber)).icon(DEVICE_ICON).row()
   const links = new Map<number, string>()
   for (const stream of streams) if (canShowAccess(expiryByFlow.get(stream.flowNumber)) && stream.chatLink) links.set(stream.flowNumber, stream.chatLink)

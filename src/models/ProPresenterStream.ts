@@ -26,12 +26,13 @@ const proPresenterStreamSchema = new mongoose.Schema(
       default: '',
     },
 
+    personalCents: { type: Map, of: Number },
     connectionUsd: { type: Number, min: 0.01 },
-    renewalUsd: { type: Number, min: 0.01 },
+    renewalUsd: { type: Number, min: 0.01, default: 45 },
 
     capacity: {
       type: Number,
-      default: 30,
+      default: 20,
     },
 
     status: {

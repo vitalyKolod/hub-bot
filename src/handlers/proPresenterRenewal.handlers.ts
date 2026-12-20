@@ -1,3 +1,4 @@
+import { campaignRate } from '../services/productPrice.service.js'
 import { deviceTotalUsd } from '../services/productPrice.service.js'
 import { InlineKeyboard, type Api, type Context } from 'grammy'
 import { ProPresenterRenewalCampaignModel, ProPresenterRenewalSeatModel } from '../models/ProPresenterRenewal.js'
@@ -44,9 +45,9 @@ export async function sendDeviceChoices(api: Api, userId: number, campaignId: st
     }
   }
   const selected = devices.filter((device) => device.paymentStatus === 'none' && device.vote === 'yes')
-  if (selected.length && seat.paymentStatus !== 'pending') kb.text(`💳 Оплатить ${selected.length} устр.`, `pr:c:${campaignId}:${teamId}`).row()
+  if (selected.length && seat.paymentStatus !== 'pending') kb.text(campaignRate(campaign, teamId).priceUsd === 0 ? 'Продлить бесплатно' : `💳 Оплатить ${selected.length} устр.`, `pr:c:${campaignId}:${teamId}`).row()
   const lines = devices.map((device) => `• ${device.name} — ${device.paymentStatus === 'paid' ? '💸 оплачено' : device.paymentStatus === 'pending' ? '🧾 чек на проверке' : device.vote === 'yes' ? '✅ выбрано' : device.vote === 'no' ? '☑️ не выбрано' : '☑️ не выбрано'}`)
-  const text = `📡 ProPresenter · поток №${campaign.flowNumber}\nКоманда «${seat.teamName}»\n\nОтметьте устройства для продления. Серая галочка — не выбрано, зелёная — выбрано:\n${lines.join('\n')}\n\n${selected.length ? `К оплате: ${selected.length} × ${campaign.priceRub} ₽ = ${selected.length * campaign.priceRub} ₽ или ${deviceTotalUsd(campaign.priceUsd, selected.length)} USDT.` : 'Выберите хотя бы одно устройство, чтобы перейти к оплате.'}\n\nВыбор можно изменить до отправки чека.`
+  const text = `📡 ProPresenter · поток №${campaign.flowNumber}\nКоманда «${seat.teamName}»\n\nОтметьте устройства для продления. Серая галочка — не выбрано, зелёная — выбрано:\n${lines.join('\n')}\n\n${selected.length ? `К оплате: ${selected.length} × ${campaignRate(campaign, teamId).priceRub} ₽ = ${selected.length * campaignRate(campaign, teamId).priceRub} ₽ или ${deviceTotalUsd(campaignRate(campaign, teamId).priceUsd, selected.length)} USDT.` : 'Выберите хотя бы одно устройство, чтобы перейти к оплате.'}\n\nВыбор можно изменить до отправки чека.`
   if (messageId) {
     try { return await api.editMessageText(userId, messageId, text, { reply_markup: kb }) }
     catch (error) { if (String((error as any)?.description || error).includes('message is not modified')) return; }

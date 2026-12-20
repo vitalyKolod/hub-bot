@@ -1,3 +1,4 @@
+import { campusStep } from './handlers/campus.handlers.js'
 import { canContact, syncUsername } from './services/telegramContact.js'
 import { isLibrarySender, syncPack } from './services/contentLibrary.service.js'
 import { pendingLogin } from './services/browserLogin.service.js'
@@ -206,6 +207,7 @@ export type MyContext = Context &
       paymentId?: string
       product: string
       teamId?: string
+      campus?: import('./services/campusStore.js').CampusBill
       renewalCampaignId?: string
       renewalDeviceIds?: string[]
       method: string | null
@@ -254,7 +256,8 @@ export type MyContext = Context &
     waitingForPaymentRejectReason?: boolean
     activeConversationId?: string
     deviceDraft?: { mode: 'user_name' | 'replace_name' | 'admin_name' | 'admin_replace' | 'slot_name' | 'seats_name'; teamId: string; flowNumber: number; name?: string; deviceId?: string; adminMessageId?: number }
-    propWaitlistDraft?: { teamId: string; step: 'count' | 'confirm' | 'final'; deviceCount?: number }
+    campus?: import('./handlers/campus.handlers.js').CampusSession
+    propWaitlistDraft?: { unitCents?: number; teamId: string; step: 'count' | 'confirm' | 'final'; deviceCount?: number }
 
     adminPanelInput?: any
     tutorialAdminInput?: any
@@ -722,6 +725,11 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
       ctx.session.supportDraft = undefined
       ctx.session.inSupportMode = false
     }
+    if (data.startsWith('cp:')) {
+      ctx.session.adminPanelInput = undefined
+      return void await campusStep(ctx, data)
+    }
+    ctx.session.campus = undefined
     if (await handleYandex360Callback(ctx, data)) return
     if (await handleDeviceCallback(ctx, data)) return
     if (await handleRenewalCallback(ctx, data)) return
@@ -1498,6 +1506,8 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     const userId = ctx.from?.id
     if (!userId) return
 
+    if (ctx.session.campus?.input && !ctx.message.text.startsWith('/')) return void await campusStep(ctx)
+    ctx.session.campus = undefined
     if (await handleAdminPanelText(ctx)) return
     if (await handleYandex360Text(ctx)) return
     if (await handleDeviceNameText(ctx)) return

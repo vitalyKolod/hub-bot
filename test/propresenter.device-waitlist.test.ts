@@ -49,7 +49,7 @@ test('assigned seats appear as separate buttons and an owner can use and reduce 
   t.mock.method(TeamModel as any, 'findById', async () => team)
   t.mock.method(ProPresenterWaitlistModel as any, 'find', () => ({ sort: async () => [reservation] }))
   t.mock.method(ProPresenterWaitlistModel as any, 'findOne', async () => reservation)
-  t.mock.method(ProPresenterDeviceModel as any, 'find', () => ({ sort: async () => [] }))
+  t.mock.method(ProPresenterDeviceModel as any, 'find', () => ({ sort: async () => [], select: async () => [] }))
   t.mock.method(ProPresenterDeviceRequestModel as any, 'find', () => ({ sort: async () => [] }))
   t.mock.method(ProPresenterDeviceModel as any, 'countDocuments', async () => 0)
   t.mock.method(ProPresenterDeviceModel as any, 'create', async (data: any) => data)

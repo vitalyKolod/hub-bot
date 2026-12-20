@@ -1,3 +1,4 @@
+import { streamPrices } from '../services/productPrice.service.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 import { goTo } from '../state/ui.js'
@@ -73,6 +74,7 @@ export async function handlePropWaitlistCountChoice(ctx: MyContext, teamId: stri
     await ctx.answerCallbackQuery({ text: 'Начните заявку заново', show_alert: true })
     return
   }
+  draft.unitCents = confirmed ? Math.round(streamPrices().connectionUsd * 100) : undefined
   draft.step = confirmed ? 'final' : 'count'
   if (!confirmed) draft.deviceCount = undefined
   await renderScreen(ctx, ctx.from!.id, 'propresenter_no_stream', draft)
@@ -129,7 +131,7 @@ export async function handlePropConfirmStream(ctx: MyContext, userId: number, pa
   })
   await ProPresenterVerificationModel.updateOne(
     { adminMessageId: notice.message_id },
-    { $setOnInsert: { teamId, flowNumber: Number(flowNumber), status: 'pending' } },
+    { $setOnInsert: { teamId, requestedBy: userId, flowNumber: Number(flowNumber), status: 'pending' } },
     { upsert: true }
   )
 
@@ -149,6 +151,13 @@ export async function handlePropNoStreamConfirm(ctx: MyContext, userId: number, 
   const draft = ctx.session.propWaitlistDraft
   if (!draft || draft.teamId !== teamId || draft.step !== 'final' || !draft.deviceCount) {
     await ctx.answerCallbackQuery({ text: 'Сначала укажите количество устройств', show_alert: true })
+    return
+  }
+  const currentCents = Math.round(streamPrices().connectionUsd * 100)
+  if (draft.unitCents !== undefined && draft.unitCents !== currentCents) {
+    draft.unitCents = currentCents
+    await renderScreen(ctx, userId, 'propresenter_no_stream', draft)
+    await ctx.answerCallbackQuery({ text: 'Цена изменилась. Проверь сумму и подтверди ещё раз.', show_alert: true })
     return
   }
   const { entry, position, capacity, created } = await addToWaitlist(teamId, userId, draft.deviceCount)

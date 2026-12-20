@@ -1,3 +1,4 @@
+import { streamPrices } from './productPrice.service.js'
 import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
 import { TeamModel } from '../models/Team.js'
 import { auditLogService, type AuditActor } from './auditLog.service.js'
@@ -16,11 +17,12 @@ export async function createStream(
   actor: AuditActor = { actorType: 'system' }
 ) {
   const stream = await ProPresenterStreamModel.create({
+    renewalUsd: streamPrices().renewalUsd,
     flowNumber: data.flowNumber,
     email: data.email,
     password: data.password,
     chatLink: data.chatLink || '',
-    capacity: data.capacity || 30,
+    capacity: Math.min(20, data.capacity || 20),
     status: 'active',
   })
   await auditLogService.createLog({

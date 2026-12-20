@@ -11,6 +11,7 @@ const campaignSchema = new mongoose.Schema({
   summaryMessageId: { type: Number, default: null },
   summaryView: { type: String, enum: ['summary', 'lists'], default: 'summary' },
   priceRub: { type: Number, required: true },
+  personalCents: { type: Map, of: Number },
   priceUsd: { type: Number, required: true },
   startedBy: { type: Number, required: true },
   startedAt: { type: Date, default: null },

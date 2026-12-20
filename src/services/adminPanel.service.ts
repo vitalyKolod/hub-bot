@@ -1,3 +1,5 @@
+import { hasCampusHistory } from './campusStore.js'
+import { streamPrices } from './productPrice.service.js'
 // services/adminPanel.service.ts
 // Сервисный слой админ-панели. Переиспользует существующие модели напрямую,
 // существующие team.service.ts / user.service.ts не трогает и не ломает.
@@ -814,11 +816,12 @@ export async function adminCreateStream(data: {
   const last = await ProPresenterStreamModel.findOne().sort({ flowNumber: -1 })
   const flowNumber = (last?.flowNumber || 0) + 1
   const stream = await ProPresenterStreamModel.create({
+    renewalUsd: streamPrices().renewalUsd,
     flowNumber,
     email: data.email,
     password: data.password,
     chatLink: data.chatLink || '',
-    capacity: data.capacity || 30,
+    capacity: Math.min(20, data.capacity || 20),
     status: 'active',
   })
   await auditLogService.createLog({
@@ -850,6 +853,7 @@ export async function adminCreateStreamFromWaitlist(data: {
   if (requestedSeats !== capacity) throw new Error(`Поток не заполнен устройствами: ${requestedSeats}/${capacity}`)
 
   const stream = await ProPresenterStreamModel.create({
+    renewalUsd: streamPrices().renewalUsd,
     flowNumber: data.flowNumber,
     email: data.email,
     password: data.password,
@@ -906,6 +910,7 @@ export async function adminCreateStreamFromWaitlist(data: {
 }
 
 export async function adminDeleteStream(flowNumber: number) {
+  if (await hasCampusHistory(flowNumber)) throw new Error('В потоке есть история Campus. Закрой поток без удаления.')
   const res = await ProPresenterStreamModel.deleteOne({ flowNumber })
   if (!res.deletedCount) throw new Error('Поток не найден')
   return true

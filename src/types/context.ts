@@ -5,6 +5,7 @@ export type SessionData = {
     paymentId?: string
     product: string
     teamId?: string
+    campus?: import('../services/campusStore.js').CampusBill
     renewalCampaignId?: string
     renewalDeviceIds?: string[]
     method: string | null
@@ -47,7 +48,8 @@ export type SessionData = {
   waitingForPaymentRejectReason?: boolean
   activeConversationId?: string
   deviceDraft?: { mode: 'user_name' | 'replace_name' | 'admin_name' | 'admin_replace' | 'slot_name' | 'seats_name'; teamId: string; flowNumber: number; name?: string; deviceId?: string; adminMessageId?: number }
-  propWaitlistDraft?: { teamId: string; step: 'count' | 'confirm' | 'final'; deviceCount?: number }
+  campus?: import('../handlers/campus.handlers.js').CampusSession
+  propWaitlistDraft?: { unitCents?: number; teamId: string; step: 'count' | 'confirm' | 'final'; deviceCount?: number }
 }
 
 export type MyContext = Context & SessionFlavor<SessionData>

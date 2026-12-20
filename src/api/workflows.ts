@@ -6,7 +6,7 @@ import type { TelegramWebAppUser } from './auth/telegramWebAppAuth.js'
 import { CartModel } from '../models/Cart.js'
 import { getProduct } from '../config/products.js'
 import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
-import { parseStreamPrice, refreshProductPrices, validatePriceRub } from '../services/productPrice.service.js'
+import { isDollarPrice, parseStreamPrice, refreshProductPrices, validatePriceRub } from '../services/productPrice.service.js'
 import { checkRecipient } from './teamInvitations.js'
 import { WebError, requireTeam } from './client.js'
 import { packCb, parseCb } from '../core/callback.js'
@@ -131,6 +131,7 @@ function inputMode({ session: s }: Workflow) {
     s.adminPanelInput ||
     s.tutorialAdminInput ||
     s.y360Input ||
+    s.campus?.input ||
     s.deviceDraft ||
     s.propWaitlistDraft?.step === 'count'
   )
@@ -291,6 +292,7 @@ function serializeFields(flow: Workflow, buttons: Step['buttons']) {
 }
 
 function streamAction(callback: string) {
+  if (callback.startsWith('cp:admin:')) return 'campus'
   if (callback.startsWith('dv:admin:')) return 'devices'
   if (callback.startsWith('dv:aa:')) return 'addDevice'
   if (callback.startsWith('dv:ad:')) return 'device'
@@ -397,9 +399,9 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       if (product && input.callback === apCb('sub', product, 'price')) {
         // The inline checkmark confirms the amount. Use the same permission-checked save action as Telegram.
         try {
-          input = { callback: apCb('sub', product, 'save', validatePriceRub(body.value)) }
+          input = { callback: apCb('sub', product, 'save', isDollarPrice(product) ? parseStreamPrice(body.value) : validatePriceRub(body.value)) }
         } catch {
-          throw new WebError('Введи целую сумму больше нуля')
+          throw new WebError(isDollarPrice(product) ? 'Введи цену в долларах, например 180 или 180,50' : 'Введи целую сумму больше нуля')
         }
       }
     } else if (body.value !== undefined) {
@@ -459,6 +461,8 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     const receipt = inputMode(flow) === 'receipt'
     return {
       text,
+      campus: flow.session.campus?.summary,
+      campusInput: flow.session.campus?.input?.op,
       card: flow.ui.card,
       userDeleted: flow.ui.userDeleted,
       deleteUser: flow.ui.deleteUser,
