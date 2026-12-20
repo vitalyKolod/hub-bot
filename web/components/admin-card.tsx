@@ -1,4 +1,5 @@
 'use client'
+import { Confirm } from './controls'
 import { TelegramContact } from '@/components/telegram-contact'
 import { DeleteTeam } from './team-settings'
 import { Fragment, useState, type ReactNode } from 'react'
@@ -18,7 +19,7 @@ import { useHub } from '@/lib/data'
 
 type Person = { id: number; name: string; username?: string }
 export type AdminCard =
-  | { kind: 'user'; person: Person; city?: string; church?: string; registered: boolean
+  | { kind: 'user'; person: Person; city?: string; church?: string; registered: boolean; missing?: string[]
       teams: { id: string; name: string; owner: boolean }[] }
   | { kind: 'team'; id: string; name: string; owner: Person; members: (Person & { canOwn: boolean })[]; devices: string[]
       products: { id: string; name: string; status: string; days?: number; expiry?: string
@@ -42,7 +43,7 @@ function Editable({ label, value, save, busy, secret, draftValue }: {
     }} onKeyDown={(e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); set(false) }
     }}>
-      <Control autoFocus inputMode={label === 'Цена, ₽' ? 'numeric' : undefined} type={secret ? 'password' : 'text'} autoComplete={secret ? 'new-password' : 'off'}
+      <Control autoFocus inputMode={label.endsWith(', $') ? 'decimal' : label === 'Цена, ₽' ? 'numeric' : undefined} type={secret ? 'password' : 'text'} autoComplete={secret ? 'new-password' : 'off'}
         aria-label={label} value={draft} maxLength={multiline ? 4000 : 150} required disabled={busy}
         onChange={e => change(e.target.value)} />
       <button className="card-tool save" title="Сохранить" disabled={!draft.trim() || busy}><Check /></button>
@@ -148,7 +149,14 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
         <dt><AtSign /> Telegram</dt><dd>{telegram}</dd>
         <dt><MapPin /> Город</dt><dd>{field('city', 'город', card.city)}</dd>
         <dt><Church /> Церковь</dt><dd>{field('church', 'церковь', card.church)}</dd>
-        <dt><BadgeCheck /> Регистрация</dt><dd>{card.registered ? 'Завершена' : 'Не завершена'}</dd>
+        <dt><BadgeCheck /> Регистрация</dt><dd>{card.registered ? 'Завершена' : <div className="stack">
+          <span>{card.missing?.length ? 'Заполни корректно — ' + card.missing.join(', ') : 'Нет подтверждения'}</span>
+          {edit && get('register') && <Confirm
+            title={card.teams.some(t => t.owner) ? 'Завершить регистрацию?' : 'Завершить регистрацию и создать команду по городу и церкви?'}
+            run={() => run(get('register')!)}>
+            <button className="card-command" disabled={busy}><BadgeCheck />Завершить регистрацию</button>
+          </Confirm>}
+        </div>}</dd>
         {get('yandex') && <><dt><ProductIcon id="yandex_360" /> Яндекс 360</dt>
           <dd>{command('yandex', 'Добавить', <Plus />)}</dd></>}
       </dl>

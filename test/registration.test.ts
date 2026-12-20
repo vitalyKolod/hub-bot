@@ -119,6 +119,7 @@ test('editing one field keeps the other fields and returns to confirmation', asy
 test('notification failure does not roll back completed registration', async (t) => {
   let storedReg = 'in_progress'
   const created: any[] = []
+  t.mock.method(TeamModel as any, 'findOne', async () => null)
   t.mock.method(UserModel as any, 'exists', async () => true)
   t.mock.method(TeamModel as any, 'create', async (data: any) => {
     created.push(data)
@@ -154,4 +155,23 @@ test('registration admin keyboard keeps profile and verification without convers
   assert.equal(buttons.some((button: any) => button.callback_data?.startsWith('cv:')), false)
   assert.ok(buttons.some((button: any) => button.callback_data === 'verify:prop:42'))
   assert.ok(buttons.some((button: any) => button.url === 'tg://user?id=42'))
+})
+
+test('admin completion requires all registration fields, keeps the owner team and records the actor', async t => {
+  const { completeRegistration } = await import('../src/services/registration.service.js')
+  const user = new UserModel({ ...profile, telegramId: 77, church: ' ' })
+  const update = t.mock.method(UserModel, 'updateOne', async () => ({ modifiedCount: 1 }))
+  await assert.rejects(completeRegistration(user, 42), /церковь/)
+  assert.equal(update.mock.callCount(), 0)
+  user.church = 'Церковь'
+  t.mock.method(TeamModel, 'findOne', async () => ({ name: 'Команда' }))
+  const create = t.mock.method(TeamModel, 'create', async () => ({}))
+  const audit = t.mock.method(AuditLogModel, 'create', async data => ({ ...data, createdAt: new Date() }))
+  assert.equal(await completeRegistration(user, 42), 'Команда')
+  assert.deepEqual(update.mock.calls[0].arguments[1], { $set: { reg: 'done', regStep: 'done' } })
+  assert.equal(create.mock.callCount(), 0)
+  assert.equal(audit.mock.calls[0].arguments[0].actorTelegramId, 42)
+  user.reg = 'done'
+  assert.equal(await completeRegistration(user, 42), null)
+  assert.equal(update.mock.callCount(), 1)
 })

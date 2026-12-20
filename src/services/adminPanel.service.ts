@@ -725,6 +725,8 @@ export async function adminUpdateStream(
     password: string
     chatLink: string
     capacity: number
+    renewalUsd: number
+    connectionUsd: number
     status: 'active' | 'closed'
   }>
 ) {

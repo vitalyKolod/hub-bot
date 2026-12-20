@@ -1,3 +1,4 @@
+import { renewalRates } from '../services/productPrice.service.js'
 import { FormattedString } from '@grammyjs/parse-mode'
 import { InlineKeyboard } from 'grammy'
 import { packCb } from '../core/callback.js'
@@ -125,9 +126,11 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
   if (nextExpiry) quote = quote.plain(`\n┗ Осталось: ${days(nextExpiry)} дн.`)
   if (nextExpiry && renewing(byProduct.get('propresenter'))) quote = quote.plain('\n┗ Продление: ⏳ На проверке')
   if (streams.length) {
+    const rates = await renewalRates(streams)
     for (const stream of [...streams].sort((a, b) => a.flowNumber - b.flowNumber).slice(0, 5)) {
       quote = quote.plain(`\n┗ Поток №${stream.flowNumber}`)
       const expiry = expiryByFlow.get(stream.flowNumber)
+      if (canShowAccess(expiry)) quote = quote.plain(` · продление ${rates.get(stream.flowNumber)} $/год за устройство`)
       if (canShowAccess(expiry) && stream.email) quote = quote.plain('\n┗ Логин: ').code(stream.email)
       if (canShowAccess(expiry) && stream.password) quote = quote.plain('\n┗ Пароль: ').spoiler(stream.password)
       if (expiry) quote = quote.plain(`\n┗ До: ${dateText(expiry)}`)

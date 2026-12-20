@@ -1,3 +1,4 @@
+import { deviceTotalUsd } from '../services/productPrice.service.js'
 // crypto-payment.ts
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
@@ -92,7 +93,7 @@ export async function cryptoPaymentScreen(
     if (campaign) {
       const quantity = campaign.billingMode === 'device' ? ctx?.session?.payment?.renewalDeviceIds?.length || 0 : 1
       productName = `Продление ProPresenter · поток №${campaign.flowNumber} · ${quantity} устройств`
-      amount = campaign.priceUsd * quantity
+      amount = deviceTotalUsd(campaign.priceUsd, quantity)
     }
   }
 

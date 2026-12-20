@@ -285,15 +285,15 @@ function readReturn(key: string): PaymentReturn | undefined {
   } catch { /* Storage can be disabled in private browsing. */ }
 }
 
-export function Payments({ admin = false }: { admin?: boolean }) {
+export function Payments({ admin = false, initialFocus = '' }: { admin?: boolean; initialFocus?: string }) {
   const target = useNoticeTarget()
   const [previous, setPrevious] = useState(target)
   const { me } = useHub()
   const key = 'hub.payment-return.' + me.telegramId
-  const [saved] = useState(() => admin && !target ? readReturn(key) : undefined)
+  const [saved] = useState(() => admin && !target && !initialFocus ? readReturn(key) : undefined)
   const [filter, setFilter] = useState(saved?.filter ?? '')
   const [term, setTerm] = useState(saved?.term ?? '')
-  const [focus, setFocus] = useState(target?.id.replace(/^payment-/, '') || '')
+  const [focus, setFocus] = useState(target?.id.replace(/^payment-/, '') || initialFocus)
   if (target !== previous) {
     setPrevious(target)
     if (target) {

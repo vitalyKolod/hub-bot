@@ -14,6 +14,7 @@ import { UserModel } from '../src/models/User.js'
 import { PaymentModel } from '../src/models/Payment.js'
 import { SupportTicketModel } from '../src/models/SupportTicket.js'
 import { ProPresenterDeviceModel } from '../src/models/ProPresenterDevice.js'
+import { ProPresenterRenewalCampaignModel } from '../src/models/ProPresenterRenewal.js'
 import { ProPresenterStreamModel } from '../src/models/ProPresenterStream.js'
 import { teamProPresenterScreen } from '../src/screens/team.js'
 import { reopenSupportTicket } from '../src/services/support.service.js'
@@ -83,6 +84,7 @@ test('stream list uses current membership, unexpired access and selected flow on
   t.mock.method(TeamModel, 'findById', async () => ({ ownerId: 42, members: [{ telegramId: 43, status: 'active' }],
     name: 'Команда', subscriptions: new Map([['propresenter', sub]]) }))
   t.mock.method(PaymentModel, 'find', () => ({ sort: async () => [] }))
+  t.mock.method(ProPresenterRenewalCampaignModel, 'find', () => ({ select: () => ({ lean: async () => [{ flowNumber: 10, priceUsd: 38 }] }) }))
   t.mock.method(ProPresenterStreamModel, 'find', async () => [{ flowNumber: 10, status: 'active', password: 'secret' }])
   t.mock.method(ProPresenterDeviceModel, 'find', filter => ({ sort: async () => {
     assert.equal(filter.status, 'active')
@@ -91,6 +93,7 @@ test('stream list uses current membership, unexpired access and selected flow on
     return Array.from({ length: 11 }, (_, i) => ({ name: 'Экран ' + i, teamId: 'hidden' }))
   }}))
   const home = await teamProPresenterScreen(43, id)
+  assert.match(home.caption, /продление 38 \$/)
   const button = home.keyboard.inline_keyboard.flat().find(b => b.text.includes('Все устройства'))
   assert.ok(button && 'callback_data' in button)
   assert.ok(Buffer.byteLength(button.callback_data) <= 64)

@@ -1,3 +1,4 @@
+import { streamPrices } from '../services/productPrice.service.js'
 import { InlineKeyboard } from 'grammy'
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
@@ -28,7 +29,7 @@ export function propresenterNoStreamScreen(
       (step === 'confirm' && deviceCount
         ? `Вы планируете подключить *${deviceCount}* устройств. Всё верно?`
         : step === 'final' && deviceCount
-          ? `Заявка на новый поток ProPresenter: *${deviceCount}* устройств.\nСтоимость: *от 180$/год за одно устройство*.\n\nПосле подачи мы сообщим, когда поток будет открыт. Подать заявку?`
+          ? `Заявка на новый поток ProPresenter: *${deviceCount}* устройств.\nСтоимость: *${streamPrices().connectionUsd} $ за устройство в год*.\n\nПосле подачи мы сообщим, когда поток будет открыт. Подать заявку?`
           : `Сколько устройств ваша команда планирует подключить к новому потоку?\n\n*ОТПРАВЬТЕ КОЛИЧЕСТВО ЦИФРОЙ*. Сообщение с числом бот удалит.`),
     keyboard: kb,
   }

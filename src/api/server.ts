@@ -402,7 +402,10 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       if (path === '/api/admin/review') {
         if (!adminRequired('review.manage') || !access) return
-        if (request.method === 'GET') return sendJson(response, 200, { data: await reviewQueue(access) })
+        if (request.method === 'GET') {
+          const result = await reviewQueue(access, params)
+          return sendJson(response, 200, { data: params.has('page') ? result : result.items })
+        }
         if (request.method === 'POST')
           return sendJson(response, 200, {
             data: await reviewAction(telegram, access, await readJson(request)),

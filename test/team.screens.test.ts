@@ -5,6 +5,7 @@ import { UserModel } from '../src/models/User.js'
 import { PaymentModel } from '../src/models/Payment.js'
 import { TeamInviteModel } from '../src/models/TeamInvite.js'
 import { ProPresenterDeviceModel } from '../src/models/ProPresenterDevice.js'
+import { ProPresenterRenewalCampaignModel } from '../src/models/ProPresenterRenewal.js'
 import { ProPresenterStreamModel } from '../src/models/ProPresenterStream.js'
 import { GroupAccessRevocationModel } from '../src/models/GroupAccessRevocation.js'
 import { parseCb } from '../src/core/callback.js'
@@ -28,6 +29,7 @@ function setup(t: any, members = 1) {
   t.mock.method(UserModel as any, 'find', async () => team.members.map((member: any) => ({ telegramId: member.telegramId, fio: `Участник ${member.telegramId}`, username: `user${member.telegramId}` })))
   t.mock.method(PaymentModel as any, 'find', () => ({ sort: async () => [] }))
   t.mock.method(ProPresenterDeviceModel as any, 'find', () => ({ sort: async () => [{ name: 'Mac', flowNumber: 2 }] }))
+  t.mock.method(ProPresenterRenewalCampaignModel, 'find', () => ({ select: () => ({ lean: async () => [{ flowNumber: 10, priceUsd: 38 }] }) }))
   t.mock.method(ProPresenterStreamModel as any, 'find', async () => [{ flowNumber: 2, email: 'stream@example.com', password: 'secret-pass', chatId: -1009999999999, chatLink: 'https://t.me/stream', expiresAt: new Date(Date.now() + 30 * 86_400_000) }])
   return team
 }

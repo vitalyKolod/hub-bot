@@ -1,4 +1,4 @@
-import { createTeam, generateTeamNameForUser } from '../services/team.service.js'
+import { completeRegistration } from '../services/registration.service.js'
 import { sendLoginCode } from './browserLogin.js'
 import { InlineKeyboard } from 'grammy'
 import { UserModel } from '../models/User.js'
@@ -65,42 +65,18 @@ export async function handleConfirmRegistration(ctx: MyContext, userId: number) 
     return
   }
 
-  const result = await UserModel.updateOne(
-    { telegramId: userId, reg: { $ne: 'done' } },
-    {
-      reg: 'done',
-      regStep: 'done',
-    }
-  )
-
-  if (!result.modifiedCount) {
+  const profile = existingProfile
+  let teamName: string | null
+  try {
+    teamName = await completeRegistration(profile)
+  } catch (error) {
+    await ctx.reply('Проверь ФИО, город и церковь и подтверди регистрацию ещё раз.')
+    throw error
+  }
+  if (!teamName) {
     await ctx.reply('✅ Вы уже зарегистрированы в ХАБе.')
     return
   }
-
-  const profile = existingProfile
-  const teamName = generateTeamNameForUser(profile)
-  try {
-    await createTeam(userId, teamName)
-  } catch (error) {
-    await UserModel.updateOne({ telegramId: userId, reg: 'done' },
-      { $set: { reg: existingProfile.reg, regStep: existingProfile.regStep } })
-    await ctx.reply('Не удалось создать команду. Подтверди регистрацию ещё раз.')
-    throw error
-  }
-
-  await auditLogService.createLog({
-    type: 'user.registered',
-    actorType: 'user',
-    actorTelegramId: userId,
-    targetUserId: userId,
-    metadata: {
-      userName: profile.fio,
-      username: profile.username,
-      city: profile.city,
-      church: profile.church,
-    },
-  })
 
   try {
     await sendRegistrationAdminNotification(ctx, userId)

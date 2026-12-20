@@ -29,10 +29,10 @@ export async function overview(access: ResolvedAdminAccess, summaryOnly = false)
     can('teams.view') ? TeamModel.countDocuments() : null,
     can('payments.view') ? PaymentModel.countDocuments({ status: 'pending' }) : null,
     can('support.view') ? SupportTicketModel.countDocuments({ status: 'open' }) : null,
-    can('requests.view') || can('streams.view')
+    can('review.manage')
       ? Promise.all([
-          can('requests.view') ? ProPresenterDeviceRequestModel.countDocuments({ status: 'pending' }) : 0,
-          can('streams.view') ? ProPresenterVerificationModel.countDocuments({ status: 'pending' }) : 0,
+          ProPresenterDeviceRequestModel.countDocuments({ status: 'pending' }),
+          ProPresenterVerificationModel.countDocuments({ status: 'pending' }),
         ]).then(([devices, streams]) => devices + streams)
       : null,
     !summaryOnly && can('users.view')
@@ -107,7 +107,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
           { $unwind: '$ids' }, { $group: { _id: '$ids' } },
         ]) : null
     const query = {
-      reg: 'done' as const,
+      reg: filter === 'incomplete' ? { $ne: 'done' as const } : 'done' as const,
       ...(membership && { telegramId: { [filter === 'with' ? '$in' : '$nin']: membership.map(row => row._id) } }),
       ...(term
         ? {

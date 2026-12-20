@@ -1,3 +1,4 @@
+import { deviceTotalUsd } from './productPrice.service.js'
 import { Types } from 'mongoose'
 import { getProduct, type Currency } from '../config/products.js'
 import { PaymentModel } from '../models/Payment.js'
@@ -60,7 +61,7 @@ export async function createPayment(input: CreatePaymentInput) {
   const quantity = campaign?.billingMode === 'device' ? input.renewalDeviceIds?.length || 0 : 1
   if (campaign?.billingMode === 'device' && !quantity) throw new Error('Не выбраны устройства для оплаты')
   const amount = campaign
-    ? (input.currency === 'rub' ? campaign.priceRub : campaign.priceUsd) * quantity
+    ? input.currency === 'rub' ? campaign.priceRub * quantity : deviceTotalUsd(campaign.priceUsd, quantity)
     : input.currency === 'rub' ? product.priceRub : product.priceUsd
   if (amount === null) throw new Error('Product has no configured price')
   if (campaign) {

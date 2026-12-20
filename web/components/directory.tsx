@@ -224,8 +224,8 @@ export function Directory({ kind }: { kind: Kind }) {
                 : 'Событие или ID'
           }
         />
-        {kind === 'users' ? <Choice label="Наличие команды" value={group} change={group => apply({ group })}
-          options={{ all: 'Все пользователи', with: 'С командой', without: 'Без команды' }} /> : (
+        {kind === 'users' ? <Choice label="Пользователи" value={group} change={group => apply({ group })}
+          options={{ all: 'Зарегистрированные', with: 'С командой', without: 'Без команды', incomplete: 'Регистрация не завершена' }} /> : (
           <Choice
             icon={kind === 'logs' ? type => <LogIcon type={type} /> : undefined}
             label={kind === 'logs' ? 'Категория события' : 'Подписки команд'}

@@ -4,6 +4,7 @@
 
 import { confirmTeamDeletion } from './teamDeletion.js'
 import { webNavigation } from '../state/ui.js'
+import { completeRegistration, missingRegistrationFields } from '../services/registration.service.js'
 import { UserModel } from '../models/User.js'
 import { InlineKeyboard, type Context } from 'grammy'
 import { handleTutorialAdminCallback } from './tutorialAdmin.handlers.js'
@@ -19,7 +20,7 @@ import {
   getAdminRoleDisplay, type AdminPermissionKey, type AdminRole,
 } from '../constants/admin-access.js'
 import { getProduct } from '../config/products.js'
-import { formatPricePair, setProductPrice, validatePriceRub } from '../services/productPrice.service.js'
+import { streamPrices, streamPriceLabels, parseStreamPrice, setDefaultStreamPrice, type StreamPriceField, formatPricePair, setProductPrice, validatePriceRub } from '../services/productPrice.service.js'
 import {
   apCb,
   parseAdminPanelCallback,
@@ -305,6 +306,7 @@ export function callbackPermission(scope: string, rest: string[]) {
   if (scope === 'collections') return 'streams.view' as const
   if (scope === 'collection') return rest[1] && rest[1] !== 'teams' ? 'streams.edit' as const : 'streams.view' as const
   if (scope === 'ct') return 'teams.view' as const
+  if (scope === 'stream_prices') return 'streams.edit' as const
   if (scope === 'stream_new') return 'streams.edit' as const
   if (scope === 'stream' && ['teams', 'addteam', 'addteam_pick'].includes(rest[1])) return 'streams.assign' as const
   if (scope === 'stream') return rest[1] ? 'streams.edit' as const : 'streams.view' as const
@@ -776,7 +778,7 @@ async function showUserCard(
   const web = webNavigation.getStore()
   if (web) web.card = {
     kind: 'user', person: { id: telegramId, name: user.fio || '', username: user.username },
-    city: user.city, church: user.church, registered: user.reg === 'done',
+    city: user.city, church: user.church, registered: user.reg === 'done', missing: missingRegistrationFields(user),
     teams: teams.map(t => ({ id: String(t._id), name: t.name, owner: t.ownerId === telegramId })),
   }
   const teamsText = teams.length
@@ -800,6 +802,9 @@ async function showUserCard(
     .row()
     .url('👤 Открыть Telegram-профиль', `tg://user?id=${telegramId}`)
     .row()
+
+  if (user.reg !== 'done' && !missingRegistrationFields(user).length)
+    kb.text('Завершить регистрацию', apCb('u', telegramId, 'register')).row()
 
   for (const t of teams) {
     kb.text(`👥 ${t.name}`, apCb('t', t._id.toString())).row()
@@ -1465,6 +1470,7 @@ async function showStreamsList(ctx: Context) {
   }) : [])
   if (web) {
     web.proStreams = []
+    kb.text('Цены', apCb('stream_prices')).row()
     kb.text('Сборы', apCb('collections', 0)).row().text('Новый поток', apCb('stream_new')).row()
   }
   for (const s of streams) {
@@ -1485,6 +1491,25 @@ async function showStreamsList(ctx: Context) {
   await render(ctx, text, kb, false)
 }
 
+function priceRows(flow: number, prices: ReturnType<typeof streamPrices>) {
+  return (Object.keys(streamPriceLabels) as StreamPriceField[]).map(field => ({
+    label: streamPriceLabels[field], value: prices[field] + ' $' + (field === 'renewalUsd' ? ' · ' + prices.renewalRub + ' ₽' : ''),
+    draft: String(prices[field]),
+    callback: flow ? apCb('stream', flow, 'edit', field) : apCb('stream_prices', field),
+  }))
+}
+
+async function showDefaultPrices(ctx: Context) {
+  const rows = priceRows(0, streamPrices())
+  const web = webNavigation.getStore()
+  const title = 'Цены по умолчанию за устройство в год'
+  if (web) web.fields = { title, product: 'propresenter', permission: 'streams.edit', rows }
+  const kb = new InlineKeyboard()
+  for (const row of rows) kb.text(row.label, row.callback).row()
+  kb.text('‹ К потокам', apCb('streams'))
+  await render(ctx, title + '\n' + rows.map(row => row.label + ' · ' + row.value).join('\n'), kb, false)
+}
+
 async function showStreamCard(ctx: Context, flowNumber: number) {
   const s = await ap.adminGetStream(flowNumber)
   if (!s) {
@@ -1498,6 +1523,7 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
   const completedRenewal = await ProPresenterRenewalCampaignModel.findOne({ flowNumber, status: 'completed' }).sort({ completedAt: -1 })
   const devices = await listFlowDevices(flowNumber)
   const web = webNavigation.getStore()
+  const prices = priceRows(flowNumber, streamPrices(s))
   if (web) web.proStream = {
     view: 'card', number: flowNumber, active: s.status === 'active',
     teams: teamCount, users: userCount, devices: devices.length,
@@ -1508,6 +1534,7 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
       { label: 'Email', value: s.email, callback: apCb('stream', flowNumber, 'edit', 'email') },
       { label: 'Пароль', value: s.password, secret: true, callback: apCb('stream', flowNumber, 'edit', 'password') },
       { label: 'Ссылка на чат', value: s.chatLink || '—', callback: apCb('stream', flowNumber, 'edit', 'chatLink') },
+      ...prices,
       { label: 'Вместимость', value: String(s.capacity || 30), callback: apCb('stream', flowNumber, 'edit', 'capacity') },
       { label: 'Действует до', value: formatDate(s.expiresAt), callback: apCb('stream', flowNumber, 'date') },
       { label: 'ID чата для опроса', value: String(s.chatId || 'Не привязан') },
@@ -1519,6 +1546,7 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
     `Email: \`${escapeMd(s.email)}\`\n` +
     `Пароль: \`${escapeMd(s.password)}\`\n` +
     `Чат: ${s.chatLink || '—'}\n` +
+    prices.map(row => row.label + ' · ' + row.value).join('\n') + '\n' +
     `Команд в потоке: ${teamCount}\n` +
     `Пользователей в потоке: ${userCount}\n` +
     `Устройств: ${devices.length}${devices.length ? ` (${devices.slice(0, 5).map((device) => device.name).join(', ')}${devices.length > 5 ? ` и ещё ${devices.length - 5}` : ''})` : ''}\n` +
@@ -1544,6 +1572,7 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
     .row()
     .text('Устройства', `dv:admin:${flowNumber}`).icon(DEVICE_ICON)
     .row()
+  for (const row of prices) kb.text(row.label, row.callback).row()
   if (!renewal && ctx.from && await hasAdminPermission(ctx.from.id, 'streams.edit')) kb.text('📣 Начать сбор продления', `pr:a:preview:${flowNumber}`)
     .row()
   if (renewal) kb.text('📊 Сбор идёт · Открыть сбор', apCb('collection', renewal.id)).row()
@@ -1558,7 +1587,9 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
 
 async function promptEditStreamField(ctx: Context, flowNumber: number, field: string) {
   getSession(ctx).adminPanelInput = { mode: 'stream_field', flowNumber, field } as ApInput
-  const kb = new InlineKeyboard().text('‹ Назад', apCb('stream', flowNumber))
+  const kb = new InlineKeyboard().text('‹ Назад', flowNumber ? apCb('stream', flowNumber) : apCb('stream_prices'))
+  if (field === 'connectionUsd' || field === 'renewalUsd')
+    return render(ctx, streamPriceLabels[field] + ' · введи цену за устройство в год', kb, false)
   await render(ctx, `Введи новое значение для "${field}":`, kb, false)
 }
 
@@ -1749,6 +1780,12 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
         } else if (!action) {
           await showUserCard(ctx, telegramId, openSeparately ? { forceNew: true } : {})
         }
+        else if (action === 'register') {
+          const user = await ap.adminGetUser(telegramId)
+          if (!user || !ctx.from) throw new Error('Пользователь не найден')
+          await completeRegistration(user, ctx.from.id)
+          await showUserCard(ctx, telegramId)
+        }
         else if (action === 'edit') await promptEditUserField(ctx, telegramId, rest[2])
         else if (action === 'ct') await handleCreateTeamCallback(ctx, telegramId, rest[2])
         else if (action === 'del') {
@@ -1925,6 +1962,11 @@ export async function handleAdminPanelCallback(ctx: Context, data: string): Prom
         })
         break
       }
+      case 'stream_prices':
+        if (rest[0] === 'connectionUsd' || rest[0] === 'renewalUsd')
+          await promptEditStreamField(ctx, 0, rest[0])
+        else await showDefaultPrices(ctx)
+        break
       case 'stream': {
         const flowNumber = Number(rest[0])
         const action = rest[1]
@@ -2165,6 +2207,17 @@ export async function handleAdminPanelText(ctx: Context): Promise<boolean> {
       }
 
       case 'stream_field':
+        if (input.field === 'connectionUsd' || input.field === 'renewalUsd') {
+          const price = parseStreamPrice(text)
+          if (input.flowNumber) {
+            if (!await ap.adminUpdateStream(input.flowNumber, { [input.field]: price })) throw new Error('Поток не найден')
+            await showStreamCard(replyOnlyCtx(ctx), input.flowNumber)
+          } else {
+            await setDefaultStreamPrice(input.field, price)
+            await showDefaultPrices(replyOnlyCtx(ctx))
+          }
+          break
+        }
         await ap.adminUpdateStream(input.flowNumber!, {
           [input.field!]: input.field === 'capacity' ? Number(text) : text,
         } as any)
