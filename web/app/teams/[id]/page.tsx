@@ -38,6 +38,7 @@ export default function TeamPage() {
     <main className="page">
       <Heading back={back} tools={false} title={mine ? <TeamTitle key={id} id={id} name={team.name} /> : team.name} />
 
+      <CreateTeam key={id} compact />
       <section className="card panel">
         <h2>
           <UsersRound />
@@ -91,7 +92,6 @@ export default function TeamPage() {
         {mine && <TeamInvitations id={id} />}
       </section>
       {mine && <div className="grid mx-[calc(var(--pad)+1px)]"><DeleteTeam key={id} id={id} name={team.name} /></div>}
-      <CreateTeam key={id} compact />
     </main>
   )
 }

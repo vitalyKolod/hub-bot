@@ -25,7 +25,7 @@ export function CreateTeam({ compact = false }: { compact?: boolean }) {
           save.mutate({ path: '/api/teams', body: { name: name.trim() } })
       }}>
       <div>
-        <h2>{compact && <UsersRound size={18} />}Новая команда</h2>
+        <h2><UsersRound size={18} />Новая команда</h2>
         {compact && <Link className="textlink" href="/teams">Все команды</Link>}
       </div>
       <label className="field">

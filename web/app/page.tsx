@@ -1,5 +1,4 @@
 'use client'
-import { CreateTeam } from '@/components/create-team'
 import Link from 'next/link'
 import { LatestNews } from '@/components/news'
 import { Heading, Hero, Upcoming, Subscriptions } from '@/components/dashboard'
@@ -10,7 +9,6 @@ export default function Home() {
       <div className="dashboard">
         <Hero />
         <Upcoming />
-        <CreateTeam compact />
         <Subscriptions limit={4} />
         <LatestNews />
       </div>

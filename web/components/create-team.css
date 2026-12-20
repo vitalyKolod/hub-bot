@@ -1,4 +1,4 @@
-.page > .create-team { margin-top: var(--gap) }
+.page > .create-team { margin-bottom: var(--gap) }
 .create-team {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -17,6 +17,15 @@
   .create-team > * { grid-column: 1 / -1 }
   .create-team > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between }
 }
-@media (max-width: 730px) {
-  .dashboard > .create-team { grid-row: 2 }
+.team-actions { margin-bottom: var(--gap); align-items: stretch }
+.team-actions h2 svg { color: var(--accent); flex-shrink: 0 }
+.team-actions form { display: flex; flex-direction: column; gap: 16px }
+.team-actions form h2 { min-height: 24px }
+.team-actions form button:is(.accent-button, .secondary-button) {
+  align-self: stretch;
+  min-height: 46px;
+}
+.team-actions form button:last-child { margin-top: auto }
+@media (min-width: 731px) and (max-width: 1100px) {
+  .team-actions form h2 { min-height: 44px }
 }
