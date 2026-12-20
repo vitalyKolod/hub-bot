@@ -1,4 +1,5 @@
 'use client'
+import { CreateTeam } from '@/components/create-team'
 import { TelegramContact } from '@/components/telegram-contact'
 import { DeleteTeam, TeamTitle } from '@/components/team-settings'
 import { UserAvatar } from '@/components/user-avatar'
@@ -90,6 +91,7 @@ export default function TeamPage() {
         {mine && <TeamInvitations id={id} />}
       </section>
       {mine && <div className="grid mx-[calc(var(--pad)+1px)]"><DeleteTeam key={id} id={id} name={team.name} /></div>}
+      <CreateTeam key={id} compact />
     </main>
   )
 }

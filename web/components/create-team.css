@@ -1,0 +1,22 @@
+.page > .create-team { margin-top: var(--gap) }
+.create-team {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap);
+  grid-column: 1 / -1;
+  container-type: inline-size;
+}
+.create-team > div { display: grid; gap: 4px; justify-items: start }
+.create-team h2 { margin: 0 }
+.create-team h2 svg { color: var(--accent) }
+.create-team .field { min-width: 0; margin: 0 }
+.create-team .accent-button { min-height: 48px }
+.create-team .accent-button:disabled { opacity: .65 }
+@container (max-width: 620px) {
+  .create-team > * { grid-column: 1 / -1 }
+  .create-team > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between }
+}
+@media (max-width: 730px) {
+  .dashboard > .create-team { grid-row: 2 }
+}
