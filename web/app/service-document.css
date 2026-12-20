@@ -13,18 +13,99 @@
 }
 .document-search:focus-within { border-color: var(--accent) }
 .document-search input { flex: 1; min-width: 0; color: white; outline: none }
-.service-document nav {
-  max-height: calc(100dvh - 80px);
-  overflow: auto;
-  scrollbar-width: thin;
-  padding-right: 12px;
-  font-size: 14px;
-}
 .service-document section { scroll-margin-top: 24px }
 .service-document h3 { margin-top: 26px; font-size: 18px; font-weight: 700 }
 .service-document ul { margin: 14px 0 0 22px; list-style: disc; color: #d3d3d4; line-height: 1.65 }
 .service-document li + li { margin-top: 6px }
 .service-document li::marker { color: var(--accent) }
+
+.service-document .contents {
+  top: 24px;
+  position: sticky;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: #161616;
+  max-height: calc(100dvh - 48px);
+  font-size: 13px;
+  z-index: 2;
+}
+.contents > strong, .contents > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 10px;
+  font-size: 14px;
+}
+.service-document .contents strong { color: white; margin-bottom: 5px }
+.contents svg { color: var(--accent) }
+.contents > button { display: none }
+.contents > div {
+  position: relative;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #494949 transparent;
+}
+.service-document .contents a {
+  display: grid;
+  grid-template-columns: 2ch 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 11px 10px;
+  line-height: 1.45;
+  border-radius: 12px;
+}
+.contents a span { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px }
+.service-document .contents a:is(:hover, :focus-visible) { background: #ffffff0a; color: white }
+.service-document .contents a[aria-current] {
+  background: #ff812e17;
+  color: var(--accent);
+  font-weight: 600;
+}
+.contents a[aria-current] span { color: inherit }
+@media (min-width: 1061px) {
+  .service-document .reading-grid { grid-template-columns: minmax(0, 1fr) clamp(270px, 23vw, 310px); gap: 24px }
+}
 @media (max-width: 1060px) {
-  .service-document nav { max-height: 28dvh }
+  .service-document .reading-grid { gap: 14px }
+  .service-document .contents {
+    top: calc(8px + env(safe-area-inset-top));
+    padding: 0;
+    border-radius: 16px;
+    box-shadow: 0 6px 24px #0005;
+  }
+  .contents > strong, .contents button[aria-expanded=false] + div { display: none }
+  .contents > button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    text-align: left;
+    padding: 10px 16px;
+    font-weight: 650;
+  }
+  .contents small {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .contents button[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+  .contents > div {
+    position: absolute;
+    inset: calc(100% + 6px) -1px auto;
+    max-height: min(58dvh, 480px);
+    padding: 6px;
+    background: #191919;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 16px 36px #0009;
+    overscroll-behavior: contain;
+  }
+  .service-document .contents a { min-height: 44px; font-size: 14px }
+  .service-document section { scroll-margin-top: calc(12px + env(safe-area-inset-top)) }
 }
