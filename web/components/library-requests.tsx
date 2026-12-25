@@ -1,6 +1,6 @@
 import { MatchNotice, usePackMatches } from './pack-matches'
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { Users, Copy, ExternalLink, Inbox, Link2, Pencil, Plus, Send, ChevronLeft, ChevronRight, ArrowDownWideNarrow } from 'lucide-react'
 import { api } from '@/lib/api'
@@ -177,7 +177,9 @@ function RequestLinks({ links }: { links: string[] }) {
   </div>
 }
 
-export function RequestList({ admin, data }: { admin: boolean; data: Library }) {
+export function RequestList({ admin, data, list, layoutSwitch }: {
+  admin: boolean; data: Library; list: boolean; layoutSwitch: ReactNode
+}) {
   const [filters, set] = useState({ status: 'all', product: 'all', topic: 'all', q: '', sort: 'new', page: 0 })
   const { status, product, topic, q, sort, page } = filters
   function filter(values: Partial<typeof filters>) {
@@ -200,7 +202,10 @@ export function RequestList({ admin, data }: { admin: boolean; data: Library }) 
   }
   return <>
     <div className="pack-filters request-filters">
-      <SearchBox label={admin ? 'Автор или ссылка' : 'Найти запрос'} value={q} delay={320} change={value => filter({ q: value.trim() })}/>
+      <div className="pack-search">
+        <SearchBox label={admin ? 'Автор или ссылка' : 'Найти запрос'} value={q} delay={320} change={value => filter({ q: value.trim() })}/>
+        {layoutSwitch}
+      </div>
       <Choice label="Подписка" icon={packProductIcon} options={{all:'Все подписки',...products}} value={product} change={product => filter({product})}/>
       <Choice label="Статус" options={{all:'Все статусы',...statuses}} value={status} change={status => filter({status})}/>
       <Choice label="Тип материала" icon={packTopicIcon} options={{all:'Все типы',...topics}} value={topic} change={topic => filter({topic})}/>
@@ -211,7 +216,7 @@ export function RequestList({ admin, data }: { admin: boolean; data: Library }) 
     {rows.isLoading ? <PageSkeleton rows /> : !rows.data ? <ErrorState retry={() => rows.refetch()} message={rows.error?.message}/> :
       !rows.data.items.length ? <EmptyState title={filtered || page ? 'Запросов не найдено' : 'Запросов пока нет'}
         description={filtered ? 'Попробуй изменить фильтры.' : admin ? 'Новые запросы пользователей появятся здесь.' : 'Вставь ссылки на материалы через «Запрос на загрузку».'}/> :
-      <div className="request-queue" aria-busy={rows.isPlaceholderData}>
+      <div className="request-queue" data-layout={admin ? (list ? 'list' : 'grid') : undefined} aria-busy={rows.isPlaceholderData}>
         {rows.data.items.map(item => <article key={item.id} className="card request-item">
           <header><span>{packProductIcon(item.product)}{products[item.product] || item.product}</span>
             <span>{packTopicIcon(item.topic)}{item.topic}</span>
