@@ -293,12 +293,13 @@ test('user card opens team picker and binds selection to the original user', asy
   const manager = { id: 42, first_name: 'Admin' }
   const team = { _id: 'c'.repeat(24), name: 'Хор', ownerId: 55, subscriptions: new Map(), members: [] as { telegramId: number }[], save: async () => {} }
   t.mock.method(ProductPriceModel, 'find', () => ({ lean: async () => [] }))
-  t.mock.method(UserModel, 'findOne', async () => ({ telegramId: 77, fio: 'Анна', city: 'Москва', church: 'Храм' }))
+  t.mock.method(UserModel, 'findOne', async () => ({ telegramId: 77, fio: 'Анна', city: 'Москва', church: 'Храм', firstWebVisitAt: new Date() }))
   t.mock.method(UserModel, 'exists', async () => true)
   t.mock.method(TeamModel, 'find', async () => team.members.length ? [team] : [])
   t.mock.method(TeamModel, 'findById', async id => id === team._id ? team : null)
   t.mock.method(auditLogService, 'createLog', async () => ({}))
   const card = await webFlow(api, manager, { entry: 'userCard', teamId: '77' })
+  assert.ok(card.card?.kind === 'user' && card.card.hasWebVisit)
   const picker = await webFlow(api, manager, { token: card.token, action: card.buttons.find(b => b.kind === 'addteam')!.index })
   assert.equal(picker.picker, 'team')
   assert.equal(picker.mode, null)

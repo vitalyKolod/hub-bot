@@ -97,6 +97,24 @@ export async function browserSessionUsers(ids: number[]) {
   return Session.distinct('telegramId', { telegramId: { $in: ids }, expiresAt: { $gt: new Date() } })
 }
 
+export async function legacyWebVisits(missing: number[]) {
+  // Older visits predate firstWebVisitAt. Only use evidence from authenticated cabinet actions.
+  const [sessions, activity] = missing.length ? await Promise.all([
+    browserSessionUsers(missing),
+    UserModel.distinct('telegramId', {
+      telegramId: { $in: missing },
+      $or: [
+        ...['sidebar', 'crmSidebar', 'shortcuts', 'crmShortcuts', 'completedLessons', 'favoritePacks']
+          .map(field => ({ [field + '.0']: { $exists: true } })),
+        { 'featureVotes.library': { $type: 'bool' } },
+        { 'featureVotes.learning': { $type: 'bool' } },
+        { 'featureVotes.forum': { $type: 'bool' } },
+      ],
+    }),
+  ]) : [[], []]
+  return new Set([...sessions, ...activity])
+}
+
 export async function sessionOwner(credential: string) {
   const session = await Session.findOne({ digest: digest(credential), expiresAt: { $gt: new Date() } }).lean()
   return session?.telegramId

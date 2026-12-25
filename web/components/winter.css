@@ -6,6 +6,14 @@
   z-index: 0;
   contain: strict;
 }
+.signin-art .snowfall { position: absolute; inset: 0; z-index: -1; }
+.signin-art .snow-switch {
+  position: absolute; top: max(34px, env(safe-area-inset-top)); right: 5vw;
+}
+@media (max-width: 800px) {
+  .signin-art .snow-switch { top: max(22px, env(safe-area-inset-top)); right: 7vw; }
+}
+.snowfall:has(~ .workspace .home-page) { z-index: 2; opacity: .76; }
 .snowfall span {
   position: absolute;
   top: -18px;
@@ -23,7 +31,7 @@
   70% { transform: translate3d(-8px,72vh,0) rotate(120deg); }
   100% { transform: translate3d(14px,103vh,0) rotate(180deg); }
 }
-.toolbar .snow-switch[aria-pressed=true] { color: #b6e1ff; background: #19212a; border-color: #b6e1ff33; }
+:is(.toolbar,.signin-art) .snow-switch[aria-pressed=true] { color: #b6e1ff; background: #19212a; border-color: #b6e1ff33; }
 .brand-mark { display: block; position: relative; flex: none; }
 .snowfall ~ :is(.rail,.mobile-header) .brand-mark::after {
   content: '';

@@ -1,16 +1,12 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
 import './launch.css'
 
 export function Launch() {
   const path = usePathname()
   const admin = path === '/admin' || path.startsWith('/admin/')
-  // The root layout stays mounted. Replay only when crossing into CRM.
-  const [enteredAdmin, setEnteredAdmin] = useState(admin)
-  if (admin && !enteredAdmin) setEnteredAdmin(true)
-  if (!admin && enteredAdmin) return null
+  // Remount only when crossing between the cabinet and CRM.
   return (
     <div key={admin ? 'admin' : 'hub'} className="hub-launch" aria-hidden="true">
       <div className="launch-brand">

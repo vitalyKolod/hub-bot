@@ -1,4 +1,5 @@
 'use client'
+import { Snowfall, SnowSwitch } from './winter'
 import { disablePush } from './device-notices'
 
 import Link from 'next/link'
@@ -248,6 +249,8 @@ export function Login({ botUrl }: { botUrl?: string }) {
   return (
     <main className="signin">
       <section className="signin-art">
+        <Snowfall />
+        <SnowSwitch />
         <div className="brand">
           <Image src="/icons/hub.svg" width={38} height={38} alt="" unoptimized />
           <span>ХАБ</span>

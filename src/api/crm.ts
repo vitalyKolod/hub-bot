@@ -1,5 +1,5 @@
 import { teamRows } from '../services/teamRows.js'
-import { browserSessionUsers } from '../services/browserLogin.service.js'
+import { legacyWebVisits } from '../services/browserLogin.service.js'
 import { searchPeople } from './people.js'
 import { auditActivity } from './auditActivity.js'
 import { getProduct } from '../config/products.js'
@@ -86,24 +86,6 @@ export async function paymentRows(access: ResolvedAdminAccess) {
     teamName: names.get(p.teamId),
   }))
 }
-async function legacyWebVisits(missing: number[]) {
-  // Older visits predate firstWebVisitAt. Only use evidence from authenticated cabinet actions.
-  const [sessions, activity] = missing.length ? await Promise.all([
-    browserSessionUsers(missing),
-    UserModel.distinct('telegramId', {
-      telegramId: { $in: missing },
-      $or: [
-        ...['sidebar', 'crmSidebar', 'shortcuts', 'crmShortcuts', 'completedLessons', 'favoritePacks']
-          .map(field => ({ [field + '.0']: { $exists: true } })),
-        { 'featureVotes.library': { $type: 'bool' } },
-        { 'featureVotes.learning': { $type: 'bool' } },
-        { 'featureVotes.forum': { $type: 'bool' } },
-      ],
-    }),
-  ]) : [[], []]
-  return new Set([...sessions, ...activity])
-}
-
 export async function directory(access: ResolvedAdminAccess, params: URLSearchParams) {
   const kind = params.get('kind'),
     page = Math.max(0, Math.min(100000, Number.parseInt(params.get('page') || '0', 10) || 0))
