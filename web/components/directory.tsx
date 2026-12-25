@@ -6,26 +6,16 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { Monitor, Bot, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
-import { count, useHub } from '@/lib/data'
+import { useHub } from '@/lib/data'
 import { Heading } from './dashboard'
 import { SearchBox, Choice } from './controls'
 import { ErrorState, EmptyState } from './ui'
 import Link from 'next/link'
-import { TeamMark } from './team-mark'
+import { TeamDetails, type TeamRow } from './team-details'
 import { ListPagination } from './list-pagination'
 import { CountUp } from './count-up'
-import { ProductIcon } from './subscription-card'
 import type { Person } from './contact'
 const AuditCharts = lazy(() => import('./audit-charts').then(m => ({ default: m.AuditCharts })))
-type TeamRow = {
-  id: string
-  name: string
-  memberPreview?: { id: number; name: string }[]
-  count: number
-  ownerId: number
-  products: string[]
-  createdAt: string
-}
 type LogRow = {
   _id: string
   type: string
@@ -95,38 +85,7 @@ function Details({ row: r }: { row: Row }) {
         </div>
       </>
     )
-  if ('ownerId' in r)
-    return (
-      <>
-        <div className="identity">
-          <TeamMark name={r.name} />
-          <div>
-            <strong>
-              <Link className="person-name" href={'/admin/teams/' + r.id}>{r.name}</Link>
-            </strong>
-            <small className="team-members">
-              {!!r.memberPreview?.length && (
-                <span className="team-avatars">
-                  {r.memberPreview.map(m => <UserAvatar key={m.id} size="small" id={m.id} name={m.name} />)}
-                </span>
-              )}
-              {count(r.count, ['человек', 'человека', 'человек'])}
-            </small>
-          </div>
-        </div>
-        <div className="mini-mark">
-          {r.products.length ? (
-            r.products.map((p) => (
-              <span key={p} title={p}>
-                <ProductIcon id={p} />
-              </span>
-            ))
-          ) : (
-            <small>Нет подписок</small>
-          )}
-        </div>
-      </>
-    )
+  if ('ownerId' in r) return <TeamDetails row={r}/>
   return (
     <>
       <div className="identity">

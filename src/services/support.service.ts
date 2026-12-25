@@ -137,11 +137,10 @@ export async function saveSupportMessage(input: {
     },
   })
   if (pushKey && input.senderType === 'user') {
-    void listAdminAccess().then(async admins => {
-      for (const id of new Set(admins.map(admin => admin.telegramId))) {
-        if (id === input.senderId || !(await getAdminAccess(id))?.permissions.includes('support.reply')) continue
-        await notifyDevices(id, 'Новое сообщение в поддержке', '/admin/support/' + input.ticketId)
-      }
+    void listAdminAccess().then(admins => {
+      const ids = admins.filter(a => a.active && a.telegramId !== input.senderId && a.permissions.includes('support.reply'))
+        .map(a => a.telegramId)
+      if (ids.length) return notifyDevices(ids, 'Новое сообщение в поддержке', '/admin/support/' + input.ticketId)
     }).catch(() => console.warn('Push unavailable'))
   }
   if (pushKey && input.senderType === 'admin') {

@@ -422,6 +422,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     delete flow.ui.rolePicker
     delete flow.ui.accessGroups
     delete flow.ui.fields
+    delete flow.ui.subscriptionTeams
     delete flow.ui.streamRows
     delete flow.ui.picker
     delete flow.ui.teamCreator
@@ -488,6 +489,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       spoilers,
       buttons: buttons.map(({ text, url, callback_data, permission, additionalPermission }, index) => ({
         pickRecipient: order?.product === 'add_member' && needsRecipient(callback_data),
+        ...(callback_data && { subscriptionTeam: flow.ui.subscriptionTeams?.[callback_data] }),
         ...(callback_data && { streamRow: flow.ui.streamRows?.[callback_data] }),
         ...(flow.ui.proStream?.view === 'devices' && callback_data?.startsWith('dv:ad:') &&
           { subtitle: flow.ui.proStream.names[index] }),

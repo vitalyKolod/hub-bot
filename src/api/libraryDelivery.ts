@@ -1,9 +1,11 @@
+import { completeRequests } from '../services/requestQueue.js'
 import { InputFile, type Api } from 'grammy'
 import type { MessageEntity } from 'grammy/types'
 import mongoose from 'mongoose'
 import { ContentPack } from '../models/ContentPack.js'
 import { libraryGroups } from '../services/libraryGroups.js'
 import { safeLink } from '../services/contentLibrary.service.js'
+import { readPreview } from './diskPreviews.js'
 import { WebError } from './client.js'
 
 export async function deliverPack(api: Api, id: string, version: string) {
@@ -12,7 +14,7 @@ export async function deliverPack(api: Api, id: string, version: string) {
   const group = (await libraryGroups()).find(g => g.product === pack.product)
   const thread = group?.topics.find(t => t.name === pack.topic)?.thread
   if (!group?.chat || !thread) throw new WebError('Укажи ID группы и темы в настройках')
-  if (!pack.preview || !pack.title || !pack.mime || !pack.categories.length || !pack.links.length ||
+  if ((!pack.preview && !pack.diskPreview) || !pack.title || !pack.mime || !pack.categories.length || !pack.links.length ||
     !pack.links.every(l => l.label && safeLink(l.url))) throw new WebError('Заполни черновик перед отправкой')
   let caption = [pack.title, '', ...pack.categories, '', ''].join('\n')
   const entities: MessageEntity[] = [{ type: 'blockquote', offset: 0, length: pack.title.length }]
@@ -28,8 +30,9 @@ export async function deliverPack(api: Api, id: string, version: string) {
   if (!lock.matchedCount) throw new WebError('Черновик уже отправляется', 409)
   let message
   try {
-    const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db!, { bucketName: 'packPreviews' })
-    const media = new InputFile(bucket.openDownloadStream(pack.preview), 'cover.' + pack.mime.split('/')[1])
+    const source = pack.diskPreview ? await readPreview(pack.diskPreview)
+      : new mongoose.mongo.GridFSBucket(mongoose.connection.db!, { bucketName: 'packPreviews' }).openDownloadStream(pack.preview!)
+    const media = new InputFile(source, 'cover.' + pack.mime.split('/')[1])
     message = pack.mime === 'video/mp4' ? await api.sendVideo(chat, media, opts)
       : pack.mime === 'image/gif' ? await api.sendAnimation(chat, media, opts)
       : ['image/jpeg', 'image/png'].includes(pack.mime) ? await api.sendPhoto(chat, media, opts)
@@ -40,4 +43,5 @@ export async function deliverPack(api: Api, id: string, version: string) {
   }
   await ContentPack.updateOne({ _id: id }, { $set: { draft: false, published: true, sending: false,
     telegramKey: chat + ':' + message.message_id, thread: Number(thread) } })
+  await completeRequests(id, pack.title, pack.links)
 }

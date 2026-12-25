@@ -2,7 +2,7 @@
 import { InvitationDialog, type Invitation } from './team-invitations'
 import { DeviceNotices } from './device-notices'
 import Link from 'next/link'
-import { Headphones, UserRoundPlus, PartyPopper, Bell, CheckCheck, Megaphone, ReceiptText } from 'lucide-react'
+import { Headphones, FolderCheck, UsersRound, UserRoundPlus, PartyPopper, Bell, CheckCheck, Megaphone, ReceiptText } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ProductLogo } from './subscription-card'
 import { NoticeDialog, type CardNotice } from './notice-card'
@@ -24,6 +24,7 @@ type Notice = Partial<Invitation> & CardNotice & {
 type Feed = {
   newSupport: number
   pendingPayments: number
+  newRequestAuthors: number
   items: Notice[]
   at: string
 }
@@ -140,6 +141,8 @@ export function InboxProvider({ children, ready }: { children: ReactNode; ready:
         <OpenInvitation.Provider value={choose}>{children}</OpenInvitation.Provider>
       </OpenCard.Provider>
     </Target.Provider>
+    {ready && feed.data && pathname === '/' && !card && !current &&
+      <DeviceNotices key={me.telegramId} promptFor={me.telegramId}/>}
     {card ? <NoticeDialog item={card === 'welcome' ? undefined : card} close={close} go={go} /> :
       current && <InvitationDialog key={current.inviteCode} invitation={current} close={() => {
         dismiss(list => [...list, current.inviteCode])
@@ -179,6 +182,11 @@ export function SupportCount() {
     </span>
   ) : null
 }
+export function ContentCount() {
+  const count = useContext(InboxContext)?.data?.newRequestAuthors
+  const label = 'Пользователей с новыми запросами на загрузку: ' + count
+  return count ? <span className="payment-count" aria-label={label} title={label}>{count}</span> : null
+}
 export function PaymentCount() {
   const count = useContext(InboxContext)?.data?.pendingPayments
   return count ? (
@@ -203,7 +211,8 @@ function NoticeContent({ item }: { item: Notice }) {
   const support = item.href?.includes('/support/')
   const registration = item.href?.includes('/users/')
   const Icon = item.paymentStatus ? item.admin ? ReceiptText : paymentIcons[item.paymentStatus]
-    : item.inviteCode ? PartyPopper : registration ? UserRoundPlus : support ? Headphones : item.href ? Bell : Megaphone
+    : item.inviteCode ? PartyPopper : registration ? UserRoundPlus : support ? Headphones
+    : item.href?.startsWith('/library?pack=') ? FolderCheck : item.href?.startsWith('/teams/') ? UsersRound : item.href ? Bell : Megaphone
   return <>
     {item.senderId ? <span className="notice-person">
       <UserAvatar id={item.senderId} name={item.senderName || item.title}

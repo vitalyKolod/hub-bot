@@ -293,8 +293,8 @@ export function Login({ botUrl }: { botUrl?: string }) {
           ) : (
             <BrowserLogin />
           )}
-          <Link className="muted text-sm hover:underline" href="/privacy">Политика конфиденциальности</Link>
         </section>
+        <Link className="signin-privacy muted text-sm hover:underline" href="/privacy">Политика конфиденциальности</Link>
       </div>
     </main>
   )

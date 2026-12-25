@@ -1,3 +1,4 @@
+import { teamRows } from '../services/teamRows.js'
 import { browserSessionUsers } from '../services/browserLogin.service.js'
 import { searchPeople } from './people.js'
 import { auditActivity } from './auditActivity.js'
@@ -188,29 +189,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
         .select('name members ownerId createdAt subscriptions'),
       TeamModel.countDocuments(query),
     ])
-    const previews = teams.map(t => t.members.slice(0, 5).map(m => m.telegramId))
-    const people = access.permissions.includes('users.view')
-      ? await peopleMap(teams.flatMap((t, i) => [t.ownerId, ...previews[i]]))
-      : null
-    return {
-      size,
-      total,
-      items: teams.map((t, i) => ({
-        id: t.id,
-        name: t.name,
-        createdAt: t.createdAt,
-        ownerId: t.ownerId,
-        owner: people?.get(t.ownerId)?.fio,
-        count: t.members.length,
-        memberPreview: previews[i].flatMap(id => {
-          const person = people?.get(id)
-          return person ? [{ id, name: person.fio || person.username || 'Участник' }] : []
-        }),
-        products: [...t.subscriptions.entries()]
-          .filter(([, s]) => s.status === 'active' && s.expiresAt && s.expiresAt.getTime() > Date.now())
-          .map(([p]) => p),
-      })),
-    }
+    return { size, total, items: await teamRows(teams, access.permissions.includes('users.view')) }
   }
   if (kind === 'logs' && canReadLogs(access)) {
     const group = params.get('group') || ''

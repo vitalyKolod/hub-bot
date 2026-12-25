@@ -1,3 +1,4 @@
+import { push } from '../services/hubNotice.js'
 import { searchPeople } from './people.js'
 import { PaymentModel } from '../models/Payment.js'
 import { TeamInviteModel } from '../models/TeamInvite.js'
@@ -82,6 +83,7 @@ export async function manageInvites(team: Awaited<ReturnType<typeof requireTeam>
     if ((error as { code?: number }).code === 11000) throw new WebError('Этому человеку уже отправили приглашение', 409)
     throw error
   }
+  push(person.telegramId, 'Приглашение в команду', '/?inbox=1')
   return { sent: true }
 }
 

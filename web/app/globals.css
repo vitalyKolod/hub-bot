@@ -2776,8 +2776,15 @@ button.approve:hover {
 .signin-side {
   display: grid;
   place-items: center;
+  grid-template-rows: 1fr auto;
   background: #0b0b0b88;
-  padding: 60px 32px;
+  padding: 68px 32px 20px;
+  row-gap: 24px;
+}
+.signin-privacy {
+  text-align: center;
+  padding: 4px 0;
+  line-height: 20px;
 }
 .signin-form {
   width: min(100%, 395px);
@@ -2960,8 +2967,8 @@ button.approve:hover {
     font-size: clamp(42px, 11vw, 70px);
   }
   .signin-side {
-    padding: clamp(38px, 7vh, 74px) 7vw max(40px, env(safe-area-inset-bottom));
-    display: block;
+    padding: clamp(38px, 7vh, 74px) 7vw max(20px, env(safe-area-inset-bottom));
+    align-items: start;
     flex: 1;
   }
   .signin-form {

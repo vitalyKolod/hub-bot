@@ -1,5 +1,7 @@
+import { activeStatuses, sourceKey, variantsOf } from '../services/requestQueue.js'
 import type { IncomingMessage } from 'node:http'
 import { LibraryRequest, requestStatuses } from '../models/LibraryRequest.js'
+import { ContentPack } from '../models/ContentPack.js'
 import { UserModel } from '../models/User.js'
 import { safeLink } from '../services/contentLibrary.service.js'
 import { WebError } from './client.js'
@@ -11,28 +13,37 @@ export function requestLinks(value: unknown) {
   const links = value.map((url, i) => {
     if (!safeLink(url) || !/^https:\/\/\S+$/i.test(url))
       throw new WebError('Проверь ссылку №' + (i + 1))
-    return new URL(url).href
+    const parsed = new URL(url)
+    for (const key of [...parsed.searchParams.keys()]) if (/^utm_/i.test(key)) parsed.searchParams.delete(key)
+    return parsed.href
   })
-  return [...new Set(links)]
+  return [...new Map(links.map(link => [link.replace(/\/$/, ''), link])).values()]
 }
 
-const domains: Record<string, string> = {
+export const requestDomains: Record<string, string> = {
   'storyloop.com': 'storyloops', 'churchmotiongraphics.com': 'cmg', 'procontent.com': 'procontent',
   'sundayscreens.com': 'sunday_screens', 'churchgoodsstudio.com': 'cgs',
 }
 
+function sourceOf(link: string) {
+  const host = new URL(link).hostname.replace(/\.$/, '')
+  const domain = Object.keys(requestDomains).find(d => host === d || host.endsWith('.' + d))
+  return domain ? requestDomains[domain] : undefined
+}
+
+function requestTopic(link: string, topics: Record<string, string[]>, preferred?: string) {
+  const product = sourceOf(link) ?? preferred
+  return product && Object.hasOwn(topics, product) ? topics[product][0] : 'Футажи'
+}
+
 export function requestProduct(links: string[], topics: Record<string, string[]>, topic: string, preferred?: string) {
   const available = Object.keys(topics)
-  if (!available.length) throw new WebError('Для запроса нужна активная подписка', 403)
+  if (!available.length) throw new WebError('В каталоге не настроена ни одна подписка')
   const matches = available.filter(id => topics[id].includes(topic))
   if (!matches.length) throw new WebError('Выбери доступную тему')
-  const sources = new Set(links.map(link => {
-    const host = new URL(link).hostname.replace(/\.$/, '')
-    const domain = Object.keys(domains).find(d => host === d || host.endsWith('.' + d))
-    return domain ? domains[domain] : undefined
-  }))
+  const sources = new Set(links.map(sourceOf))
   for (const id of sources) {
-    if (id && !available.includes(id)) throw new WebError('Нет активной подписки для этой ссылки', 403)
+    if (id && !available.includes(id)) throw new WebError('В каталоге нет подписки для этой ссылки')
     if (id && !matches.includes(id)) throw new WebError('Выбери другую тему для этих материалов')
   }
   if (sources.size > 1) return 'unassigned'
@@ -45,19 +56,88 @@ function comment(value: unknown) {
   return value.trim()
 }
 
+// A legacy multi-link request remains its own task until it is processed.
+const groupSource = { $cond: [
+  { $eq: [{ $size: '$links' }, 1] },
+  { $rtrim: { input: { $first: '$links' }, chars: '/' } }, '$_id',
+] }
+
+async function queuePage(filter: Record<string, unknown>, direction: 1 | -1, page: number, limit: number) {
+  const order = { createdAt: direction, _id: direction }
+  const groups = await LibraryRequest.aggregate<{ row: InstanceType<typeof LibraryRequest> }>([
+    { $match: filter }, { $sort: order },
+    { $group: { _id: { source: groupSource, status: { $cond: [{ $in: ['$status', activeStatuses] }, 'active', '$status'] } }, row: { $first: '$$ROOT' } } },
+    { $sort: { 'row.createdAt': direction, 'row._id': direction } },
+    ...(limit ? [{ $skip: page * limit }, { $limit: limit + 1 }] : []),
+  ])
+  return groups.map(g => g.row)
+}
+
 export async function libraryRequests(request: IncomingMessage, admin: boolean, uid: number,
   topics: Record<string, string[]>, id?: string) {
   const scope = admin ? {} : { owner: uid }
   if (request.method === 'GET' && !id) {
-    const rows = await LibraryRequest.find(scope).sort({ createdAt: -1 }).lean()
-    const users = admin ? await UserModel.find({ telegramId: { $in: [...new Set(rows.map(r => r.owner))] } })
+    const params = new URL(request.url || '/', 'http://localhost').searchParams
+    if (admin && params.has('summary')) {
+      const [summary] = await LibraryRequest.aggregate([
+        { $match: { status: 'new' } }, { $group: { _id: groupSource } }, { $count: 'fresh' },
+      ])
+      return { fresh: summary?.fresh ?? 0 }
+    }
+    const paged = params.has('page')
+    const page = Number(params.get('page'))
+    if (!Number.isSafeInteger(page) || page < 0 || page > 100000) throw new WebError('Проверь номер страницы')
+    const filter: Record<string, unknown> = { ...scope }
+    for (const key of ['status', 'product', 'topic']) {
+      const value = params.get(key)
+      if (value && value !== 'all') filter[key] = value
+    }
+    const q = params.get('q')?.trim().slice(0, 2048)
+    if (q) {
+      const escape = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+      const pattern = escape(q)
+      const matches: Record<string, unknown>[] = ['links', 'note', 'reply', 'topic', 'product'].map(field => ({ [field]: pattern }))
+      if (admin && q !== '@' && !q.includes('/')) {
+        const name = escape(q.replace(/^@/, ''))
+        const owners = await UserModel.find({ $or: [{username:name}, {fio:pattern}] }).select('telegramId').lean()
+        matches.push({owner: { $in: owners.map(u => u.telegramId) }})
+      }
+      filter.$or = matches
+    }
+    const direction = params.get('sort') === 'old' ? 1 : -1
+    const list = LibraryRequest.find(filter).sort({ createdAt: direction, _id: direction })
+    const limit = 20
+    if (paged) list.skip(page * limit).limit(limit + 1)
+    const rows = admin ? await queuePage(filter, direction, page, paged ? limit : 0) : await list.lean()
+    const more = paged && rows.length > limit
+    if (more) rows.pop()
+    // Search may match just one author. Count the whole group even in filtered results.
+    const memberKey = (status: string, url: string) =>
+      (status === 'new' || status === 'working' ? 'active' : status) + ':' + sourceKey(url)
+    const members = new Map<string, Map<number, string>>()
+    const sources = rows.flatMap(r => r.links.length === 1 ? variantsOf(r.links[0]) : [])
+    const people = admin && sources.length ? await LibraryRequest.find({
+      links: { $in: sources, $size: 1 },
+    }).select('links status owner note').lean() : []
+    for (const person of people) {
+      const key = memberKey(person.status, person.links[0])
+      if (!members.has(key)) members.set(key, new Map())
+      members.get(key)!.set(person.owner, person.note)
+    }
+    const users = admin ? await UserModel.find({ telegramId: { $in: [...new Set([...rows, ...people].map(r => r.owner))] } })
       .select('telegramId fio username').lean() : []
     const names = new Map(users.map(user => [user.telegramId, user.username ? '@' + user.username : user.fio]))
-    return rows.map(row => ({
-      id: String(row._id), product: row.product, topic: row.topic, links: row.links, note: row.note,
-      status: row.status, reply: row.reply, version: row.updatedAt, createdAt: row.createdAt,
-      author: admin ? names.get(row.owner) || String(row.owner) : undefined,
-    }))
+    const nameOf = (owner: number) => names.get(owner) || String(owner)
+    const items = rows.map(row => {
+      const group = admin && row.links.length === 1 ? members.get(memberKey(row.status, row.links[0])) : undefined
+      return {
+        id: String(row._id), product: row.product, topic: row.topic, links: row.links, note: row.note,
+        packId: row.status === 'done' ? row.packId : undefined, status: row.status, reply: row.reply, version: row.updatedAt, createdAt: row.createdAt,
+        author: admin ? nameOf(row.owner) : undefined,
+        participants: group && Array.from(group, ([owner, note]) => ({ author: nameOf(owner), note })),
+      }
+    })
+    return paged ? { items, more } : items
   }
   if (request.method !== 'POST' || (!id && admin)) throw new WebError('Недоступная операция', 405)
   const body = await readJson(request, 128 * 1024)
@@ -70,17 +150,54 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
     if (!requestStatuses.includes(status)) throw new WebError('Выбери статус')
   }
   const links = admin ? [] : requestLinks(body.links)
+  if (!id && !admin) {
+    const note = comment(body.note)
+    const candidates = links.map(url => {
+      const selected = topic || requestTopic(url, topics, product)
+      return { owner: uid, product: requestProduct([url], topics, selected, product), topic: selected, links: [url], note }
+    })
+    const variants = links.flatMap(variantsOf)
+    const [existing, active] = await Promise.all([
+      ContentPack.find({ published: true, draft: { $ne: true }, 'links.url': { $in: variants } }).select('links').lean(),
+      LibraryRequest.find({ status: { $in: activeStatuses }, links: { $in: variants } }).select('links owner status').lean(),
+    ])
+    const known = new Set(existing.flatMap(pack => pack.links
+      .filter(link => /^(источник|source)$/i.test(link.label ?? '') && link.url)
+      .map(link => sourceKey(link.url!))))
+    const pending = new Set(active.filter(r => r.owner === uid).flatMap(row => row.links.map(sourceKey)))
+    const fresh = candidates.filter(row => {
+      const key = sourceKey(row.links[0])
+      return !known.has(key) && !pending.has(key)
+    })
+    const working = new Set(active.filter(r => r.status === 'working' && r.links.length === 1).map(r => sourceKey(r.links[0])))
+    const created = fresh.length ? await LibraryRequest.insertMany(fresh.map(row => ({
+      ...row, status: working.has(sourceKey(row.links[0])) ? 'working' : 'new',
+    }))) : []
+    const available = links.filter(url => known.has(sourceKey(url))).length
+    return { id: created[0]?.id, created: created.length, available, pending: links.length - created.length - available }
+  }
+  let joining = false
+  if (!admin) {
+    if (links.length !== 1) throw new WebError('Для дополнительных ссылок создай новый запрос')
+    const others = await LibraryRequest.find({
+      links: { $in: variantsOf(links[0]) }, status: { $in: activeStatuses }, _id: { $ne: id },
+    }).select('owner status links').lean()
+    if (others.some(row => row.owner === uid)) throw new WebError('Эта ссылка уже есть в твоих запросах')
+    joining = others.some(row => row.status === 'working' && row.links.length === 1)
+  }
   const fields = admin
     ? { topic, status, reply: comment(body.reply) }
-    : { product: requestProduct(links, topics, topic, product), topic, links, note: comment(body.note) }
-  if (!id) {
-    const created = await LibraryRequest.create({ ...fields, owner: uid })
-    return { id: String(created._id) }
-  }
+    : { product: requestProduct(links, topics, topic, product), topic, links, note: comment(body.note), ...(joining ? { status: 'working' } : {}) }
   if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw new WebError('Обнови запрос')
-  const result = await LibraryRequest.updateOne({
+  const previous = await LibraryRequest.findOneAndUpdate({
     _id: id, updatedAt: new Date(version), ...scope, ...(admin ? { product } : { status: 'new' }),
   }, { $set: fields })
-  if (!result.matchedCount) throw new WebError('Запрос уже изменился. Открой его заново', 409)
+  if (!previous) throw new WebError('Запрос уже изменился. Открой его заново', 409)
+  if (admin && previous.links.length === 1) {
+    await LibraryRequest.updateMany({
+      _id: { $ne: previous._id }, links: { $in: variantsOf(previous.links[0]), $size: 1 },
+      status: previous.status === 'new' || previous.status === 'working' ? { $in: activeStatuses } : previous.status,
+    }, { $set: { status, ...(previous.reply !== fields.reply ? { reply: fields.reply } : {}) } })
+  }
   return { id }
 }

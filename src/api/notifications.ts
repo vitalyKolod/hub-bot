@@ -1,3 +1,5 @@
+import { LibraryRequest } from '../models/LibraryRequest.js'
+import { HubNotice } from '../services/hubNotice.js'
 import type { Audience } from '../../web/lib/announcement.js'
 import { resolveAudience } from './audience.js'
 import type { Api } from 'grammy'
@@ -128,7 +130,9 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
     questions,
     users,
     pendingPayments,
+    requestAuthors,
     invitations,
+    notices,
   ] = await Promise.all([
     Read.findOne({ uid }).lean(),
     crm ? [] : Announcement.find(visible(uid)).sort({ createdAt: -1, _id: -1 }).limit(8).lean(),
@@ -160,7 +164,11 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
       ? UserModel.find({ reg: 'done' }).select('createdAt fio city telegramId').sort({ _id: -1 }).limit(4).lean()
       : [],
     permissions.includes('payments.view') ? PaymentModel.countDocuments({ status: 'pending' }) : 0,
+    permissions.includes('library.manage') ? LibraryRequest.aggregate<{ total: number }>([
+      { $match: { status: 'new' } }, { $group: { _id: '$owner' } }, { $count: 'total' },
+    ]) : [],
     crm ? [] : invitationNotices(uid),
+    crm ? [] : HubNotice.find({ uid }).sort({ createdAt: -1 }).limit(24).lean(),
   ])
   const senders = new Map(tickets.map(t => [String(t._id), t.userId]))
   const teamIds = [...personal, ...admin].map(p => p.teamId).filter(id => mongoose.isObjectIdOrHexString(id))
@@ -188,6 +196,7 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
   const hidden = new Set(crm ? read?.adminDismissed : read?.dismissed)
   const items = [
     ...invitations,
+    ...notices.map(n => ({ sourceId: n._id, title: n.title, text: n.text, href: n.href, time: n.createdAt })),
     ...news.map((n) => ({ sourceId: String(n._id), publicationId: n.rich ? String(n._id) : undefined, kind: n.kind || 'update', title: n.title, text: n.text, time: n.createdAt })),
     ...personal.map((p) => ({ sourceId: String(p._id),
       paymentStatus: p.status,
@@ -249,5 +258,5 @@ export async function inbox(uid: number, access: ResolvedAdminAccess | null, crm
     .filter(item => 'inviteCode' in item || !hidden.has(item.id))
     .sort((a, b) => b.time.getTime() - a.time.getTime())
     .map((i) => ({ ...i, unread: 'inviteCode' in i || (!('readAt' in i && i.readAt) && (!seen || i.time > seen)) }))
-  return { at, items, pendingPayments, newSupport, openSupport: mine.length }
+  return { at, items, pendingPayments, newRequestAuthors: requestAuthors[0]?.total ?? 0, newSupport, openSupport: mine.length }
 }

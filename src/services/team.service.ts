@@ -292,6 +292,7 @@ export async function activateTeamSubscription(
     await auditLogService.createLog({ type: 'subscription.created', ...auditBase })
   }
   await auditLogService.createLog({
+    targetPaymentId: idempotencyKey,
     type: wasActive || current?.status === 'expired' ? 'subscription.renewed' : 'subscription.activated',
     ...auditBase,
   })

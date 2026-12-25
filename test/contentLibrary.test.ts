@@ -66,3 +66,10 @@ test('download requests resolve a service without requiring the subscription pic
   assert.throws(() => resolve('https://procontent.com/a'), /подписки/)
   assert.throws(() => requestProduct(['https://example.org'], {}, 'Футажи'), /подписка/)
 })
+
+test('paste separates URLs, preserves query strings and reports invalid entries', async () => {
+  const { parseRequestLinks } = await import('../web/lib/request-links.js')
+  const parsed = parseRequestLinks('https://EXAMPLE.org/a,https://example.org/b?x=1&y=2; https://example.org/a/\nhttps://example.org/a?utm_medium=chat')
+  assert.deepEqual(parsed, { links: ['https://example.org/a', 'https://example.org/b?x=1&y=2'], repeats: true, invalid: 0 })
+  assert.equal(parseRequestLinks('https://example.org/ javascript:bad').invalid, 2)
+})

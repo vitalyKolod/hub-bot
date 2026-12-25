@@ -1,87 +1,380 @@
 'use client'
 import Link from 'next/link'
-import { useState, useRef, useEffect } from 'react'
-import { RequestForm, RequestList, type RequestItem } from './library-requests'
-import { TrendingUp, Clock, Inbox, Archive, LayoutGrid, Bookmark, Download, ExternalLink, Eye, EyeOff, Film, Send, ImageOff } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { orderedLinks } from '@/lib/pack-links'
+import { ComingSoon } from "./coming-soon"
+import { createContext, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { RequestForm, RequestList, useRequestSummary } from './library-requests'
+import { TrendingUp, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
 import { Heading } from './dashboard'
 import { count, post, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { packProductIcon, packCategoryIcon } from './pack-icons'
 import { Choice, SearchBox } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
-import { fetchFile } from './flow'
+import { authHeader } from '@/lib/telegram'
 import { ProductLogo } from './subscription-card'
 import { api } from '@/lib/api'
-import { keepPreviousData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from './toast'
 import { BufferTools, GroupSettings, PackForm } from './pack-form'
 import './library.css'
 
 export type PackLink = { label: string; url: string }
 export type Pack = {
-  draft: boolean; topic: string; mediaKey: string
+  locked?: boolean; draft: boolean; poster?: boolean; topic: string; mediaKey: string
   id: string; product: string; title: string; categories: string[]; links: PackLink[]
   published: boolean; favorite: boolean; saves: number; mime: string; telegram: boolean; version: string
 }
-export type Library = { total?: number; favoriteCount?: number; more?: boolean; topics: Record<string,string[]>; groups: { product: string; name: string; chat: string; topics: {name: string; thread: string}[] }[]; packs: Pack[]; products: { id: string; name: string }[]; categories: string[] }
+export type Library = { hidden?: boolean; visible?: boolean; requestDomains?: Record<string, string>; total?: number; favoriteCount?: number; more?: boolean; topics: Record<string,string[]>; groups: { product: string; name: string; chat: string; topics: {name: string; thread: string}[] }[]; packs: Pack[]; products: { id: string; name: string }[]; categories: string[] }
 
-export function Media({ path, mime, large, ready, onLoad, first }: { ready?: string; onLoad?: (url: string) => void; first?: boolean; path: string; mime: string; large?: boolean }) {
+function StillFrame({ src, fail }: { src: string; fail: (value: boolean) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const frame = canvas.current
+    if (!frame) return
+    const image = new Image()
+    image.onload = () => {
+      // Canvas reads the first frame of an animated GIF or WebP.
+      frame.width = Math.min(image.naturalWidth, 960)
+      frame.height = Math.max(1, Math.round(frame.width * image.naturalHeight / image.naturalWidth))
+      frame.getContext('2d')?.drawImage(image, 0, 0, frame.width, frame.height)
+      image.onload = image.onerror = null
+      image.removeAttribute('src')
+    }
+    image.onerror = () => fail(true)
+    image.src = src
+    return () => { image.onload = image.onerror = null }
+  }, [src, fail])
+  return <canvas ref={canvas} aria-hidden="true" />
+}
+
+const mobileFeed = '(max-width: 760px), (pointer: coarse), (hover: none)'
+
+// Keep recent blobs only for this mounted library. Revoke DOM URLs as cards unmount.
+const PreviewCache = createContext<Map<string, Blob> | null>(null)
+
+// Large originals can exceed the web proxy response limit. Only active cards request motion.
+async function fetchPreview(path: string, signal: AbortSignal) {
+  const parts: Blob[] = []
+  const url = new URL(path, window.location.origin)
+  const segmented = url.pathname.endsWith('/preview')
+  for (let part = 0; part < 17; part++) {
+    if (segmented) url.searchParams.set('part', String(part))
+    const response = await fetch(url, { signal, cache: 'no-store', headers: { authorization: authHeader() } })
+    if (!response.ok) throw new Error('Не удалось получить обложку')
+    parts.push(await response.blob())
+    if (response.headers.get('x-hub-more') !== '1')
+      return parts.length === 1 ? parts[0] : new Blob(parts, { type: parts[0].type })
+  }
+  throw new Error('Превью слишком большое')
+}
+
+async function loadBlob(cache: Map<string, Blob> | null, path: string, signal: AbortSignal) {
+  const blob = cache?.get(path) ?? await fetchPreview(path, signal)
+  const limit = 24 * 1024 * 1024
+  if (cache && !signal.aborted && blob.size <= limit) {
+    cache.delete(path)
+    let total = blob.size
+    for (const item of cache.values()) total += item.size
+    for (const [key, item] of cache) {
+      if (total <= limit && cache.size < 48) break
+      total -= item.size
+      cache.delete(key)
+    }
+    cache.set(path, blob)
+  }
+  return blob
+}
+
+function MotionLayer({ path, mime }: { path: string; mime: string }) {
+  const cache = useContext(PreviewCache)
+  const player = useRef<HTMLVideoElement>(null)
+  const image = useRef<HTMLImageElement>(null)
+  const [shown, show] = useState(false)
+  const motion = useQuery({
+    queryKey: ['pack-motion', path],
+    queryFn: async ({ signal }) => {
+      if (!cache?.has(path)) {
+        await new Promise(resolve => setTimeout(resolve, 100))
+        signal.throwIfAborted()
+      }
+      return loadBlob(cache, path, signal)
+    },
+    refetchInterval: false, refetchOnWindowFocus: false, gcTime: 0, retry: 1,
+  })
+  useEffect(() => {
+    const element = player.current ?? image.current
+    if (!motion.data || !element) return
+    const url = URL.createObjectURL(motion.data)
+    element.src = url
+    if (element instanceof HTMLVideoElement) {
+      element.muted = true
+      void element.play().catch(() => {})
+    }
+    return () => {
+      if (element instanceof HTMLVideoElement) element.pause()
+      URL.revokeObjectURL(url)
+    }
+  }, [motion.data])
+  if (!motion.data) return <span className="sr-only" role="status">{motion.isError ? 'Анимация временно недоступна' : 'Загрузка анимации'}</span>
+  return mime.startsWith('video/')
+    ? <video className="pack-motion" style={{opacity: shown ? 1 : 0}} ref={player} muted playsInline loop autoPlay
+        onPlaying={() => show(true)} onError={() => show(false)}/>
+    // eslint-disable-next-line @next/next/no-img-element
+    : <img className="pack-motion" hidden={!shown} ref={image} onLoad={() => show(true)} onError={() => show(false)} alt=""/>
+}
+
+export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoad: notify, first, playing, onInvalid, poster }: {
+  poster?: boolean
+  playing?: boolean; ready?: string; onLoad?: (url: string | undefined) => void; first?: boolean
+  path: string; mime: string; onInvalid?: (warning: string) => void
+}) {
+  const cache = useContext(PreviewCache)
+  const [fallback, setFallback] = useState(false)
+  const still = poster && !fallback
+  const path = still ? fullPath.replace('/preview?', '/poster?') : fullPath
+  const mime = still ? 'image/jpeg' : originalMime
+  const ready = poster ? undefined : shared
+  const onLoad = poster ? undefined : notify
+  const [hover, setHover] = useState(false)
+  const play = playing ?? hover
+  const tile = playing !== undefined
   const box = useRef<HTMLDivElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
   const [local, set] = useState('')
   const src = ready || local
   const [error, fail] = useState(false)
-  const [attempt, retry] = useState(0)
   useEffect(() => {
-    if (!mime || ready) return
-    const controller = new AbortController()
+    if (error) onInvalid?.(mime.startsWith('video/') ? 'Видео не открывается' : 'Изображение не открывается')
+  }, [error, mime, onInvalid])
+  useEffect(() => {
+    // An empty shared URL means the card is already loading this preview.
+    if (!mime || ready !== undefined) return
+    const element = box.current
+    if (!element) return
+    const mobile = tile && window.matchMedia(mobileFeed).matches
+    let controller: AbortController | undefined
+    let timer: number
     let url = ''
     function load() {
-      fetchFile(path, undefined, controller.signal).then(blob => {
-        if (controller.signal.aborted) return
+      if (controller) return
+      controller = new AbortController()
+      const { signal } = controller
+      loadBlob(cache, path, signal).then(blob => {
+        if (signal.aborted) return
         url = URL.createObjectURL(blob)
         set(url)
         onLoad?.(url)
-      }).catch(() => { if (!controller.signal.aborted) fail(true) })
+      }).catch(() => {
+        if (signal.aborted) return
+        if (still) setFallback(true)
+        else {
+          fail(true)
+          onLoad?.(undefined)
+        }
+      })
     }
-    const observer = new IntersectionObserver(([entry]) => {
+    function release() {
+      window.clearTimeout(timer)
+      controller?.abort()
+      controller = undefined
+      if (url) URL.revokeObjectURL(url)
+      url = ''
+    }
+    // Prefetch near the screen, but keep a wider buffer for short reverse scrolls.
+    const nearby = new IntersectionObserver(([entry]) => {
+      window.clearTimeout(timer)
       if (!entry.isIntersecting) return
-      observer.disconnect()
-      load()
+      if (mobile) timer = window.setTimeout(load, 90)
+      else { if (!still) nearby.disconnect(); load() }
     }, { rootMargin: '150px' })
-    if (first || large) load()
-    else if (box.current) observer.observe(box.current)
+    const retention = (mobile || still) ? new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting || !controller) return
+      release()
+      set('')
+      fail(false)
+      onLoad?.('')
+    }, { rootMargin: '750px' }) : null
+    if (first && !mobile) load()
+    if (!first || mobile || still) nearby.observe(element)
+    retention?.observe(element)
+    return () => {
+      nearby.disconnect()
+      retention?.disconnect()
+      release()
+    }
+  }, [cache, path, first, mime, ready, onLoad, tile, still])
+  useEffect(() => {
+    const player = video.current
+    if (!player || !src || error) return
+    if (!play) {
+      player.pause()
+      if (player.currentTime) player.currentTime = 0
+      return
+    }
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let visible = true
+    const sync = () => {
+      if (visible && !motion.matches && !document.hidden) void player.play().catch(() => {})
+      else player.pause()
+    }
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; sync() })
+    sync()
+    observer.observe(player)
+    motion.addEventListener('change', sync)
+    document.addEventListener('visibilitychange', sync)
     return () => {
       observer.disconnect()
-      controller.abort()
-      if (url) URL.revokeObjectURL(url)
+      motion.removeEventListener('change', sync)
+      document.removeEventListener('visibilitychange', sync)
+      player.pause()
     }
-  }, [path, attempt, first, large, mime, ready, onLoad])
+  }, [src, error, play])
   if (!mime) return <div className="pack-media"><span>Нет обложки</span></div>
-  return <div ref={box} className="pack-media">
-    {error ? large ? <button className="secondary-button" onClick={() => { fail(false); set(''); retry(attempt + 1) }}>Повторить загрузку</button>
-      : <span><ImageOff size={17} /> Нет превью</span>
+  return <div ref={box} className="pack-media"
+    onMouseEnter={() => {
+      if (playing == null && window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) setHover(true)
+    }}
+    onMouseLeave={() => setHover(false)}
+    onPointerUp={event => { if (playing == null && event.pointerType === 'touch') setHover(value => !value) }}>
+    {still && play && /^(video\/|image\/(gif|webp))/.test(originalMime) && <MotionLayer key={fullPath} path={fullPath} mime={originalMime}/>}
+    {error ? <span><ImageOff size={17} /> Нет превью</span>
       : !src ? <div className="skeleton" /> : mime.startsWith('video/')
-        ? <video src={src} muted playsInline controls={large} loop preload="metadata"
-          onError={() => fail(true)} onMouseEnter={e => {
-            if (!large && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-              void e.currentTarget.play().catch(() => {})
-          }} onMouseLeave={e => { if (!large) e.currentTarget.pause() }} />
+        ? <video ref={video} src={src} muted playsInline loop preload="auto"
+          onError={() => fail(true)} />
+        : !play && /^image\/(gif|webp)$/i.test(mime) ? <StillFrame src={src} fail={fail} />
         // eslint-disable-next-line @next/next/no-img-element
         : <img src={src} fetchPriority={first ? 'high' : 'auto'} decoding="async" alt="" onError={() => fail(true)} />}
   </div>
 }
 
-function PackLinks({ links }: { links: PackLink[] }) {
-  return <div className="pack-links">{links.map(({ label, url }) => {
+function PackLinks({ links, purchase }: { links: PackLink[]; purchase?: string }) {
+  return <div className="pack-links">{orderedLinks(links).map(({ label, url }) => {
+    if (label === 'Источник') return <a key={url} className="pack-origin muted hover:underline"
+      target="_blank" rel="noopener noreferrer" href={url}>{label}</a>
     const download = /скачать|download/i.test(label)
-    return <a key={url} className={download ? 'accent-button' : 'secondary-button'} target="_blank" rel="noopener noreferrer" href={url}>
+    return <a key={url} data-download={download} className={download ? 'accent-button' : 'secondary-button'} target="_blank" rel="noopener noreferrer" href={url}>
       {download ? <Download size={15} /> : <ExternalLink size={15} />}{label}
     </a>
-  })}</div>
+  })}{purchase && <Link className="accent-button pack-buy" href={purchase}><Lock size={15}/>Купить</Link>}</div>
 }
 
-function PackCard({ pack, product, admin, path, data, done, first }: { first: boolean; data: Library; done: (draft: boolean) => void; pack: Pack; product: string; admin: boolean; path: string }) {
-  const [previewUrl, setPreviewUrl] = useState('')
+function subscriptionPath(pack: Pack) {
+  return pack.product ? '/catalog/' + encodeURIComponent(pack.product) : '/catalog'
+}
+
+function PackQuickDownload({ pack }: { pack: Pack }) {
+  if (pack.locked) return <Link className="pack-quick" href={subscriptionPath(pack)} aria-label="Купить подписку" title="Купить подписку">
+    <Lock size={17} />
+  </Link>
+  const download = orderedLinks(pack.links).find(link => /скачать|download/i.test(link.label))
+  return download ? <a className="pack-quick" href={download.url} target="_blank" rel="noopener noreferrer"
+    aria-label={'Скачать «' + pack.title + '»'} title="Скачать"><Download size={19} /></a> : null
+}
+
+function PackDetails({ pack, product, preview, previewUrl, admin, bookmark }: {
+  bookmark?: ReactNode
+  pack: Pack; product: string; preview: string; previewUrl?: string; admin: boolean
+}) {
+  return <DialogContent className="pack-dialog pack-info" data-admin={admin} aria-describedby={undefined}>
+    <div className="pack-detail-cover">
+      <Media poster={pack.poster} path={preview} mime={pack.mime} ready={previewUrl} first />
+      {bookmark}
+    </div>
+    <div className="pack-description">
+      <DialogTitle>{pack.title}</DialogTitle>
+      <div className="pack-source">{pack.product && <ProductLogo id={pack.product} />}{product || 'Без группы'}
+        {admin && pack.topic && ' · ' + pack.topic}</div>
+      {!!pack.categories.length && <ul className="pack-chips" aria-label={count(pack.categories.length, ['категория', 'категории', 'категорий'])}>
+        {pack.categories.map(tag => <li key={tag}>{packCategoryIcon(tag)}{tag}</li>)}
+      </ul>}
+      {!admin && <div className="pack-desktop-note"><Monitor size={17} aria-hidden="true" />
+        <span>Скачать пак можно только на компьютере</span>
+      </div>}
+      <PackLinks links={pack.links} purchase={pack.locked ? subscriptionPath(pack) : undefined} />
+    </div>
+  </DialogContent>
+}
+
+// One observer and one delayed selection for the feed, regardless of its length.
+function useCenteredPreview(enabled: boolean, pages: Library[] | undefined) {
+  const grid = useRef<HTMLDivElement>(null)
+  const [centered, select] = useState('')
+  useEffect(() => {
+    const root = grid.current
+    if (!enabled || !root) return
+    const mobile = window.matchMedia(mobileFeed)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    const visible = new Set<Element>()
+    let timer: number
+    function choose() {
+      const middle = window.innerHeight / 2
+      let nearest = Infinity
+      let id = ''
+      for (const media of visible) {
+        const rect = media.getBoundingClientRect()
+        const distance = Math.abs(rect.top + rect.height / 2 - middle)
+        if (distance < nearest) {
+          nearest = distance
+          id = media.parentElement?.dataset.packId ?? ''
+        }
+      }
+      select(id)
+    }
+    function schedule() {
+      window.clearTimeout(timer)
+      if (!mobile.matches || reduced.matches || connection?.saveData || document.hidden) {
+        select('')
+        return
+      }
+      timer = window.setTimeout(choose, 140)
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.intersectionRatio >= .55) visible.add(entry.target)
+        else {
+          visible.delete(entry.target)
+          const id = entry.target.parentElement?.dataset.packId
+          select(current => current === id ? '' : current)
+        }
+      }
+      schedule()
+    }, { threshold: .55 })
+    function sync() {
+      observer.disconnect()
+      visible.clear()
+      document.removeEventListener('scroll', schedule, true)
+      if (mobile.matches && !reduced.matches && !connection?.saveData) {
+        document.addEventListener('scroll', schedule, { capture: true, passive: true })
+        root?.querySelectorAll('.pack-tile > .pack-media').forEach(media => observer.observe(media))
+      }
+      schedule()
+    }
+    sync()
+    mobile.addEventListener('change', sync)
+    reduced.addEventListener('change', sync)
+    document.addEventListener('visibilitychange', schedule)
+    window.addEventListener('resize', schedule)
+    return () => {
+      observer.disconnect()
+      window.clearTimeout(timer)
+      mobile.removeEventListener('change', sync)
+      reduced.removeEventListener('change', sync)
+      document.removeEventListener('visibilitychange', schedule)
+      document.removeEventListener('scroll', schedule, true)
+      window.removeEventListener('resize', schedule)
+    }
+  }, [enabled, pages])
+  return { grid, centered: enabled ? centered : '' }
+}
+
+function PackCard({ pack, product, admin, path, data, done, first, autoplay, onDetails, directClose }: {
+  directClose?: () => void
+  autoplay: boolean; onDetails: (id: string) => void; first: boolean; data: Library; done: (draft: boolean) => void; pack: Pack; product: string; admin: boolean; path: string }) {
+  const [hovered, setHovered] = useState(false)
+  const [previewUrl, setPreviewUrl] = useState<string | undefined>('')
   const client = useQueryClient()
   const toast = useToast()
   const change = useMutation({
@@ -90,19 +383,50 @@ function PackCard({ pack, product, admin, path, data, done, first }: { first: bo
       if (!admin) return client.invalidateQueries({ queryKey: [path] })
       client.setQueryData<Library>([path], old => old && ({ ...old, packs: old.packs.map(p =>
         p.id === pack.id ? { ...p, [admin ? 'published' : 'favorite']: value, saves: result.saves ?? p.saves } : p) }))
-      if (admin) await Promise.all([path,'/api/library'].map(key => client.invalidateQueries({queryKey:[key]})))
+      if (admin) await Promise.all([path,'/api/library','/api/library/requests','/api/admin/library/requests','/api/admin/inbox'].map(key => client.invalidateQueries({queryKey:[key]})))
     },
     onError: error => toast(error.message),
   })
-  const preview = path + '/' + pack.id + '/preview'
+  const preview = path + '/' + pack.id + '/preview?v=' + encodeURIComponent(pack.mediaKey)
   const active = admin ? pack.published : pack.favorite
   const label = admin ? active ? 'Скрыть' : 'Опубликовать' : active ? 'Убрать из избранного' : 'В избранное'
   const Mark = admin ? active ? Eye : EyeOff : Bookmark
+  const bookmark = !admin && <button className="pack-bookmark" aria-pressed={active} aria-label={label + ' «' + pack.title + '»'}
+      title={label} disabled={change.isPending} onClick={() => change.mutate(!active)}>
+      <Bookmark size={19} fill={active ? 'currentColor' : 'none'} />
+    </button>
+  if (directClose) return <Dialog open onOpenChange={open => { if (!open) directClose() }}>
+    <PackDetails bookmark={bookmark} pack={pack} product={product} preview={preview} admin={false}/>
+  </Dialog>
+  if (!admin) return <article className="pack-card pack-tile card" data-pack-id={pack.id}
+    onMouseEnter={() => setHovered(
+      window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches)}
+    onMouseLeave={() => setHovered(false)}>
+    <Dialog onOpenChange={open => {
+      setHovered(false)
+      onDetails(open ? pack.id : '')
+    }}>
+      <Media poster={pack.poster} path={preview} mime={pack.mime} first={first} onLoad={setPreviewUrl} playing={hovered || autoplay} />
+      <DialogTrigger className="pack-details" aria-label={'Открыть «' + pack.title + '»'}>
+        {pack.product && <span className="pack-product"><ProductLogo id={pack.product} /></span>}
+        <span className="pack-caption">{pack.title}</span>
+        <span className="pack-meta">
+          {product && <span>{product}</span>}
+          {!!pack.categories.length && <span className="pack-primary">
+            {pack.categories[0]}{pack.categories.length > 1 && ' +' + (pack.categories.length - 1)}
+          </span>}
+        </span>
+      </DialogTrigger>
+      <PackDetails bookmark={bookmark} pack={pack} product={product} preview={preview} previewUrl={previewUrl} admin={admin} />
+    </Dialog>
+    <PackQuickDownload pack={pack} />
+    {bookmark}
+  </article>
   return <article className="pack-card card">
-    {admin && <PackForm data={data} pack={pack} done={done}/>}
+    {admin && <PackForm previewUrl={previewUrl} data={data} pack={pack} done={done}/>}
     <Dialog>
       <DialogTrigger disabled={pack.draft} className="pack-open" aria-label={'Открыть ' + pack.title}>
-        <Media path={preview} mime={pack.mime} first={first} onLoad={setPreviewUrl} />
+        <Media poster={pack.poster} path={preview} mime={pack.mime} first={first} onLoad={setPreviewUrl} />
         {pack.mime.startsWith('video/') && <span className="pack-type"><Film size={14} />Видео</span>}
         <span className="pack-body">
           <span className="pack-source">{pack.product && <ProductLogo id={pack.product} />}{product || 'Без группы'}{pack.topic && ' · ' + pack.topic}
@@ -117,24 +441,59 @@ function PackCard({ pack, product, admin, path, data, done, first }: { first: bo
             {pack.categories.length > 2 && '  +' + (pack.categories.length - 2)}</span>
         </span>
       </DialogTrigger>
-      <DialogContent className="pack-dialog" aria-describedby={undefined}>
-        <DialogTitle>{pack.title}</DialogTitle>
-        <Media path={preview} mime={pack.mime} ready={previewUrl} large />
-        <div className="pack-source">{pack.product && <ProductLogo id={pack.product} />}{product || 'Без группы'}{pack.topic && ' · ' + pack.topic}</div>
-        <p>{pack.categories.join(' · ')}</p>
-        <PackLinks links={pack.links} />
-      </DialogContent>
+      <PackDetails pack={pack} product={product} preview={preview} previewUrl={previewUrl} admin={admin} />
     </Dialog>
     {!pack.draft && <button className="pack-mark" aria-pressed={active} aria-label={label + ' «' + pack.title + '»'} title={label}
       disabled={change.isPending} onClick={() => change.mutate(!active)}>
       <Mark size={18} fill={!admin && active ? 'currentColor' : 'none'} />
       {admin && !active && 'Скрыт'}
     </button>}
-    {!pack.draft && <PackLinks links={pack.links.slice(0, 2)} />}
+    {!pack.draft && <PackLinks links={orderedLinks(pack.links).slice(0, 2)} />}
   </article>
 }
 
-export function ContentLibrary({ admin = false }: { admin?: boolean }) {
+function watchWidth(notify: () => void) {
+  const small = window.matchMedia('(max-width: 760px)')
+  small.addEventListener('change', notify)
+  return () => small.removeEventListener('change', notify)
+}
+
+function LayoutSwitch({ list, change }: { list: boolean; change: (value: boolean) => void }) {
+  return <div className="pack-layout" role="group" aria-label="Вид библиотеки">
+    <button aria-pressed={list} aria-label="Список" title="Список" onClick={() => change(true)}><List size={18}/></button>
+    <button aria-pressed={!list} aria-label="Сетка" title="Сетка" onClick={() => change(false)}><LayoutGrid size={17}/></button>
+  </div>
+}
+
+function LibraryVisibility({ enabled }: { enabled: boolean }) {
+  const client = useQueryClient()
+  const toast = useToast()
+  const path = '/api/admin/library'
+  const toggle = useMutation({
+    mutationFn: () => post<{ enabled: boolean }>(path + '/visibility', { enabled: !enabled }),
+    onSuccess: async result => {
+      client.setQueryData<Library>([path], old => old && ({ ...old, visible: result.enabled }))
+      toast(result.enabled ? 'Библиотека открыта пользователям' : 'Библиотека скрыта от пользователей')
+      await Promise.all([path, '/api/library'].map(key => client.invalidateQueries({ queryKey: [key] })))
+    },
+    onError: error => toast(error.message),
+  })
+  return <button className="library-visibility" role="switch" aria-checked={enabled}
+    disabled={toggle.isPending} onClick={() => toggle.mutate()}>
+    <span aria-hidden="true" />Показать пользователям
+  </button>
+}
+
+export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focus?: string }) {
+  const router = useRouter()
+  const [cache] = useState(() => new Map<string, Blob>())
+  const closeFocus = () => router.replace('/library', { scroll: false })
+  const focused = useQuery({
+    queryKey: ['/api/library', 'pack', focus], enabled: !!focus && !admin,
+    queryFn: ({ signal }) => api<Library>('/api/library?pack=' + encodeURIComponent(focus!), { signal }),
+    retry: false,
+  })
+  const selected = focused.data?.packs[0]
   const { me } = useHub()
   const path = admin ? '/api/admin/library' : '/api/library'
   const studio = useData<Library>(path, 15000, admin)
@@ -143,10 +502,14 @@ export function ContentLibrary({ admin = false }: { admin?: boolean }) {
   const [product, choose] = useState('all')
   const [category, filter] = useState('all')
   const [view, switchView] = useState('all')
-  const requests = useData<RequestItem[]>(path + '/requests', 15000, view === 'requests' || admin)
+  const compact = useSyncExternalStore(watchWidth, () => window.innerWidth <= 760, () => false)
+  const [layout, setLayout] = useState<boolean>()
+  const list = layout ?? compact
+  const layoutSwitch = !admin && view !== 'requests' && <LayoutSwitch list={list} change={setLayout}/>
+  const summary = useRequestSummary(admin)
   const [popular, sortBySaves] = useState(false)
   const only = view === 'saved'
-  const params = new URLSearchParams({ product, category, q: query.trim(), saved: String(only), sort: popular ? 'popular' : 'new' })
+  const params = new URLSearchParams({ product, category, q: query.trim().replace(/\s+/g, ' '), saved: String(only), sort: popular ? 'popular' : 'new' })
   const feed = useInfiniteQuery({
     enabled: !admin,
     queryKey: [path, params.toString()],
@@ -159,6 +522,9 @@ export function ContentLibrary({ admin = false }: { admin?: boolean }) {
   })
   const { isLoading, error, refetch } = admin ? studio : feed
   const data = admin ? studio.data : feed.data?.pages[0]
+  const [details, setDetails] = useState('')
+  const modalOpen = !!focus || !!details && feed.data?.pages.some(page => page.packs.some(p => p.id === details))
+  const { grid, centered } = useCenteredPreview(!admin && !modalOpen && view !== 'requests', feed.data?.pages)
   const end = useRef<HTMLButtonElement>(null)
   const { hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = feed
   useEffect(() => {
@@ -175,19 +541,38 @@ export function ContentLibrary({ admin = false }: { admin?: boolean }) {
   function done(draft: boolean) { show(draft ? 'draft' : 'all') }
   if (isLoading) return <PageSkeleton />
   if (!data) return <main className="page"><ErrorState retry={refetch} message={error?.message} /></main>
+  if (data.hidden) return <ComingSoon section="library"/>
   const products = Object.fromEntries(data.products.map(p => [p.id, p.name]))
+  const term = query.trim().toLowerCase().replace(/ё/g, 'е')
+  const words = /[.:/]/.test(term) && !/\s/.test(term) ? [term] : term.match(/[\p{L}\p{N}]+/gu) ?? [term]
+  function matches(pack: Pack) {
+    if (!term) return true
+    const text = [pack.title, pack.topic, pack.product, products[pack.product], ...pack.categories, ...pack.links.map(link => link.url)]
+      .join(' ').toLowerCase().replace(/ё/g, 'е')
+    return words.every(word => text.includes(word))
+  }
   const items = !admin ? [...new Map(feed.data?.pages.flatMap(page => page.packs.map(pack => [pack.id, pack] as const))).values()]
     : data.packs.filter(p => (view === 'draft' ? p.draft : !p.draft && (only ? !p.published : p.published)) &&
     (product === 'all' || p.product === product) && (category === 'all' || p.categories.includes(category)) &&
-    [p.title, p.topic, p.product, products[p.product], ...p.categories].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+    matches(p))
   if (admin && popular && view !== 'draft') items.sort((a,b) => b.saves - a.saves)
-  return <main className="page library" data-admin={admin}>
-    <Heading title="Библиотека контента" tools={false} />
+  return <PreviewCache.Provider value={cache}><main className="page library" data-admin={admin}>
+    <Heading title={admin ? <div className="library-title"><h1>Библиотека контента</h1>
+      <LibraryVisibility enabled={!!data.visible}/></div> : 'Библиотека контента'} tools={false} />
     {admin && <div className="library-admin">
       <Link href="/library" className="textlink">Моя библиотека</Link>
       <GroupSettings data={data}/>
       <PackForm data={data} done={done}/>
     </div>}
+    {focus && (selected
+      ? <PackCard key={selected.id} pack={selected} product={products[selected.product]} data={data} path={path}
+          admin={false} first autoplay={false} done={done} onDetails={setDetails} directClose={closeFocus}/>
+      : <Dialog open onOpenChange={open => { if (!open) closeFocus() }}>
+          <DialogContent className="pack-dialog" aria-describedby={undefined}>
+            <DialogTitle>{focused.isPending ? 'Открываем пак…' : focused.isError ? 'Не удалось открыть пак' : 'Пак больше недоступен'}</DialogTitle>
+            {focused.isError && <button className="secondary-button" onClick={() => focused.refetch()}>Повторить</button>}
+          </DialogContent>
+        </Dialog>)}
     <div className="library-navigation">
     <div className="library-tabs">
       <button aria-pressed={view === 'all'} onClick={() => show('all')}><LayoutGrid size={16}/>{admin ? 'Опубликовано' : 'Все паки'} <span>{data.total ?? data.packs.filter(p => p.published).length}</span></button>
@@ -197,25 +582,27 @@ export function ContentLibrary({ admin = false }: { admin?: boolean }) {
         <span>{data.favoriteCount ?? data.packs.filter(p => !p.draft && !p.published).length}</span>
       </button>
       <button aria-pressed={view === 'requests'} onClick={() => show('requests')}><Inbox size={16}/>{admin ? 'Запросы' : 'Мои запросы'}
-        {admin && requests.data?.some(r => r.status === 'new') && <span>{requests.data.filter(r => r.status === 'new').length}</span>}
+        {admin && !!summary.data?.fresh && <span>{summary.data.fresh}</span>}
       </button>
     </div>
-    {!admin && !!data.products.length && <RequestForm data={data} product={product} topic={category === 'Photoshop' ? 'Шаблоны PSD' : undefined} onCreated={() => show('requests')}/>}
+    {!admin && <RequestForm data={data} product={product} topic={category === 'Photoshop' ? 'Шаблоны PSD' : undefined} onCreated={() => show('requests')}/>}
+    {!compact && layoutSwitch}
     </div>
     {admin && view === 'draft' && <BufferTools data={data}/>}
-    {view === 'requests' ? requests.isLoading ? <PageSkeleton/> : !requests.data ?
-      <ErrorState retry={requests.refetch} message={requests.error?.message}/> :
-      <RequestList data={data} admin={admin} rows={requests.data}/>
-    : !data.products.length ? <EmptyState title="Нет активных подписок на контент"
-      description="Подключи нужную коллекцию или вступи в команду с подпиской."
+    {view === 'requests' ? <RequestList key={revision} data={data} admin={admin}/>
+    : !data.products.length ? <EmptyState title="Нет коллекций"
+      description="Здесь появятся новые коллекции."
       action={<Link className="accent-button" href="/catalog">В каталог</Link>} /> : <>
       <div className="pack-filters catalog-filters">
-        <SearchBox key={revision} label="Найти пак" value={query} change={search} />
+        <div className="pack-search">
+          <SearchBox key={revision} delay={320} label="Название или ссылка" value={query} change={search} />
+          {compact && layoutSwitch}
+        </div>
         <Choice icon={packProductIcon} label="Подписка" options={{ all: 'Все подписки', ...products }} value={product} change={choose} />
         <Choice icon={packCategoryIcon} label="Категория" options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
           value={category} change={filter} />
         {view !== 'draft' && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
-          <button aria-pressed={!popular} onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
+          <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
           <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
             <TrendingUp size={16}/>Популярные
           </button>
@@ -226,13 +613,13 @@ export function ContentLibrary({ admin = false }: { admin?: boolean }) {
         only && !query && product === 'all' && category === 'all' ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
         description={!(data.total ?? data.packs.length) ? 'Здесь появятся материалы из подключённых коллекций.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
-        : <div className="pack-grid" aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
-          <PackCard first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
+        : <div ref={grid} className="pack-grid" data-layout={admin ? undefined : list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
+          <PackCard autoplay={pack.id === centered} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
       {!admin && hasNextPage && <button className="secondary-button pack-more" ref={end} disabled={isFetching}
         onClick={() => void fetchNextPage({ cancelRefetch: false })}>
         {isFetchNextPageError ? 'Повторить загрузку' : isFetching ? 'Загрузка…' : 'Показать ещё'}
       </button>}
     </>}
     {!admin && me.permissions.includes('library.manage') && <Link className="textlink mt-5 inline-flex" href="/admin/library">Управление контентом</Link>}
-  </main>
+  </main></PreviewCache.Provider>
 }
