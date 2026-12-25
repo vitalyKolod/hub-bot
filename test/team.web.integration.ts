@@ -376,8 +376,10 @@ test('paid membership, targeted invitations, team access and support badges acro
   await call(other, 'library/requests', request, 403)
   await call(other, 'library/000000000000000000000000/preview', undefined, 403)
   await call(other, 'admin/library/visibility', {enabled:true}, 403)
-  assert.equal((await call(admin, 'library?page=0')).hidden, undefined)
+  assert.equal((await call(admin, 'library?page=0')).hidden, true)
+  assert.equal((await call(other, 'me')).libraryVisible, false)
   await call(admin, 'admin/library/visibility', {enabled:true})
+  assert.equal((await call(other, 'me')).libraryVisible, true)
   const batch = await call(other, 'library/requests', { topic: '', links: [
     'https://storyloop.com/a', 'https://storyloop.com/a?utm_source=chat', 'https://procontent.com/b',
   ], note: 'test' })
@@ -474,6 +476,9 @@ test('paid membership, targeted invitations, team access and support badges acro
   const locked = (await call(owner, 'library/requests?product=storyloops'))[0]
   await call(owner, 'library/requests/' + locked.id, locked, 409)
   await call(admin, 'admin/library/visibility', {enabled:false})
+  assert.equal((await call(owner, 'me')).libraryVisible, false)
+  assert.deepEqual(await call(owner, 'library?page=0'), {hidden:true, packs:[]})
+  await call(admin, 'library/' + olderPack.id + '/poster', undefined, 403)
   assert.equal((await call(owner, 'library?pack=' + olderPack.id)).hidden, true)
   const buffered = await ContentPack.create({title:'Буфер', product:'storyloops', published:false, draft:true,
     mime:'video/mp4', diskPreview:'hub/' + randomUUID() + '.mp4', categories:['Loops'], links:[]})

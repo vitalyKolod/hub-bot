@@ -26,9 +26,13 @@ export const navGroups = [
 export type NavItem = (typeof navGroups)[number]['items'][number]
 export const nav = navGroups.flatMap<NavItem>(group => group.items)
 export const shortcutOptions = nav.filter(([href]) => href !== '/')
+export function availableShortcuts(me: User) {
+  return shortcutOptions.filter(([href]) => href !== '/library' || me.libraryVisible)
+}
 export function shortcuts(me: User) {
+  const available = availableShortcuts(me)
   return (me.shortcuts ?? ['/teams', '/support', '/catalog']).flatMap(path =>
-    shortcutOptions.filter(([href]) => href === (path === '/cart' ? '/subscriptions' : path)))
+    available.filter(([href]) => href === (path === '/cart' ? '/subscriptions' : path)))
 }
 const shortLabels: Record<string, string> = {
   '/library': 'Контент',

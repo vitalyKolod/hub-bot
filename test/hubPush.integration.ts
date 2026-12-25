@@ -45,6 +45,18 @@ test('personal notifications register, target only the owner, deduplicate and re
   await delivered
   assert.equal(await HubNotice.countDocuments(), 1)
   assert.deepEqual(paths, ['/fcm/send/test-1'])
+  // The same person can write from the cabinet and receive the CRM alert.
+  process.env.ADMIN_IDS = '1'
+  const { saveSupportMessage } = await import('../src/services/support.service.js')
+  const { SupportTicketModel } = await import('../src/models/SupportTicket.js')
+  const ticket = await SupportTicketModel.create({ userId: 1, threadId: 123 })
+  const incoming = once(sent, 'delivery')
+  await saveSupportMessage({ ticketId: ticket.id, senderType: 'user', senderId: 1, source: 'web', text: 'Вопрос' })
+  await incoming
+  const reply = once(sent, 'delivery')
+  await saveSupportMessage({ ticketId: ticket.id, senderType: 'admin', senderId: 2, source: 'web', text: 'Ответ' })
+  await reply
+  assert.deepEqual(paths.splice(1), ['/fcm/send/test-1', '/fcm/send/test-1'])
   statusCode = 410
   await notifyDevices(1, 'Тест', '/')
   await notifyDevices(1, 'Тест', '/')

@@ -474,7 +474,7 @@ function LibraryVisibility({ enabled }: { enabled: boolean }) {
     onSuccess: async result => {
       client.setQueryData<Library>([path], old => old && ({ ...old, visible: result.enabled }))
       toast(result.enabled ? 'Библиотека открыта пользователям' : 'Библиотека скрыта от пользователей')
-      await Promise.all([path, '/api/library'].map(key => client.invalidateQueries({ queryKey: [key] })))
+      await Promise.all([path, '/api/library', '/api/me'].map(key => client.invalidateQueries({ queryKey: [key] })))
     },
     onError: error => toast(error.message),
   })
@@ -485,6 +485,12 @@ function LibraryVisibility({ enabled }: { enabled: boolean }) {
 }
 
 export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focus?: string }) {
+  const { me } = useHub()
+  if (!admin && !me.libraryVisible) return <ComingSoon section="library"/>
+  return <AvailableLibrary admin={admin} focus={focus}/>
+}
+
+function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) {
   const router = useRouter()
   const [cache] = useState(() => new Map<string, Blob>())
   const closeFocus = () => router.replace('/library', { scroll: false })
@@ -505,7 +511,7 @@ export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focu
   const compact = useSyncExternalStore(watchWidth, () => window.innerWidth <= 760, () => false)
   const [layout, setLayout] = useState<boolean>()
   const list = layout ?? compact
-  const layoutSwitch = !admin && view !== 'requests' && <LayoutSwitch list={list} change={setLayout}/>
+  const layoutSwitch = view !== 'requests' && <LayoutSwitch list={list} change={setLayout}/>
   const summary = useRequestSummary(admin)
   const [popular, sortBySaves] = useState(false)
   const only = view === 'saved'
@@ -517,7 +523,7 @@ export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focu
     queryFn: ({ pageParam, signal }) => api<Library>(path + '?' + params + '&page=' + pageParam, { signal }),
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
     placeholderData: keepPreviousData,
-    staleTime: 10000,
+    staleTime: 0,
     refetchInterval: 60000,
   })
   const { isLoading, error, refetch } = admin ? studio : feed
@@ -560,7 +566,7 @@ export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focu
     <Heading title={admin ? <div className="library-title"><h1>Библиотека контента</h1>
       <LibraryVisibility enabled={!!data.visible}/></div> : 'Библиотека контента'} tools={false} />
     {admin && <div className="library-admin">
-      <Link href="/library" className="textlink">Моя библиотека</Link>
+      {data.visible && <Link href="/library" className="textlink">Моя библиотека</Link>}
       <GroupSettings data={data}/>
       <PackForm data={data} done={done}/>
     </div>}
@@ -613,7 +619,7 @@ export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focu
         only && !query && product === 'all' && category === 'all' ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
         description={!(data.total ?? data.packs.length) ? 'Здесь появятся материалы из подключённых коллекций.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
-        : <div ref={grid} className="pack-grid" data-layout={admin ? undefined : list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
+        : <div ref={grid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
           <PackCard autoplay={pack.id === centered} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
       {!admin && hasNextPage && <button className="secondary-button pack-more" ref={end} disabled={isFetching}
         onClick={() => void fetchNextPage({ cancelRefetch: false })}>

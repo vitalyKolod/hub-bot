@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowLeft, Check, House, Plus } from 'lucide-react'
 import { useAction, useHub } from '@/lib/data'
-import { dockLabel, shortcutOptions, shortcuts, type NavItem } from '@/components/menu-items'
+import { dockLabel, availableShortcuts, shortcuts, type NavItem } from '@/components/menu-items'
 import { canOpen, crmOptions, crmShortcuts, type CrmItem } from './crm-items'
 import { UserAvatar } from '@/components/user-avatar'
 import { SidebarEditor } from './sidebar-editor'
@@ -16,7 +16,7 @@ export function MenuEditor({ crm = false }: { crm?: boolean }) {
   const { me } = useHub()
   const router = useRouter()
   const toast = useToast()
-  const options = crm ? crmOptions.filter(allowed) : shortcutOptions
+  const options = crm ? crmOptions.filter(allowed) : availableShortcuts(me)
   const parent = crm ? '/admin/admins' : '/profile'
   function allowed(item: Item) {
     return item.length === 3 || canOpen(me, item[0], item[3])
