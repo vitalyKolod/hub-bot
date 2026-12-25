@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { orderedLinks } from '@/lib/pack-links'
 import { ComingSoon } from "./coming-soon"
-import { createContext, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { RequestForm, RequestList, useRequestSummary } from './library-requests'
 import { TrendingUp, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
 import { Heading } from './dashboard'
@@ -60,55 +60,108 @@ async function previewPart(path: string, part: number, signal: AbortSignal) {
   return { blob: await response.blob(), more: response.headers.get('x-hub-more') === '1' }
 }
 
-// Keep one speculative first chunk (at most 3 MiB) alongside the library's LRU.
-class LibraryCache extends Map<string, Blob> {
-  hint?: { path: string; controller: AbortController; result: ReturnType<typeof previewPart> }
-}
+type LibraryCache = Map<string, Blob>
 const PreviewCache = createContext<LibraryCache | null>(null)
 
-function useMotionHint(cache: LibraryCache) {
-  useEffect(() => {
-    const fine = window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
-    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-    let frame = 0
-    function predict(e: PointerEvent) {
-      if (frame || e.pointerType !== 'mouse' || !fine.matches || connection?.saveData ||
-          /2g|3g/.test(connection?.effectiveType ?? '') || e.buttons) return
-      const { movementX: dx, movementY: dy, clientX: x, clientY: y } = e
-      const speed = Math.hypot(dx, dy)
-      if (speed < 2) return
-      const ahead = Math.min(7, 85 / speed)
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        const tile = document.elementFromPoint(x + dx * ahead, y + dy * ahead)?.closest<HTMLElement>('[data-motion-path]')
-        const path = tile?.dataset.motionPath
-        if (!path || !/^\/api\/(admin\/)?library\/[a-f0-9]{24}\/preview\?v=/.test(path) ||
-            tile?.matches(':hover') || cache.has(path) || cache.hint?.path === path) return
-        cache.hint?.controller.abort()
-        const controller = new AbortController()
-        const result = previewPart(path, 0, controller.signal)
-        cache.hint = { path, controller, result }
-        void result.catch(() => { if (cache.hint?.result === result) cache.hint = undefined })
-      })
-    }
-    window.addEventListener('pointermove', predict, { passive: true })
-    return () => {
-      window.removeEventListener('pointermove', predict)
-      cancelAnimationFrame(frame)
-      cache.hint?.controller.abort()
-      cache.hint = undefined
-    }
-  }, [cache])
+function useIntro(path: string, enabled: boolean) {
+  const cache = useContext(PreviewCache)
+  const intro = path.replace('/preview?', '/intro?')
+  return useQuery({
+    queryKey: ['pack-intro', intro],
+    enabled: enabled && intro !== path && !cache?.has(path),
+    initialData: () => cache?.get(intro),
+    queryFn: ({ signal }) => loadBlob(cache, intro, signal),
+    staleTime: Infinity, gcTime: 0, retry: false, refetchInterval: false, refetchOnWindowFocus: false,
+  })
 }
 
-async function fetchPreview(cache: LibraryCache | null, path: string, signal: AbortSignal) {
+function WarmIntro({ path, done }: { path: string; done: (path: string) => void }) {
+  const { isPending, fetchStatus } = useIntro(path, true)
+  useEffect(() => {
+    if (!isPending || fetchStatus === 'idle') done(path)
+  }, [path, done, isPending, fetchStatus])
+  return null
+}
+
+// Keep the observers local to the feed. Losing the last observer aborts an unfinished request.
+function WarmPreviews({ grid }: { grid: React.RefObject<HTMLDivElement | null> }) {
+  const cache = useContext(PreviewCache)
+  const [paths, setPaths] = useState<string[]>([])
+  const done = useCallback((path: string) => setPaths(queue => queue.filter(item => item !== path)), [])
+  useEffect(() => {
+    const root = grid.current
+    if (!root) return
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    const mobile = window.matchMedia(mobileFeed)
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let lastY = window.scrollY
+    let direction = 1
+    let timer: number
+    const visible = new Set<HTMLElement>()
+    function update() {
+      const tiles = Array.from(visible, tile => {
+        const rect = tile.getBoundingClientRect()
+        return { path: tile.dataset.motionPath!, y: rect.top + rect.height / 2 - innerHeight / 2, x: rect.left }
+      })
+      tiles.sort((a, b) => Math.abs(a.y) - Math.abs(b.y) || a.x - b.x)
+      const current = tiles[0]
+      if (mobile.matches && current) {
+        const next = tiles.find(tile => (tile.y - current.y) * direction > 0) ?? tiles[1]
+        setPaths(next ? [current.path, next.path] : [current.path])
+      } else {
+        const paths = tiles.filter(tile => Math.abs(tile.y) <= innerHeight / 2 + 60).map(tile => tile.path)
+        setPaths(paths.filter(path => !cache?.has(path) && !cache?.has(path.replace('/preview?', '/intro?'))))
+      }
+    }
+    function schedule() {
+      clearTimeout(timer)
+      if (document.hidden || reduced.matches || connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) {
+        setPaths([])
+        return
+      }
+      if (lastY !== window.scrollY) direction = Math.sign(window.scrollY - lastY)
+      lastY = window.scrollY
+      timer = window.setTimeout(update, 100)
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const tile = entry.target as HTMLElement
+        if (entry.isIntersecting) visible.add(tile)
+        else visible.delete(tile)
+      }
+      schedule()
+    }, { rootMargin: '140px 0px' })
+    function sync() {
+      observer.disconnect()
+      visible.clear()
+      root?.querySelectorAll('[data-motion-path]').forEach(tile => observer.observe(tile))
+      schedule()
+    }
+    const changes = new MutationObserver(sync)
+    changes.observe(root, { childList: true })
+    sync()
+    window.addEventListener('scroll', schedule, { passive: true })
+    window.addEventListener('resize', schedule)
+    document.addEventListener('visibilitychange', schedule)
+    reduced.addEventListener('change', schedule)
+    return () => {
+      changes.disconnect()
+      observer.disconnect()
+      clearTimeout(timer)
+      window.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      document.removeEventListener('visibilitychange', schedule)
+      reduced.removeEventListener('change', schedule)
+    }
+  }, [grid, cache])
+  return paths.slice(0, 3).map(path => <WarmIntro key={path} path={path} done={done}/>)
+}
+
+async function fetchPreview(path: string, signal: AbortSignal) {
   const parts: Blob[] = []
-  const hint = cache?.hint
-  if (cache && hint?.path === path) cache.hint = undefined
   for (let part = 0; part < 17; part++) {
     signal.throwIfAborted()
-    const { blob, more } = await (part === 0 && hint?.path === path
-      ? hint.result : previewPart(path, part, signal))
+    const { blob, more } = await previewPart(path, part, signal)
     parts.push(blob)
     if (!more) return parts.length === 1 ? parts[0] : new Blob(parts, { type: parts[0].type })
   }
@@ -116,7 +169,7 @@ async function fetchPreview(cache: LibraryCache | null, path: string, signal: Ab
 }
 
 async function loadBlob(cache: LibraryCache | null, path: string, signal: AbortSignal) {
-  const blob = cache?.get(path) ?? await fetchPreview(cache, path, signal)
+  const blob = cache?.get(path) ?? await fetchPreview(path, signal)
   const limit = 24 * 1024 * 1024
   if (cache && !signal.aborted && blob.size <= limit) {
     cache.delete(path)
@@ -134,6 +187,7 @@ async function loadBlob(cache: LibraryCache | null, path: string, signal: AbortS
 
 function MotionLayer({ path, mime }: { path: string; mime: string }) {
   const cache = useContext(PreviewCache)
+  const start = useRef<HTMLVideoElement>(null)
   const player = useRef<HTMLVideoElement>(null)
   const image = useRef<HTMLImageElement>(null)
   const [shown, show] = useState(false)
@@ -144,26 +198,47 @@ function MotionLayer({ path, mime }: { path: string; mime: string }) {
     queryFn: ({ signal }) => loadBlob(cache, path, signal),
     refetchInterval: false, refetchOnWindowFocus: false, gcTime: 0, retry: 1,
   })
+  const intro = useIntro(path, !motion.data).data
+  const clip = !shown && intro?.size ? intro : undefined
+  useEffect(() => {
+    const video = start.current
+    if (!clip || !video) return
+    const url = URL.createObjectURL(clip)
+    video.src = url
+    video.muted = true
+    void video.play().catch(() => {})
+    return () => {
+      video.pause()
+      URL.revokeObjectURL(url)
+    }
+  }, [clip])
   useEffect(() => {
     const element = player.current ?? image.current
     if (!motion.data || !element) return
     const url = URL.createObjectURL(motion.data)
     element.src = url
-    if (element instanceof HTMLVideoElement) {
-      element.muted = true
-      void element.play().catch(() => {})
-    }
     return () => {
       if (element instanceof HTMLVideoElement) element.pause()
       URL.revokeObjectURL(url)
     }
   }, [motion.data])
-  if (!motion.data) return <span className="sr-only" role="status">{motion.isError ? 'Анимация временно недоступна' : 'Загрузка анимации'}</span>
-  return mime.startsWith('video/')
-    ? <video className="pack-motion" style={{opacity: shown ? 1 : 0}} ref={player} muted playsInline loop autoPlay
-        onPlaying={() => show(true)} onError={() => show(false)}/>
-    // eslint-disable-next-line @next/next/no-img-element
-    : <img className="pack-motion" hidden={!shown} ref={image} onLoad={() => show(true)} onError={() => show(false)} alt=""/>
+  return <>
+    {clip && <video ref={start} className="pack-motion" muted playsInline loop
+      style={{opacity: 0}} onPlaying={e => { e.currentTarget.style.opacity = '1' }}/>}
+    {motion.data ? mime.startsWith('video/')
+      ? <video className="pack-motion" style={{opacity: shown ? 1 : 0}} ref={player} muted playsInline loop
+          onLoadedMetadata={event => {
+            const video = event.currentTarget
+            const time = start.current?.currentTime ?? 0
+            if (time && time < video.duration) video.currentTime = time
+            video.muted = true
+            void video.play().catch(() => {})
+          }}
+          onPlaying={() => show(true)} onError={() => show(false)}/>
+      // eslint-disable-next-line @next/next/no-img-element
+      : <img className="pack-motion" hidden={!shown} ref={image} onLoad={() => show(true)} onError={() => show(false)} alt=""/>
+      : <span className="sr-only" role="status">{motion.isError ? 'Анимация временно недоступна' : 'Загрузка анимации'}</span>}
+  </>
 }
 
 export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoad: notify, first, playing, onInvalid, poster }: {
@@ -370,7 +445,7 @@ function useCenteredPreview(enabled: boolean, pages: Library[] | undefined) {
         select('')
         return
       }
-      timer = window.setTimeout(choose, 85)
+      timer = window.setTimeout(choose, 45)
     }
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
@@ -534,8 +609,7 @@ export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focu
 
 function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) {
   const router = useRouter()
-  const [cache] = useState(() => new LibraryCache())
-  useMotionHint(cache)
+  const [cache] = useState(() => new Map<string, Blob>())
   const closeFocus = () => router.replace('/library', { scroll: false })
   const focused = useQuery({
     queryKey: ['/api/library', 'pack', focus], enabled: !!focus && !admin,
@@ -665,6 +739,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
         : <div ref={animateGrid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
           <PackCard autoplay={pack.id === centered} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
+      {!!items.length && !modalOpen && <WarmPreviews grid={grid}/>}
       {!admin && hasNextPage && <button className="secondary-button pack-more" ref={end} disabled={isFetching}
         onClick={() => void fetchNextPage({ cancelRefetch: false })}>
         {isFetchNextPageError ? 'Повторить загрузку' : isFetching ? 'Загрузка…' : 'Показать ещё'}

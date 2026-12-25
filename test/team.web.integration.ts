@@ -488,8 +488,29 @@ test('paid membership, targeted invitations, team access and support badges acro
   assert.equal(jpeg.subarray(0,2).toString('hex'), 'ffd8')
   assert.deepEqual(Buffer.from(await packPoster(buffered.diskPreview!, async () => { throw Error('offline') })), jpeg)
   await call(owner, 'library/' + buffered.id + '/poster', undefined, 403)
+  await call(owner, 'library/' + buffered.id + '/intro', undefined, 403)
   const { previewFiles } = await import('../src/api/previewFiles.js')
   const files = previewFiles()
+  const { execFileSync } = await import('node:child_process')
+  const { previewIntros } = await import('../src/api/previewIntro.js')
+  const sample = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=128x72:duration=4',
+    '-c:v', 'libx264', '-threads', '1', '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1'])
+  const video = await ContentPack.create({title:'Видео', product:'storyloops', published:false, draft:true,
+    mime:'video/mp4', diskPreview:'hub/' + randomUUID() + '.mp4', categories:['Loops'], links:[]})
+  await files.save(video.diskPreview!, sample)
+  try {
+    const url = 'http://127.0.0.1:' + addr.port + '/api/admin/library/' + video.id + '/intro'
+    const result = await fetch(url, {headers:{authorization:'dev ' + admin}})
+    assert.equal(result.status, 200)
+    assert.equal(result.headers.get('content-type'), 'video/mp4')
+    const intro = Buffer.from(await result.arrayBuffer())
+    assert.equal(intro.toString('ascii', 4, 8), 'ftyp')
+    assert.ok(intro.length <= 256 * 1024)
+  } finally {
+    await files.remove(video.diskPreview!)
+    await previewIntros(files).remove(video.diskPreview!)
+    await video.deleteOne()
+  }
   const clip = Buffer.alloc(3 * 1024 * 1024 + 30, 7)
   const mediaUrl = 'http://127.0.0.1:' + addr.port + '/api/admin/library/' + buffered.id + '/preview?part='
   await files.save(buffered.diskPreview!, clip)

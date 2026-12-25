@@ -1,6 +1,7 @@
 import { completeRequests } from '../services/requestQueue.js'
 import { packPoster, removePoster } from './packPoster.js'
 import { compactCover } from './compactCover.js'
+import { previewIntros } from './previewIntro.js'
 import { previewFiles } from './previewFiles.js'
 import { packPreviewCache } from './packPreviewCache.js'
 import { packStaging } from './packStaging.js'
@@ -67,16 +68,18 @@ async function saveCounts(ids: string[]) {
 export function libraryRoutes(telegram: Api) {
   const saves = packSaves()
   const files = previewFiles()
+  const intros = previewIntros(files)
   const previews = packPreviewCache(undefined, undefined, files)
   async function storeCover(original: Buffer, mime: string) {
     const bytes = await compactCover(original, mime)
     const key = await uploadPreview(bytes, mime)
     previews.remember(key, bytes)
+    void intros.get(key, mime, () => previews.bytes(key)).catch(() => {})
     await packPoster(key, async () => bytes).catch(() => console.warn('Не удалось создать кадр обложки'))
     return key
   }
   async function discardCover(key: string) {
-    await Promise.all([files.remove(key), discardPreview(key), removePoster(key).catch(() => console.warn('Не удалось удалить кадр'))])
+    await Promise.all([files.remove(key), intros.remove(key), discardPreview(key), removePoster(key).catch(() => console.warn('Не удалось удалить кадр'))])
   }
   const staged = packStaging(storeCover, discardCover)
   const uploads = chunkUploads(50 * 1024 * 1024, 3)
@@ -271,11 +274,20 @@ export function libraryRoutes(telegram: Api) {
         saves: pack.saves ?? counts?.get(String(pack._id)) ?? 0, favorite: favorites.includes(String(pack._id)), telegram: !!pack.telegramKey && !pack.manual, version: pack.updatedAt,
       })) })
     }
-    const match = route.match(/^\/([a-f0-9]{24})\/(preview|poster|favorite|publish)$/)
+    const match = route.match(/^\/([a-f0-9]{24})\/(preview|poster|intro|favorite|publish)$/)
     if (!match) throw new WebError('Не найдено', 404)
     const [, id, action] = match
     const pack = await ContentPack.findOne({ ...filter, _id: id }).lean()
-    if (!pack || (pack.draft && action !== 'preview' && action !== 'poster')) throw new WebError('Пак недоступен', 404)
+    if (!pack || (pack.draft && !['preview', 'poster', 'intro'].includes(action))) throw new WebError('Пак недоступен', 404)
+    if (action === 'intro' && request.method === 'GET') {
+      const key = pack.diskPreview
+      const clip = key && pack.mime ? await intros.get(key, pack.mime, () => previews.bytes(key)) : undefined
+      response.writeHead(clip ? 200 : 204, {
+        'content-type': 'video/mp4', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
+      })
+      response.end(clip)
+      return
+    }
     if (action === 'poster' && request.method === 'GET') {
       const key = pack.diskPreview
       if (!key) throw new WebError('Нет кадра', 404)
