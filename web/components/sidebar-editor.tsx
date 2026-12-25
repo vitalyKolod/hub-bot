@@ -4,14 +4,14 @@ import { MotionConfig, Reorder, useDragControls } from 'motion/react'
 import { useHub } from '@/lib/data'
 import type { SidebarRow, User } from '@/lib/types'
 import { visibleCrmGroups, type CrmItem } from './crm-items'
-import { visibleCabinetGroups, sidebarGroups, type CabinetItem } from './sidebar'
+import { cabinetGroups, sidebarGroups, type CabinetItem } from './sidebar'
 import { Input } from './ui/input'
 
 type Row = SidebarRow & { id: string; Icon?: (CabinetItem | CrmItem)[2] }
 
 function initialRows(me: User, crm: boolean): Row[] {
   const groups = crm ? sidebarGroups<CrmItem>(visibleCrmGroups(me), me.crmSidebar, true)
-    : sidebarGroups<CabinetItem>(visibleCabinetGroups(me.libraryVisible), me.sidebar, true)
+    : sidebarGroups<CabinetItem>(cabinetGroups, me.sidebar, true)
   return groups.flatMap(({ title, items }, index) => [
     ...(title ? [{ id: 'group-' + index, path: '', label: title }] : []),
     ...items.map(({ item, label, hidden }) => ({ hidden, id: item[0], path: item[0], label, Icon: item[2] })),

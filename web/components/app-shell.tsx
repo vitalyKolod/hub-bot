@@ -26,7 +26,7 @@ import { haptic, initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram
 import { productQuery, Workspace, useData, useHub } from '@/lib/data'
 import type { User, Team } from '@/lib/types'
 import { ErrorState, PageSkeleton } from './ui'
-import { visibleCabinetGroups, sidebarGroups, type CabinetItem } from './sidebar'
+import { cabinetGroups, sidebarGroups, type CabinetItem } from './sidebar'
 import { nav, shortcuts, dockLabel } from './menu-items'
 import { visibleCrmGroups, crmHome, crmGroups, canOpen, crmShortcuts, type CrmItem } from './crm-items'
 
@@ -188,7 +188,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
   return (
     <nav className="links hub-links cabinet-links" aria-label="Меню ХАБ">
       {close && <Account close={close} />}
-      {sidebarGroups<CabinetItem>(visibleCabinetGroups(me.libraryVisible), me.sidebar).map(({ title, items }) => (
+      {sidebarGroups<CabinetItem>(cabinetGroups, me.sidebar).map(({ title, items }) => (
         <div key={items[0].item[0]} className="hub-section" role="group" aria-label={title || undefined}>
           {title && <div className="hub-section-title" aria-hidden="true">{title}</div>}
           {items.map(({ item, label }) => renderItem(item, label))}

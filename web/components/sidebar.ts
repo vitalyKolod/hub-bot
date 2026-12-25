@@ -10,12 +10,6 @@ export const cabinetGroups = navGroups.map(group => ({
   items: 'community' in group ? [...group.items, community] : group.items,
 }))
 
-export function visibleCabinetGroups(visible?: boolean) {
-  return visible ? cabinetGroups : cabinetGroups.map(group => ({
-    ...group, items: group.items.filter(([href]) => href !== '/library'),
-  }))
-}
-
 type Group<T> = { title: string; items: readonly T[] }
 type Entry<T> = { label: string; item: T; hidden?: boolean }
 
