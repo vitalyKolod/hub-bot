@@ -1,3 +1,4 @@
+import { completeRequests } from '../services/requestQueue.js'
 import { libraryGroups } from './libraryGroups.js'
 import type { Message } from 'grammy/types'
 import { getCartableProducts } from '../config/products.js'
@@ -80,4 +81,6 @@ export async function syncPack(message: Message, updateId: number) {
     if (!(error && typeof error === 'object' && 'code' in error && error.code === 11000)) throw error
     await ContentPack.updateOne(filter, { $set: fields })
   }
+  const published = await ContentPack.exists({ telegramKey, telegramUpdate: updateId, published: true, draft: { $ne: true } })
+  if (published) await completeRequests(String(published._id), data.title, data.links)
 }

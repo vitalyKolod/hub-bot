@@ -31,7 +31,7 @@ async function proxy(req: Request): Promise<Response> {
       timeout: pathname === '/api/admin/tutorials/analyze' ? 250000 : 45000,
     }, (res) => {
       const out = new Headers({ 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
-      for (const key of ['content-type', 'content-disposition', 'x-frame-options', 'referrer-policy']) {
+      for (const key of ['content-type', 'content-disposition', 'x-hub-more', 'x-frame-options', 'referrer-policy']) {
         const value = res.headers[key]
         if (typeof value === 'string') out.set(key, value)
       }

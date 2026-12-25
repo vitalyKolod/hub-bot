@@ -1,3 +1,4 @@
+import { teamEvent } from './hubNotice.js'
 import { InlineKeyboard, type Api } from 'grammy'
 import {
   AuditLogModel,
@@ -233,6 +234,9 @@ export class AuditLogService {
       targetPaymentId: input.targetPaymentId ?? null,
       metadata,
     })
+
+    if (AuditLogModel.db.readyState === 1 && ['team.member_added','subscription.activated','subscription.renewed','payment.receipt_submitted'].includes(input.type))
+      await teamEvent(log).catch(() => console.warn('Hub notice unavailable'))
 
     if (input.notify !== false) {
       const delivery = this.notifyAdmins(log).catch((error) => {

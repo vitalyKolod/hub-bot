@@ -6,6 +6,7 @@ import { RenewalList, type RenewalGroup } from './renewal-list'
 import { TeamSearch, ProStreamPanel, type ProStream } from './pro-stream-panel'
 import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
+import { TeamDetails } from './team-details'
 import { SubscriptionPrices } from './subscription-prices'
 import { Secret, Login } from './secret'
 import Link from 'next/link'
@@ -652,6 +653,12 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                   <StepText step={access && mode === 'text' ? { ...step,
                     text: step.text.replace('Отправьте Telegram ID пользователя.', 'Найди пользователя по нику, имени или Telegram ID.') } : step} />
                 )}
+                {step.buttons.some(b => b.subscriptionTeam) && <section className="directory" data-kind="teams">
+                  {step.buttons.map(b => b.subscriptionTeam && <article key={b.index}>
+                    <TeamDetails row={b.subscriptionTeam} choose={() => choose(b)} disabled={action.isPending || unavailable(b)}/>
+                    <time>{new Date(b.subscriptionTeam.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })}</time>
+                  </article>)}
+                </section>}
                 {step.renewalGroups && <RenewalList groups={step.renewalGroups}/>}
                 {step.media === 'video' ? (
                   <LessonMedia key={step.token} token={step.token} />
@@ -718,7 +725,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                   {step.rolePicker && !step.buttons.some(b => clean(b.text) === 'Суперадмин') &&
                     <button className="secondary-button" disabled>Суперадмин</button>}
                   {options?.filter(b => !step.proStream || (b.kind !== 'addteam' && b.kind !== 'addDevice'))
-                    .filter((b) => !step.fields?.rows.some(row => row.index === b.index) && b !== back && !(inline && /^(?:‹|←)?\s*(?:меню|к управлению)$/i.test(clean(b.text))))
+                    .filter((b) => !b.subscriptionTeam && !step.fields?.rows.some(row => row.index === b.index) && b !== back && !(inline && /^(?:‹|←)?\s*(?:меню|к управлению)$/i.test(clean(b.text))))
                     .map((b) =>
                       access && !b.url ? (
                         <AccessOption

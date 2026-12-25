@@ -84,6 +84,7 @@ export type YandexStreamSummary = {
 export type UiState = {
   picker?: { kind: 'team'; telegramId: number } | { kind: 'yandex'; streamId: string }
   teamCreator?: { fio: string; city: string; church: string }
+  subscriptionTeams?: Record<string, Awaited<ReturnType<typeof import('../services/teamRows.js').teamRows>>[number]>
   streamRows?: Record<string, { name: string; owner?: string; personId?: number; seats?: number }>
   renewalGroups?: { title: string; rows: string[] }[]
   proStream?: { number: number; active: boolean } & (

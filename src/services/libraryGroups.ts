@@ -10,9 +10,18 @@ export type LibraryGroup = {
 
 const settings = mongoose.model('LibrarySettings', new mongoose.Schema({
   _id: String,
+  enabled: Boolean,
   groups: [{ _id: false, product: String, name: String, chat: String,
     topics: [{ _id: false, name: String, thread: String }] }],
 }))
+
+export async function libraryVisible() {
+  return !!await settings.exists({ _id: 'visibility', enabled: true })
+}
+
+export async function setLibraryVisible(enabled: boolean) {
+  await settings.updateOne({ _id: 'visibility' }, { $set: { enabled } }, { upsert: true })
+}
 
 export async function libraryGroups(): Promise<LibraryGroup[]> {
   const saved = await settings.findById('groups').lean()

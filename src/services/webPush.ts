@@ -16,7 +16,7 @@ export async function registerDevice(uid: number, body: { endpoint?: string; key
   const endpoint = body?.endpoint
   if (typeof endpoint !== 'string' || endpoint.length > 4096 || !URL.canParse(endpoint)) return false
   const url = new URL(endpoint)
-  const trusted = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com']
+  const trusted = ['fcm.googleapis.com', 'jmt17.google.com', 'updates.push.services.mozilla.com', 'web.push.apple.com']
   if (url.protocol !== 'https:' || url.port || url.username || url.password ||
       !(trusted.includes(url.hostname) || url.hostname.endsWith('.notify.windows.com') ||
         url.hostname.endsWith('.push.apple.com'))) return false

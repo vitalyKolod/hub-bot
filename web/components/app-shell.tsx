@@ -4,7 +4,7 @@ import { useCartPreview } from '@/lib/cart'
 import { Login } from './login'
 import { HubError, api } from '@/lib/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Inbox, InboxProvider, PaymentCount, SupportCount } from './inbox'
+import { ContentCount, Inbox, InboxProvider, PaymentCount, SupportCount } from './inbox'
 import { UserAvatar } from './user-avatar'
 import { CartSheet } from './cart-sheet'
 import Link, { useLinkStatus } from 'next/link'
@@ -108,6 +108,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
                     <NavigationPending />
                     {key === '/admin/support' && <SupportCount />}
                     {key === '/admin/payments' && <PaymentCount />}
+                    {key === '/admin/library' && <ContentCount />}
                   </Link>
                 )
               })}
@@ -170,6 +171,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
             <Icon size={20} />{dockLabel(item)}
             {href === '/admin/support' && <SupportCount />}
             {href === '/admin/payments' && <PaymentCount />}
+            {href === '/admin/library' && <ContentCount />}
           </Link>
         )
       })}
@@ -244,7 +246,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (path.startsWith('/telegram/') || path === '/privacy' || path === '/about') return children
   return <AuthenticatedShell>{children}</AuthenticatedShell>
 }
+function MissingPage() {
+  return <main className="page text-center">
+    <h1 className="title">404</h1>
+    <p className="mb-4">Страница не найдена</p>
+    <Link className="textlink" href="/">На главную</Link>
+  </main>
+}
 function AuthenticatedShell({ children }: { children: React.ReactNode }) {
+  const path = usePathname()
   const me = useQuery({
     queryKey: ['/api/me'],
     queryFn: async () => {
@@ -272,6 +282,8 @@ function AuthenticatedShell({ children }: { children: React.ReactNode }) {
     initializeTelegramWebApp()
   }, [])
   if (me.isLoading) return <PageSkeleton />
+  if (me.data && /^\/admin(?:\/|$)/.test(path) && ('restricted' in me.data ||
+      ('permissions' in me.data && !me.data.permissions.length))) return <MissingPage/>
   if (me.data && 'restricted' in me.data)
     return (
       <main className="page">
@@ -369,9 +381,9 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
             teams.isLoading ? <PageSkeleton /> : <main className="page">
               <ErrorState message={teams.error?.message} retry={teams.refetch} />
             </main>
-          ) : crm && (!user.permissions.length || restricted) ? (
+          ) : restricted ? (
             <main className="page">
-              <h1 className="title">{restricted ? 'Нет доступа к разделу' : 'Нет доступа к CRM'}</h1>
+              <h1 className="title">Нет доступа к разделу</h1>
               <Link className="textlink" href="/">
                 В кабинет
               </Link>

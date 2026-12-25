@@ -133,7 +133,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             )
       const uid = session.user.id
       const restricted = process.env.HUB_WEB_ADMINS_ONLY === 'true'
-      const needsAccess = restricted || path.startsWith('/api/admin/') || path === '/api/me'
+      const needsAccess = restricted || path.startsWith('/api/library') || path.startsWith('/api/admin/') || path === '/api/me'
       const profile = path === '/api/me' || path === '/api/admin/session'
       const [user, access] = await Promise.all([
         UserModel.findOne({ telegramId: uid }, profile ? undefined :
@@ -220,7 +220,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
       }
       if (/^\/api\/(admin\/)?library(\/|$)/.test(path)) {
         if (path.startsWith('/api/admin/') && !adminRequired('library.manage')) return
-        return await library(request, response, path, uid, user.favoritePacks ?? [])
+        return await library(request, response, path, uid, user.favoritePacks ?? [], access?.permissions.includes('library.manage'))
       }
       const upload = path.match(/^\/api\/support\/uploads\/([a-f0-9-]{36})\/([012])$/i)
       if (upload && request.method === 'POST') {

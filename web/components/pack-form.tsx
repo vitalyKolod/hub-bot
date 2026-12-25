@@ -1,47 +1,126 @@
-import { useEffect, useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
-import { api } from '@/lib/api'
+import { api, HubError } from '@/lib/api'
 import { post } from '@/lib/data'
-import { packProductIcon, packCategoryIcon, packTopicIcon } from './pack-icons'
+import { packProductIcon, packCategoryIcon } from './pack-icons'
 import { Choice, Confirm } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Input } from './ui/input'
-import { Progress } from './ui/progress'
+import { orderedLinks } from '@/lib/pack-links'
 import { useToast } from './toast'
 import { Media, type Library, type Pack, type PackLink } from './content-library'
 
 const base = '/api/admin/library'
 type RecordId = { id: string; version: string }
-type Props = { data: Library; pack?: Pack; done: (draft: boolean) => void }
+type Props = { source?: { product: string; url: string; topic: string }; previewUrl?: string; data: Library; pack?: Pack; done?: (draft: boolean) => void }
 function valid(link: PackLink) {
   if (!link.label.trim() || !URL.canParse(link.url)) return false
   const url = new URL(link.url)
   return url.protocol === 'https:' && !url.username && !url.password
 }
-function ready(pack: Pack, data: Library) {
+function issues(group: boolean, title: string, cover: boolean, tags: string[], links: PackLink[], warning = '') {
+  const used = links.filter(l => l.url.trim() || (l.label.trim() && !['Источник','Скачать'].includes(l.label)))
+  const bad = used.find(l => !valid(l))
+  const linkError = !used.length ? 'хотя бы одна ссылка' : used.length > 8 ? 'максимум 8 ссылок'
+    : bad ? !bad.label.trim() ? 'подпись ссылки' : 'HTTPS-ссылка «' + bad.label + '»'
+    : new Set(used.map(l => l.url.trim())).size !== used.length ? 'повтор ссылки' : ''
+  return { group: !group && 'группа', title: !title.trim() && 'название', cover: warning || (!cover && 'обложка'),
+    tags: !tags.length && 'категория', links: linkError }
+}
+
+function draftIssues(pack: Pack, data: Library) {
+  return issues(data.groups.some(g => g.product === pack.product), pack.title, !!pack.mime, pack.categories, pack.links)
+}
+
+function Readiness({ errors, editing }: { errors: ReturnType<typeof issues>; editing?: boolean }) {
+  const missing = Object.values(errors).filter(Boolean)
+  return <div role="status" className="pack-readiness" data-ready={!missing.length}>
+    {missing.length ? 'Проверь: ' + missing.join(' · ') : editing ? 'Можно сохранить' : 'Готов к отправке'}
+  </div>
+}
+
+async function savePack(path: string, fields: object, update?: (stage: string) => void) {
+  const saveId = crypto.randomUUID()
+  let result = await post<RecordId | { pending: true }>(path, { ...fields, saveId })
+  let failures = 0
+  let delay = 200
+  while ('pending' in result) {
+    await new Promise(resolve => setTimeout(resolve, delay))
+    delay = Math.min(1000, delay * 2)
+    try {
+      result = await api<RecordId | { pending: true }>(base + '/saves/' + saveId)
+      failures = 0
+    } catch (error) {
+      if (error instanceof HubError && error.status !== 0) throw error
+      if (++failures >= 3) throw new Error('Не удалось проверить результат. Проверь список паков перед повтором.')
+      update?.('Проверка статуса…')
+    }
+  }
+  return result
+}
+
+async function uploadParts(file: File, upload: string, signal?: AbortSignal) {
+  const size = 3 * 1024 * 1024
+  let next = 0
+  async function send() {
+    while (next < file.size && !signal?.aborted) {
+      const offset = next
+      next += size
+      await api(base + '/uploads/' + upload + '/' + offset / size, {
+        method: 'POST', headers: { 'content-type': 'application/octet-stream' },
+        body: file.slice(offset, offset + size), signal,
+      })
+    }
+  }
+  await Promise.all([send(), send()])
+}
+
+function prepareCover(file: File) {
+  const id = crypto.randomUUID()
+  const controller = new AbortController()
+  const path = base + '/uploads/' + id
+  const prepared = uploadParts(file, id, controller.signal).then(async () => {
+    if (controller.signal.aborted) return false
+    await post(path + '/prepare', { size: file.size })
+    return true
+  }).catch(() => { controller.abort(); return false })
+  return {
+    id, prepared,
+    cancel() {
+      controller.abort()
+      void prepared.then(ok => { if (ok) return post(path + '/cancel') }).catch(() => {})
+    },
+  }
+}
+
+function publishDraft(pack: Pack, data: Library) {
   const group = data.groups.find(g => g.product === pack.product)
-  return !!(pack.mime && pack.title && pack.categories.length && pack.links.length && pack.links.every(valid) &&
-    group?.chat && group.topics.some(t => t.name === pack.topic && t.thread))
+  const topic = group?.topics.some(t => t.name === pack.topic) ? pack.topic : ''
+  return savePack(base + '/' + pack.id + '/edit', {
+    title: pack.title, product: pack.product, categories: pack.categories, links: pack.links,
+    topic, version: pack.version, webOnly: true,
+  })
 }
-function deliver(item: RecordId) {
-  return post(base + '/' + item.id + '/deliver', { version: item.version })
-}
+
+const publishKey = ['library-publish']
 function useRefresh() {
   const client = useQueryClient()
-  return () => Promise.all([base,'/api/library'].map(path => client.invalidateQueries({ queryKey: [path] })))
+  return () => Promise.all([base,'/api/library','/api/admin/library/requests','/api/library/requests','/api/admin/inbox'].map(path => client.invalidateQueries({ queryKey: [path] })))
 }
 
 export function BufferTools({ data }: { data: Library }) {
   const refresh = useRefresh()
   const [sent, update] = useState(0)
-  const list = data.packs.filter(p => p.draft && ready(p, data))
+  const publishing = useIsMutating({ mutationKey: publishKey }) > 0
+  const list = data.packs.filter(p => p.draft && !Object.values(draftIssues(p, data)).some(Boolean))
   const toast = useToast()
   const send = useMutation({
+    mutationKey: publishKey,
     mutationFn: async () => {
       update(0)
       for (const [i, pack] of list.entries()) {
-        await deliver(pack)
+        await publishDraft(pack, data)
         update(i + 1)
       }
     },
@@ -51,9 +130,9 @@ export function BufferTools({ data }: { data: Library }) {
   })
   return <div className="buffer-tools">
     <span>{send.isPending ? 'Отправлено ' + sent + ' из ' + list.length : 'Готовы к отправке · ' + list.length}</span>
-    <Confirm title="Отправить готовые паки?" description="Каждый пак появится в своей теме Telegram и в библиотеке."
+    <Confirm title="Отправить готовые паки?" description="Готовые паки появятся в библиотеке HUB. Незаполненные останутся в буфере."
       run={() => send.mutate()}>
-      <button className="accent-button" disabled={!list.length || send.isPending}><Send size={16}/>Отправить все</button>
+      <button className="accent-button" disabled={!list.length || publishing}><Send size={16}/>Отправить все</button>
     </Confirm>
   </div>
 }
@@ -62,38 +141,56 @@ export function PackForm(props: Props) {
   const [open, toggle] = useState(false)
   const [busy, lock] = useState(false)
   const pack = props.pack
+  const errors = pack?.draft && draftIssues(pack, props.data)
+  const toast = useToast()
+  const refresh = useRefresh()
+  const publishing = useIsMutating({ mutationKey: publishKey }) > 0
+  const send = useMutation({
+    mutationKey: publishKey,
+    mutationFn: (draft: Pack) => publishDraft(draft, props.data),
+    onSuccess: () => toast('Опубликовано в HUB'),
+    onError: error => toast(error.message),
+    onSettled: async () => { await refresh() },
+  })
   return <Dialog open={open} onOpenChange={v => { if (!busy) toggle(v) }}>
-    <DialogTrigger className={pack ? 'pack-mark pack-edit' : 'accent-button'}
-      aria-label={pack ? 'Изменить «' + (pack.title || 'Черновик') + '»' : 'Добавить пак'}>
-      {pack ? <Pencil size={17}/> : <><Plus size={17}/>Добавить пак</>}
+    <DialogTrigger disabled={!!pack?.draft && publishing}
+      className={pack ? 'pack-mark pack-edit' : 'accent-button'} data-draft={pack?.draft}
+      aria-label={pack ? 'Изменить «' + (pack.title || 'Черновик') + '»' : props.source ? 'Создать пак' : 'Добавить пак'}>
+      {pack ? <Pencil size={17}/> : <><Plus size={17}/>{props.source ? 'Создать пак' : 'Добавить пак'}</>}
     </DialogTrigger>
-    {pack?.draft && <button className="draft-status" onClick={() => toggle(true)}>
-      {ready(pack,props.data) ? 'Готов к отправке' : 'Продолжить заполнение'}</button>}
+    {pack?.draft && errors && <><Readiness errors={errors}/>
+    <button className="accent-button draft-status" disabled={publishing || Object.values(errors).some(Boolean)}
+      onClick={() => send.mutate(pack)}>
+      {send.isPending ? 'Отправляется…' : 'Отправить'}</button></>}
     <DialogContent className="pack-dialog pack-editor" aria-describedby={undefined} showCloseButton={!busy}>
       <Editor {...props} lock={lock} close={() => toggle(false)}/>
     </DialogContent>
   </Dialog>
 }
 
-function Editor({ data, pack, done, lock, close }: Props & { lock: (busy: boolean) => void; close: () => void }) {
+function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & { lock: (busy: boolean) => void; close: () => void }) {
   const [original] = useState(pack)
   const [title, name] = useState(pack?.title ?? '')
-  const [product, choose] = useState(pack?.product ?? '')
-  const [topic, select] = useState(pack?.topic ?? '')
-  const [tags, setTags] = useState(pack?.categories ?? [])
-  const [links, set] = useState<PackLink[]>(pack?.links.length ? pack.links : [{label:'Источник',url:''},{label:'Скачать',url:''}])
+  const [product, choose] = useState(pack?.product ?? source?.product ?? '')
+  const [tags, setTags] = useState(pack?.categories ?? (source?.topic === 'Шаблоны PSD' ? ['Photoshop'] : []))
+  const [links, set] = useState<PackLink[]>(() => orderedLinks(pack?.links ?? (source ? [{label: 'Источник', url: source.url}] : []), true))
   const [file, pick] = useState<File>()
+  const staging = useRef<ReturnType<typeof prepareCover> | null>(null)
+  useEffect(() => () => staging.current?.cancel(), [])
   const [url, show] = useState('')
   const [warning, warn] = useState('')
-  const [progress, update] = useState(0)
+  const [stage, update] = useState('')
   const group = data.groups.find(g => g.product === product)
-  const target = group?.topics.find(t => t.name === topic)
+  const previousTopic = original?.product === product ? original.topic : ''
+  const inferred = tags.includes('Photoshop') ? 'Шаблоны PSD' : 'Футажи'
+  const target = group?.topics.find(t => t.name === previousTopic) ??
+    (group?.topics.length === 1 ? group.topics[0] : group?.topics.find(t => t.name === inferred))
+  const topic = target?.name ?? ''
   const hasCover = !!(file || original?.mime)
   const editing = original && !original.draft
   const used = links.filter(l => l.url.trim())
-  const validLinks = used.length && used.every(valid) && new Set(used.map(l => l.url.trim())).size === used.length
-  const canSend = title.trim() && (file || original?.mime) && tags.length && validLinks && target &&
-    (editing || (group?.chat && target.thread)) && !warning
+  const errors = issues(!!group, title, hasCover, tags, links, warning)
+  const canPublish = !Object.values(errors).some(Boolean)
   const refresh = useRefresh()
   const toast = useToast()
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
@@ -102,103 +199,108 @@ function Editor({ data, pack, done, lock, close }: Props & { lock: (busy: boolea
     if (!['image/gif','image/jpeg','image/png','video/mp4','image/webp','video/webm'].includes(f.type) ||
         !f.size || f.size > 50 * 1024 * 1024) return warn('Выбери GIF, JPG, PNG, MP4, WebP или WebM до 50 МБ')
     warn('')
+    staging.current?.cancel()
+    staging.current = prepareCover(f)
     pick(f)
     show(URL.createObjectURL(f))
     if (!title) name(f.name.replace(/\.[^.]+$/, '').slice(0,100))
   }
   const save = useMutation({
-    mutationFn: async (action: 'save'|'discard'|'send') => {
+    mutationFn: async (action: 'save'|'discard'|'web') => {
       lock(true)
+      update(action === 'discard' ? 'Удаление…' : file ? 'Загрузка в HUB…' : 'Сохранение…')
       if (action === 'discard' && original) return post(base + '/' + original.id + '/discard', { version: original.version })
-      const upload = crypto.randomUUID()
-      const size = 3 * 1024 * 1024
-      if (file) for (let offset = 0; offset < file.size; offset += size) {
-        const part = file.slice(offset, offset + size)
-        await api(base + '/uploads/' + upload + '/' + offset / size, {
-          method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: part,
-        })
-        update(Math.floor((offset + part.size) / file.size * 100))
-      }
-      const result = await post<RecordId>(original ? base + '/' + original.id + '/edit' : base, {
+      const path = original ? base + '/' + original.id + '/edit' : base
+      const fields = {
         title, product, topic, categories: tags, links: action === 'save' && !editing ? links.filter(l => l.url || (l.label && !['Источник','Скачать'].includes(l.label))) : used,
-        version: original?.version, file: file && { upload, size: file.size, name: file.name },
-      })
-      if (action === 'send') {
-        try { await deliver(result) }
-        catch (error) {
-          close()
-          done(true)
-          toast(error instanceof Error ? error.message : 'Пак остался в буфере')
-          return false
+        webOnly: action === 'web', version: original?.version,
+      }
+      if (!file) return savePack(path, fields, update)
+      const pending = staging.current
+      if (pending && await pending.prepared) {
+        update('Сохранение на Яндекс Диск…')
+        try {
+          return await savePack(path, { ...fields, file: { prepared: true, upload: pending.id } }, update)
+        } catch (error) {
+          pending.cancel()
+          staging.current = null
+          if (!(error instanceof HubError && error.status === 410)) throw error
         }
       }
-      return true
+      // A long editing session may outlive the temporary cover.
+      const upload = crypto.randomUUID()
+      update('Загрузка в HUB…')
+      await uploadParts(file, upload)
+      update('Сохранение на Яндекс Диск…')
+      return savePack(path, { ...fields, file: { upload, size: file.size, name: file.name } }, update)
     },
-    onSuccess: (ok, action) => {
-      if (ok === false) return
-      const draft = action !== 'send' && !editing
-      toast(action === 'discard' ? 'Черновик удалён' : editing ? 'Изменения сохранены' : draft ? 'В буфере' : 'Отправлено в Telegram и библиотеку')
-      done(draft)
+    onSuccess: (_, action) => {
+      const draft = action === 'save' && !editing
+      toast(action === 'discard' ? 'Черновик удалён' : editing ? 'Изменения сохранены' : draft ? 'В буфере' : 'Опубликовано в HUB')
+      done?.(draft)
       close()
     },
     onSettled: async () => { lock(false); await refresh() },
   })
   return <>
     <DialogTitle>{editing ? 'Изменить пак' : original ? 'Черновик' : 'Новый пак'}</DialogTitle>
-    <div className="pack-fields">
+    <div className="pack-fields" inert={save.isPending}>
       <div className="pack-controls">
-        <fieldset><legend>Группа</legend><div className="pack-chips">{data.groups.map(g =>
-          <button key={g.product} aria-pressed={product === g.product} onClick={() => { choose(g.product); if (product !== g.product) select(g.topics.length === 1 ? g.topics[0].name : '') }}>{packProductIcon(g.product)}{g.name}</button>)}</div></fieldset>
-        <fieldset><legend>Тема</legend><div className="pack-chips">{group?.topics.length ? group.topics.map(t =>
-          <button key={t.name} aria-pressed={topic === t.name} onClick={() => select(t.name)}>{packTopicIcon(t.name)}{t.name}</button>)
-          : <small>{group ? 'Добавь тему в настройках' : 'Сначала выбери группу'}</small>}</div>
-          {topic && !target && <small>Тема «{topic}» недоступна. Выбери другую тему.</small>}
-        </fieldset>
-        <label>Название<Input value={title} onChange={e => name(e.target.value)} placeholder="Название пака" maxLength={100}/></label>
-        <fieldset className="pack-categories"><legend>Категории</legend><div className="pack-chips">{data.categories.map(tag =>
+        <fieldset><legend data-needed={!!errors.group}>Группа</legend><div className="pack-chips">{data.groups.map(g =>
+          <button key={g.product} aria-pressed={product === g.product} onClick={() => choose(g.product)}>{packProductIcon(g.product)}{g.name}</button>)}</div></fieldset>
+        <label data-needed={!!errors.title}>Название<Input aria-invalid={!!errors.title} value={title} onChange={e => name(e.target.value)} placeholder="Название пака" maxLength={100}/></label>
+        <fieldset className="pack-categories"><legend data-needed={!!errors.tags}>Категории</legend><div className="pack-chips">{data.categories.map(tag =>
           <button key={tag} aria-pressed={tags.includes(tag)} onClick={() => setTags(tags.includes(tag) ? tags.filter(t => t !== tag) : [...tags,tag])}>{packCategoryIcon(tag)}{tag}</button>)}</div></fieldset>
-        <fieldset><legend>Ссылки</legend>{links.map((link,i) => <div key={i} className="pack-link-row">
-          {(['label','url'] as const).map(field => <Input key={field} aria-label={(field === 'label' ? 'Подпись ' : 'Ссылка ') + (i+1)}
+        <fieldset><legend data-needed={!!errors.links}>Ссылки</legend>
+          <div className="pack-default-links">{links.slice(0,2).map((link,i) =>
+            <label key={link.label}>{link.label}
+              <Input type="url" maxLength={2048} placeholder="https://" value={link.url}
+                onChange={e => set(links.map((l,n) => n === i ? {...l,url:e.target.value} : l))}/>
+            </label>)}</div>
+          {links.slice(2).map((link,i) => <div key={i} className="pack-link-row">
+          {(['label','url'] as const).map(field => <Input key={field} aria-label={(field === 'label' ? 'Подпись ' : 'Ссылка ') + (i+3)}
             maxLength={field === 'label' ? 60 : 2048} placeholder={field === 'label' ? 'Подпись' : 'https://'} value={link[field]}
             onChange={e => set(links.map(l => l === link ? {...l,[field]:e.target.value} : l))}/>)}
           <button aria-label="Убрать ссылку" disabled={links.length === 1} onClick={() => set(links.filter(l => l !== link))}><X size={16}/></button>
         </div>)}
         {links.length < 8 && <button className="textlink" onClick={() => set([...links,{label:'',url:''}])}>+ Добавить ссылку</button>}
-        {!!used.length && !validLinks && <p role="alert">Проверь подписи и уникальные HTTPS-ссылки</p>}</fieldset>
+        </fieldset>
       </div>
       <div className="pack-sample">
         <div className="sample-card" onDragOver={e => e.preventDefault()}
           onDrop={e => { e.preventDefault(); attach(e.dataTransfer.files[0]) }}>
           <div className="cover-top">
-            <span>Обложка</span>
+            <span data-needed={!!errors.cover}>Обложка</span>
             <label className="cover-pick" data-empty={!hasCover}>
               {hasCover ? <><RefreshCw size={15}/>Заменить обложку</> : <><ImagePlus size={27}/>Загрузить обложку</>}
               <input type="file" className="sr-only" accept="image/gif,image/jpeg,image/png,video/mp4,image/webp,video/webm"
                 onChange={e => { attach(e.target.files?.[0]); e.target.value = '' }}/>
             </label>
           </div>
-          {file ? <div className="pack-media">{file.type.startsWith('video') ? <video playsInline controls src={url} onError={() => warn('Видео не открывается')}/>
-            // eslint-disable-next-line @next/next/no-img-element
-            : <img alt="Обложка" src={url} onError={() => warn('Изображение не открывается')}/>}</div>
-            : original?.mime && <Media path={base+'/'+original.id+'/preview'} mime={original.mime} large/>}
+          {file ? <Media key={url} path="" mime={file.type} ready={url} onInvalid={warn} />
+            : original?.mime && <Media poster={original.poster} path={base+'/'+original.id+'/preview?v='+encodeURIComponent(original.mediaKey)} mime={original.mime} ready={previewUrl} first />}
           <strong>{title || 'Название пака'}</strong>
           <p>{tags.join(' · ')}</p>
-          <div className="pack-links">{used.filter(valid).map((l,i) => <a key={i} href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>)}</div>
+          <div className="pack-links">{used.filter(valid).map((l,i) => <a key={i} className={l.label === 'Источник' ? 'pack-origin muted hover:underline' : undefined} data-download={l.label === 'Скачать'} href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a>)}</div>
         </div>
         {warning && <p role="alert">{warning}</p>}
         <small>JPG, PNG, GIF, MP4, WebP или WebM до 50 МБ</small>
-        <small>{editing ? 'Изменения сохранятся только в библиотеке. Обновления из Telegram не заменят ручные правки.' :
-          target && (!target.thread || !group?.chat) ? 'Укажи ID группы и темы в настройках' : 'Для отправки нужны группа, тема, обложка, название, категория и ссылка.'}</small>
+
       </div>
     </div>
-    {save.error && <p role="alert">{save.error.message}</p>}
-    {save.isPending && file && <Progress aria-label="Загрузка" value={progress}/>}
+    {save.error && <p role="alert">{save.error instanceof TypeError || (save.error instanceof HubError && !save.error.status)
+      ? 'Связь с HUB прервалась. Проверь список паков перед повтором.' : save.error.message}</p>}
+    {!save.isPending && <Readiness errors={errors} editing={editing}/>}
     <div className="pack-actions">
+      {save.isPending ? <button className="accent-button pack-saving" role="status" disabled>
+        <RefreshCw size={16} className="animate-spin"/>{stage}
+      </button> : <>
       {original?.draft && <Confirm title="Удалить черновик?" run={() => save.mutate('discard')}><button aria-label="Удалить черновик" disabled={save.isPending}><Trash2 size={18}/></button></Confirm>}
       <button className="secondary-button" disabled={save.isPending} onClick={close}>Отмена</button>
       {!editing && <button className="secondary-button" disabled={save.isPending || !!warning} onClick={() => save.mutate('save')}><Archive size={16}/>В буфер</button>}
-      <button className="accent-button" disabled={!canSend || save.isPending} onClick={() => save.mutate(editing ? 'save' : 'send')}>
-        {!editing && <Send size={16}/>}{editing ? 'Сохранить' : 'Отправить'}</button>
+      <button className="accent-button" disabled={!canPublish || save.isPending} onClick={() => save.mutate(editing ? 'save' : 'web')}>
+        {editing ? 'Сохранить' : 'Отправить'}</button>
+      </>}
     </div>
   </>
 }
@@ -216,7 +318,7 @@ export function GroupSettings({ data }: { data: Library }) {
     <DialogTrigger className="secondary-button"><Settings2 size={17}/>Группы</DialogTrigger>
     <DialogContent className="pack-dialog group-settings" aria-describedby={undefined}>
       <DialogTitle>Группы и темы</DialogTitle>
-      <p>Одна группа на подписку. Для отправки нужны числовые ID Telegram.</p>
+      <p>Одна группа на подписку. Для публикации в HUB достаточно названия группы.</p>
       {groups.map(g => {
         const change = (patch: Partial<typeof g>) => set(groups.map(item => item === g ? {...g,...patch} : item))
         return <details key={g.product}><summary>{packProductIcon(g.product)}{g.name || 'Группа'} · {g.topics.length}</summary>

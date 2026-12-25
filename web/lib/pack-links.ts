@@ -1,0 +1,11 @@
+type Link = { label: string; url: string }
+export function orderedLinks(links: Link[], inputs = false) {
+  const rest = [...links]
+  const primary: Link[] = []
+  for (const [label, pattern] of [['Источник', /^(источник|source)$/i], ['Скачать', /^(скачать|download)$/i]] as const) {
+    const index = rest.findIndex(link => pattern.test(link.label.trim()))
+    if (index >= 0) primary.push({ label, url: rest.splice(index, 1)[0].url })
+    else if (inputs) primary.push({ label, url: '' })
+  }
+  return primary.concat(rest)
+}

@@ -18,7 +18,9 @@ export function SearchBox({
   value,
   change,
   label,
+  delay = 210,
 }: {
+  delay?: number
   value: string
   change: (s: string) => void
   label: string
@@ -27,9 +29,9 @@ export function SearchBox({
   const commit = useEffectEvent(change)
   useEffect(() => {
     if (text === value) return
-    const timer = setTimeout(() => commit(text), text ? 210 : 0)
+    const timer = setTimeout(() => commit(text), text.trim() ? delay : 0)
     return () => clearTimeout(timer)
-  }, [text, value])
+  }, [text, value, delay])
   return (
     <div className="searchbox">
       <Search size={18} />

@@ -3,6 +3,7 @@
 // Подключение — см. WIRING.md (несколько вставок в bot.ts).
 
 import { confirmTeamDeletion } from './teamDeletion.js'
+import { teamRows } from '../services/teamRows.js'
 import { webNavigation } from '../state/ui.js'
 import { completeRegistration, missingRegistrationFields } from '../services/registration.service.js'
 import { UserModel } from '../models/User.js'
@@ -409,6 +410,12 @@ async function showSubscriptionTeams(ctx: Context, id: string, page: number) {
   const safePage = Number.isSafeInteger(page) && page >= 0 ? page : 0
   const { teams, total, totalPages } = await ap.adminListActiveSubscriptionTeams(id, safePage)
   const kb = new InlineKeyboard()
+  const ui = webNavigation.getStore()
+  const access = ui && ctx.from && await getAdminAccess(ctx.from.id)
+  if (ui && access?.permissions.includes('teams.view')) {
+    const rows = await teamRows(teams, access.permissions.includes('users.view'))
+    ui.subscriptionTeams = Object.fromEntries(rows.map(row => [apCb('subteam', id, safePage, row.id), row]))
+  }
   for (const team of teams) kb.text(team.name.slice(0, 60), apCb('subteam', id, safePage, team._id.toString())).row()
   paginationRow(kb, safePage, totalPages, `subteams:${id}`)
   kb.text('‹ К подписке', apCb('sub', id))

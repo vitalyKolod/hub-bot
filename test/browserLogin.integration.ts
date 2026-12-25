@@ -152,6 +152,8 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   assert.equal(initialTeams.length, 1)
   assert.equal(initialTeams[0].name, 'Новая жизнь, Тверь')
   assert.equal(initialTeams[0].viewerRole, 'owner')
+  assert.equal((await call('/admin/session', session)).status, 403)
+  assert.equal((await call('/admin/library', session)).status, 403)
   assert.equal((await call('/admin/overview', session)).status, 403)
   assert.equal((await call('/admin/inbox', session)).status, 403)
   const extra = await call('/teams', session, { name: 'Команда' })

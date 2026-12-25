@@ -1,3 +1,4 @@
+import { push } from './hubNotice.js'
 import { deviceTotalUsd } from './productPrice.service.js'
 import { Types } from 'mongoose'
 import { getProduct, type Currency } from '../config/products.js'
@@ -165,6 +166,9 @@ export async function acceptPayment(paymentId: string, adminId: number): Promise
       targetSubscriptionId: payment.productId === 'add_member' || payment.renewalCampaignId ? undefined : buildSubscriptionTargetId(payment.teamId, payment.productId),
       metadata: { teamName: team.name, productId: payment.productId, productName: getProduct(payment.productId)?.name, method: payment.paymentMethod, operation: payment.operation },
     })
+    push(payment.userId, payment.productId === 'add_member' || payment.renewalCampaignId ? 'Платёж принят'
+      : isExtension ? 'Подписка продлена' : 'Подписка активирована', '/payments')
+    if (teamInviteCode && payment.inviteRecipient) push(payment.inviteRecipient, 'Приглашение в команду', '/?inbox=1')
     return { payment, applied: true, isExtension, teamInviteCode }
   } catch (error) {
     await PaymentModel.updateOne(
@@ -207,6 +211,7 @@ export async function rejectPayment(paymentId: string, adminId: number, reason: 
     targetPaymentId: payment.id,
     metadata: { teamName: team?.name, productId: payment.productId, productName: getProduct(payment.productId)?.name, method: payment.paymentMethod, operation: payment.operation, rejectionReason },
   })
+  push(payment.userId, 'Платёж отклонён', '/payments')
   return { payment, applied: true }
 }
 

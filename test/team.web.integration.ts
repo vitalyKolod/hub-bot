@@ -208,6 +208,11 @@ test('paid membership, targeted invitations, team access and support badges acro
   await call(member, 'invite', { code: again.code, accept: true }, 422)
   assert.equal((await call(owner, invites, {})).length, 0)
   assert.equal((await call(member, 'teams'))[0].viewerRole, 'member')
+  for (const uid of [member, owner]) {
+    const events = (await call(uid, 'inbox')).items.filter(n => n.href === '/teams/' + team.id)
+    assert.equal(events.length, 1)
+  }
+  assert.ok(!(await call(other, 'inbox')).items.some(n => n.href === '/teams/' + team.id))
   await TeamModel.updateOne({ _id: team._id }, { $set: { subscriptions: { propresenter: { status: 'active', expiresAt: new Date(Date.now() + 86400000 * 45),
       meta: { email: 'demo@example.com', password: 'demo-only', flowNumber: 7, chatLink: 'https://t.me/demo' } } } } })
   assert.ok(!JSON.stringify(await call(member, 'teams')).includes('demo-only'))
@@ -366,10 +371,135 @@ test('paid membership, targeted invitations, team access and support badges acro
     'subscriptions.cmg': { status: 'active', expiresAt: new Date(Date.now() + 86400000) },
   } })
   const request = { topic: 'Шаблоны PSD', links: ['https://storyloop.com/downloads/example'], note: '' }
+  assert.equal((await call(admin, 'admin/library')).visible, false)
+  assert.deepEqual(await call(other, 'library?page=0'), {hidden:true, packs:[]})
   await call(other, 'library/requests', request, 403)
+  await call(other, 'library/000000000000000000000000/preview', undefined, 403)
+  await call(other, 'admin/library/visibility', {enabled:true}, 403)
+  assert.equal((await call(admin, 'library?page=0')).hidden, undefined)
+  await call(admin, 'admin/library/visibility', {enabled:true})
+  const batch = await call(other, 'library/requests', { topic: '', links: [
+    'https://storyloop.com/a', 'https://storyloop.com/a?utm_source=chat', 'https://procontent.com/b',
+  ], note: 'test' })
+  assert.equal(batch.created, 2)
+  assert.equal((await call(admin, 'admin/inbox')).newRequestAuthors, 1)
+  assert.equal((await call(other, 'inbox')).newRequestAuthors, 0)
+  assert.equal((await call(other, 'library/requests', { topic:'', links:['https://storyloop.com/a/'],note:'' })).pending, 1)
+  assert.equal((await call(owner, 'library/requests?page=0')).items.length, 0)
+  const requests = await call(admin, 'admin/library/requests?page=0&product=procontent&status=new')
+  assert.equal(requests.items.length, 1)
+  const queued = requests.items[0]
+  assert.equal(queued.author, '@person40404')
+  assert.equal((await call(admin, 'admin/library/requests?summary=1')).fresh, 2)
+  await call(owner, 'library/requests/' + queued.id, { ...request, version: queued.version }, 409)
+  await call(admin, 'admin/library/requests/' + queued.id, { ...queued, status: 'working', reply: 'В работе' })
+  assert.equal((await call(other, 'library/requests?page=0&status=working')).items[0].reply, 'В работе')
+  const { ContentPack } = await import('../src/models/ContentPack.js')
+  const shared = { topic:'', links:['https://procontent.com/b/?utm_source=test'], note:'private note' }
+  await call(owner, 'library/requests', shared)
+  const sharedPath = 'admin/library/requests?page=0&product=procontent'
+  const combined = await call(admin, sharedPath + '&q=person40404')
+  assert.equal(combined.items[0].participants.length, 2)
+  assert.equal((await call(admin, sharedPath)).items.length, 1)
+  assert.equal((await call(admin, 'admin/library/requests?summary=1')).fresh, 1)
+  const mine = (await call(owner, 'library/requests?page=0')).items[0]
+  assert.equal(mine.status, 'working')
+  assert.equal(mine.participants, undefined)
+  assert.equal(mine.note, 'private note')
+  const groupRow = combined.items[0]
+  await call(admin, 'admin/library/requests/' + groupRow.id, { ...groupRow, status:'new', reply:'Уточняем' })
+  assert.equal((await call(admin, 'admin/library/requests?summary=1')).fresh, 2)
+  assert.equal((await call(admin, sharedPath + '&status=new')).items.length, 1)
+  assert.equal((await call(admin, 'admin/inbox')).newRequestAuthors, 2)
+  assert.equal((await call(owner, 'library/requests?page=0')).items[0].reply, 'Уточняем')
+  const waitingPack = await ContentPack.create({title:'Shared', product:'procontent', published:false,
+    categories:['Loops'], links:[{label:'Источник',url:'https://procontent.com/b?utm_source=admin'},
+      {label:'Скачать',url:'https://storyloop.com/a'}]})
+  await call(admin, 'admin/library/' + waitingPack.id + '/publish', {value:true})
+  await call(admin, 'admin/library/' + waitingPack.id + '/publish', {value:true})
+  for (const person of [owner, other]) {
+    const ready = await call(person, 'library/requests?page=0&status=done')
+    assert.equal(ready.items.length, 1)
+    assert.equal(ready.items[0].participants, undefined)
+    assert.equal(ready.items[0].packId, waitingPack.id)
+    const notices = (await call(person, 'inbox')).items.filter(n => n.href === '/library?pack=' + waitingPack.id)
+    assert.equal(notices.length, 1)
+    assert.equal(notices[0].unread, true)
+    const direct = (await call(person, 'library?pack=' + waitingPack.id)).packs
+    assert.equal(direct.length, 1)
+    assert.equal(direct[0].id, waitingPack.id)
+    assert.equal(direct[0].links.length, 1)
+  }
+  assert.equal((await call(admin, sharedPath)).items.length, 1)
+  assert.equal((await call(admin, 'admin/library/requests?summary=1')).fresh, 1)
+  assert.equal((await call(admin, 'admin/inbox')).newRequestAuthors, 1)
+  await call(admin, 'admin/library/' + waitingPack.id + '/publish', {value:false})
+  assert.equal((await call(other, 'library?pack=' + waitingPack.id)).packs.length, 0)
+  assert.ok(!(await call(member, 'inbox')).items.some(n => n.href === '/library?pack=' + waitingPack.id))
+  const [olderPack, newer] = await ContentPack.create(['Золотой · дождь', 'Зимняя ночь'].map((title,i) => ({
+    title, product: 'procontent', categories: ['Loops'], published: true, createdAt: new Date(1600000000000 + i * 1000),
+    links: [{label:'Источник', url:'https://procontent.com/pack'+i}, {label:'Скачать', url:'https://disk.yandex.ru/secret'+i}],
+  })))
+  assert.equal((await call(other, 'library?page=0&sort=new')).packs[0].id, newer.id)
+  assert.equal((await call(other, 'library?page=0&q=' + encodeURIComponent('дождь   ЗОЛОТОЙ'))).packs[0].id, olderPack.id)
+  assert.equal((await call(other, 'library?page=0&q=secret0')).packs.length, 0)
+  const existing = await call(other, 'library/requests', { ...request, links:['https://procontent.com/pack0'] })
+  assert.equal(existing.available, 1)
+  await call(other, 'library/' + olderPack.id + '/favorite', {value: true})
+  const popular = (await call(other, 'library?page=0&sort=popular')).packs
+  assert.equal(popular[0].id, olderPack.id)
+  assert.equal(popular[0].locked, true)
+  assert.equal(popular[0].links.length, 1)
+  const many = Array.from({length: 21}, (_,i) => 'https://sundayscreens.com/test-' + i)
+  const added = await call(other, 'library/requests', { ...request, links: many })
+  assert.equal(added.created, 21)
+  const listPath = 'admin/library/requests?product=sunday_screens&q=person40404&page='
+  const firstPage = await call(admin, listPath + 0)
+  const secondPage = await call(admin, listPath + 1)
+  assert.equal(firstPage.items.length, 20)
+  assert.equal(firstPage.more, true)
+  assert.equal(secondPage.items.length, 1)
+  assert.equal(secondPage.more, false)
+  assert.equal(new Set([...firstPage.items,...secondPage.items].map(r => r.id)).size, 21)
+  assert.equal((await call(owner, 'library/requests?product=sunday_screens&page=0')).items.length, 0)
   await call(owner, 'library/requests', request)
-  const [submittedRequest] = await call(owner, 'library/requests')
+  const [submittedRequest] = await call(owner, 'library/requests?product=storyloops')
   assert.equal(submittedRequest.product, 'storyloops')
+  const changedRequest = { ...submittedRequest, links:['https://storyloop.com/downloads/updated'], note:'Изменено' }
+  await call(owner, 'library/requests/' + submittedRequest.id, changedRequest)
+  const edited = (await call(admin, 'admin/library/requests?product=storyloops&page=0')).items.find(r => r.id === submittedRequest.id)
+  assert.deepEqual(edited.links, changedRequest.links)
+  assert.equal(edited.note, changedRequest.note)
+  await call(admin, 'admin/library/requests/' + edited.id, { ...edited, status:'working', reply:'' })
+  const locked = (await call(owner, 'library/requests?product=storyloops'))[0]
+  await call(owner, 'library/requests/' + locked.id, locked, 409)
+  await call(admin, 'admin/library/visibility', {enabled:false})
+  assert.equal((await call(owner, 'library?pack=' + olderPack.id)).hidden, true)
+  const buffered = await ContentPack.create({title:'Буфер', product:'storyloops', published:false, draft:true,
+    mime:'video/mp4', diskPreview:'hub/' + randomUUID() + '.mp4', categories:['Loops'], links:[]})
+  const { packPoster } = await import('../src/api/packPoster.js')
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
+  const jpeg = await packPoster(buffered.diskPreview!, async () => png)
+  assert.equal(jpeg.subarray(0,2).toString('hex'), 'ffd8')
+  assert.deepEqual(Buffer.from(await packPoster(buffered.diskPreview!, async () => { throw Error('offline') })), jpeg)
+  await call(owner, 'library/' + buffered.id + '/poster', undefined, 403)
+  const { previewFiles } = await import('../src/api/previewFiles.js')
+  const files = previewFiles()
+  const clip = Buffer.alloc(3 * 1024 * 1024 + 30, 7)
+  const mediaUrl = 'http://127.0.0.1:' + addr.port + '/api/admin/library/' + buffered.id + '/preview?part='
+  await files.save(buffered.diskPreview!, clip)
+  try {
+    const headers = {authorization:'dev ' + admin}
+    const parts = await Promise.all([0,1].map(n => fetch(mediaUrl + n, { headers })))
+    assert.deepEqual(parts.map(p => p.headers.get('x-hub-more')), ['1','0'])
+    assert.deepEqual(Buffer.concat(await Promise.all(parts.map(async p => Buffer.from(await p.arrayBuffer())))), clip)
+    assert.equal((await fetch(mediaUrl + 2, {headers})).status, 416)
+  } finally { await files.remove(buffered.diskPreview!) }
+  const payload = { title:'Буфер', product:'storyloops', topic:'', categories:['Loops'],
+    links:[{label:'Источник',url:changedRequest.links[0]}], version:buffered.updatedAt, webOnly:true }
+  await call(admin, 'admin/library/' + buffered.id + '/edit', payload)
+  assert.equal((await ContentPack.findById(buffered.id))?.published, true)
+  assert.ok(!(await call(owner, 'inbox')).items.some(n => n.href === '/library?pack=' + buffered.id))
   await SupportTicketModel.updateOne({ _id: ticket.id }, { status: 'closed' })
   assert.equal((await call(member, 'inbox')).openSupport, 0)
   assert.equal((await call(member, 'inbox')).newSupport, 0)

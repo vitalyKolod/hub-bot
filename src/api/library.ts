@@ -1,6 +1,15 @@
-import { libraryRequests } from './libraryRequests.js'
+import { completeRequests } from '../services/requestQueue.js'
+import { packPoster, removePoster } from './packPoster.js'
+import { compactCover } from './compactCover.js'
+import { previewFiles } from './previewFiles.js'
+import { packPreviewCache } from './packPreviewCache.js'
+import { packStaging } from './packStaging.js'
+import { packSaves } from './packSaves.js'
+import { buffer } from 'node:stream/consumers'
+import { uploadPreview, discardPreview } from './diskPreviews.js'
+import { libraryRequests, requestDomains } from './libraryRequests.js'
 import { deliverPack } from './libraryDelivery.js'
-import { libraryGroups, saveGroups } from '../services/libraryGroups.js'
+import { libraryGroups, saveGroups, libraryVisible, setLibraryVisible } from '../services/libraryGroups.js'
 import mongoose, { type PipelineStage } from 'mongoose'
 import { pipeline } from 'node:stream/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -14,6 +23,12 @@ import { WebError } from './client.js'
 import { readJson, sendJson } from './http.js'
 import { chunkUploads } from './supportUploads.js'
 import { streamFile } from './workflows.js'
+
+export function packPatterns(query: string) {
+  const words = query.match(/[\p{L}\p{N}]+/gu)
+  const terms = /[.:/]/.test(query) && !/\s/.test(query) || !words ? [query] : [...new Set(words)].slice(0, 16)
+  return terms.map(term => new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[ёе]/gi, '[её]'), 'i'))
+}
 
 function storage() {
   return new mongoose.mongo.GridFSBucket(mongoose.connection.db!, { bucketName: 'packPreviews' })
@@ -50,12 +65,49 @@ async function saveCounts(ids: string[]) {
 }
 
 export function libraryRoutes(telegram: Api) {
+  const saves = packSaves()
+  const files = previewFiles()
+  const previews = packPreviewCache(undefined, undefined, files)
+  async function storeCover(original: Buffer, mime: string) {
+    const bytes = await compactCover(original, mime)
+    const key = await uploadPreview(bytes, mime)
+    previews.remember(key, bytes)
+    await packPoster(key, async () => bytes).catch(() => console.warn('Не удалось создать кадр обложки'))
+    return key
+  }
+  async function discardCover(key: string) {
+    await Promise.all([files.remove(key), discardPreview(key), removePoster(key).catch(() => console.warn('Не удалось удалить кадр'))])
+  }
+  const staged = packStaging(storeCover, discardCover)
   const uploads = chunkUploads(50 * 1024 * 1024, 3)
-  return async (request: IncomingMessage, response: ServerResponse, path: string, uid: number, favorites: string[] = []) => {
+  return async (request: IncomingMessage, response: ServerResponse, path: string, uid: number, favorites: string[] = [], manager = false) => {
     const admin = path.startsWith('/api/admin/')
     const route = path.slice(admin ? '/api/admin/library'.length : '/api/library'.length)
     const post = request.method === 'POST'
     const ok = (data: unknown) => sendJson(response, 200, { data })
+    if (admin && post && route === '/visibility') {
+      const enabled = (await readJson(request))?.enabled
+      if (typeof enabled !== 'boolean') throw new WebError('Выбери режим доступа')
+      await setLibraryVisible(enabled)
+      return ok({ enabled })
+    }
+    if (!admin && !manager && !await libraryVisible()) {
+      if (!route && request.method === 'GET') return ok({ hidden: true, packs: [] })
+      throw new WebError('Библиотека пока закрыта', 403)
+    }
+    const check = route.match(/^\/saves\/([a-f0-9-]{36})$/)
+    if (admin && check && request.method === 'GET') return ok(saves.status(uid, check[1]))
+    const cover = route.match(/^\/uploads\/([a-f0-9-]{36})\/(prepare|cancel)$/)
+    if (admin && cover && post) {
+      const id = cover[1]
+      if (cover[2] === 'cancel') staged.cancel(uid, id)
+      else {
+        const { size } = await readJson(request) ?? {}
+        const bytes = uploads.take(uid, { upload: id, size, name: 'cover' })
+        staged.start(uid, id, bytes, detect(bytes))
+      }
+      return ok({ ok: true })
+    }
     const part = route.match(/^\/uploads\/([a-f0-9-]{36})\/(\d|1[0-6])$/)
     if (admin && part && post) {
       await uploads.receive(uid, part[1], Number(part[2]), request)
@@ -81,13 +133,15 @@ export function libraryRoutes(telegram: Api) {
         const removed = await ContentPack.deleteOne({ _id: previous._id, sending: { $ne: true }, draft: true, updatedAt: previous.updatedAt })
         if (!removed.deletedCount) throw new WebError('Можно удалить только актуальный черновик')
         if (previous.preview) await bucket.delete(previous.preview)
+        if (previous.diskPreview) await discardCover(previous.diskPreview)
         return ok({ ok: true })
       }
       const { title, product, topic, categories, links, file } = body
-      const draft = !previous || !!previous.draft
+      const webOnly = body.webOnly === true
+      const draft = !webOnly && (!previous || !!previous.draft)
       const group = (await libraryGroups()).find(g => g.product === product)
       if (typeof title !== 'string' || title.length > 100 || typeof topic !== 'string' ||
-          (!draft && (!title.trim() || !product || !topic)) || (product !== '' && !group) ||
+          (!draft && (!title.trim() || !product)) || (product !== '' && !group) ||
           (topic && !group?.topics.some(t => t.name === topic))) throw new WebError('Проверь название, группу и тему')
       if (!Array.isArray(categories) || (!draft && !categories.length) || categories.length !== new Set(categories).size ||
           !categories.every(c => packCategories.includes(c))) throw new WebError('Проверь категории')
@@ -96,42 +150,60 @@ export function libraryRoutes(telegram: Api) {
             typeof l.url === 'string' && l.url.length <= 2048 && (draft || (l.label.trim() && safeLink(l.url)))) ||
           (!draft && new Set(links.map(l => l.url.trim())).size !== links.length))
         throw new WebError('Укажи подпись и полную HTTPS-ссылку')
-      let mime = previous?.mime ?? ''
-      let preview = previous?.preview
-      if (file) {
-        const bytes = uploads.take(uid, file)
-        mime = detect(bytes)
-        const stream = bucket.openUploadStream('preview', { metadata: { mime } })
-        await pipeline([bytes], stream)
-        preview = stream.id
+      const save = async () => {
+        let mime = previous?.mime ?? ''
+        let preview = previous?.preview
+        let diskPreview = previous?.diskPreview
+        const prepared = file?.prepared === true ? await staged.claim(uid, file.upload) : undefined
+        if (prepared) {
+          mime = prepared.mime
+          diskPreview = prepared.diskPreview
+          preview = undefined
+        }
+        let bytes = file && !prepared ? uploads.take(uid, file) : undefined
+        if (bytes) mime = detect(bytes)
+        if (!draft && !mime) throw new WebError('Добавь обложку')
+        // A buffered draft already has a GridFS cover. Move it only on web publication.
+        if (webOnly && !bytes && !diskPreview && preview) bytes = await buffer(bucket.openDownloadStream(preview))
+        if (bytes) {
+          diskPreview = await storeCover(bytes, mime)
+          preview = undefined
+        }
+        if (webOnly && !diskPreview) throw new WebError('Добавь обложку')
+        const replaced = !!(bytes || prepared)
+        const fields = { product, topic, title: title.trim(), categories, mime, preview, diskPreview, draft, manual: true,
+          published: !draft && (!previous || previous.draft || previous.published),
+          links: links.map(({ label, url }: { label: string; url: string }) => ({ label: label.trim(), url: url.trim() })) }
+        let id
+        try {
+          if (previous) {
+            const result = await ContentPack.updateOne({ _id: previous._id, sending: { $ne: true }, updatedAt: previous.updatedAt },
+              { $set: fields, ...(replaced ? { $unset: { telegramFile: 1, ...(diskPreview ? { preview: 1 } : {}) } } : {}) })
+            if (!result.matchedCount) throw new WebError('Пак изменился. Открой его заново', 409)
+            id = previous._id
+          } else id = (await ContentPack.create(fields))._id
+        } catch (error) {
+          if (replaced && diskPreview) await discardCover(diskPreview)
+          throw error
+        }
+        if (fields.published) await completeRequests(String(id), fields.title, fields.links)
+        if (replaced && previous?.preview) await bucket.delete(previous.preview)
+        if (replaced && previous?.diskPreview) void discardCover(previous.diskPreview)
+        return { id: String(id), version: (await ContentPack.findById(id).lean())?.updatedAt }
       }
-      if (!draft && !mime) throw new WebError('Добавь обложку')
-      const fields = { product, topic, title: title.trim(), categories, mime, preview, draft, manual: true,
-        published: !draft && (!previous || previous.draft || previous.published),
-        links: links.map(({ label, url }: { label: string; url: string }) => ({ label: label.trim(), url: url.trim() })) }
-      let id
-      try {
-        if (previous) {
-          const result = await ContentPack.updateOne({ _id: previous._id, sending: { $ne: true }, updatedAt: previous.updatedAt },
-            { $set: fields, ...(file ? { $unset: { telegramFile: 1 } } : {}) })
-          if (!result.matchedCount) throw new WebError('Пак изменился. Открой его заново', 409)
-          id = previous._id
-        } else id = (await ContentPack.create(fields))._id
-      } catch (error) {
-        if (file && preview) await bucket.delete(preview)
-        throw error
-      }
-      if (file && previous?.preview) await bucket.delete(previous.preview)
-      return ok({ id: String(id), version: (await ContentPack.findById(id).lean())?.updatedAt })
+      if (typeof body.saveId === 'string' && /^[a-f0-9-]{36}$/.test(body.saveId))
+        return ok(await saves.startFast(uid, body.saveId, save))
+      return ok(await save())
     }
-    const products = admin ? packProducts : await allowedProducts(uid)
+    const products = packProducts
     const filter = admin ? {} : { published: true, draft: { $ne: true }, product: { $in: products.map(p => p.id) } }
     const inbox = route.match(/^\/requests(?:\/([a-f0-9]{24}))?$/)
     if (inbox || (!route && request.method === 'GET')) {
-      const groups = await libraryGroups()
+      if (inbox && request.method === 'GET') return ok(await libraryRequests(request, admin, uid, {}, inbox[1]))
+      const [groups, subscribed] = await Promise.all([libraryGroups(), admin || inbox ? products : allowedProducts(uid)])
       const topics = Object.fromEntries(products.map(p => {
         const choices = groups.find(g => g.product === p.id)?.topics.map(t => t.name) ?? []
-        return [p.id, [...new Set([...choices, 'Шаблоны PSD'])]]
+        return [p.id, [...new Set([...(choices.length ? choices : ['Футажи']), 'Шаблоны PSD'])]]
       }))
       if (inbox) return ok(await libraryRequests(request, admin, uid, topics, inbox[1]))
       const params = new URL(request.url!, 'http://localhost').searchParams
@@ -140,20 +212,35 @@ export function libraryRoutes(telegram: Api) {
       const page = Number(params.get('page'))
       if (paged && (!Number.isSafeInteger(page) || page < 0 || page > 1000000))
         throw new WebError('Проверь номер страницы')
+      const focus = !admin && params.get('pack')
+      if (focus && !/^[a-f0-9]{24}$/.test(focus)) throw new WebError('Проверь ссылку на пак')
       const selected = params.get('product')
       const category = params.get('category')
       const saved = favorites.filter(id => /^[a-f0-9]{24}$/.test(id)).map(id => new mongoose.Types.ObjectId(id))
-      const terms: PipelineStage[] = [{ $match: filter }]
       const popular = paged && params.get('sort') === 'popular'
+      const query = paged ? params.get('q')?.trim().slice(0, 2048) : ''
+      const terms: PipelineStage[] = [{ $match: filter }]
+      if (focus) terms.push({ $match: { _id: new mongoose.Types.ObjectId(focus) } })
       if (paged) {
         if (selected && selected !== 'all') terms.push({ $match: { product: selected } })
         if (category && category !== 'all') terms.push({ $match: { categories: category } })
         if (params.get('saved') === 'true') terms.push({ $match: { _id: { $in: saved } } })
-        const query = params.get('q')?.trim().slice(0, 100)
-        if (query) {
-          const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+      }
+      if (!popular && !query) terms.push({ $sort: { createdAt: -1, _id: -1 } })
+      if (paged && !popular && !query) terms.push({ $skip: page * limit }, { $limit: limit + 1 })
+      // Restrict links before search so a query cannot match a private download URL.
+      if (!admin) terms.push(
+        { $set: { locked: { $not: [{ $in: ['$product', subscribed.map(p => p.id)] }] } } },
+        { $set: { links: { $cond: ['$locked', {
+          $filter: { input: '$links', as: 'link', cond: {
+            $regexMatch: { input: { $ifNull: ['$$link.label', ''] }, regex: /^(источник|source)$/i },
+          } },
+        }, '$links'] } } },
+      )
+      if (query) {
+        for (const pattern of packPatterns(query)) {
           terms.push({ $match: { $or: [
-            { title: pattern }, { topic: pattern }, { categories: pattern }, { product: pattern },
+            { title: pattern }, { 'links.url': pattern }, { topic: pattern }, { categories: pattern }, { product: pattern },
             { product: { $in: products.filter(p => pattern.test(p.name)).map(p => p.id) } },
           ] } })
         }
@@ -165,41 +252,70 @@ export function libraryRoutes(telegram: Api) {
         { $set: { saves: { $ifNull: [{ $first: '$savedBy.n' }, 0] } } },
         { $sort: { saves: -1, createdAt: -1, _id: -1 } },
       )
-      else terms.push({ $sort: { createdAt: -1, _id: -1 } })
-      if (paged) terms.push({ $skip: page * limit }, { $limit: limit + 1 })
-      const [rows, total, favoriteCount] = await Promise.all([
-        ContentPack.aggregate<InstanceType<typeof ContentPack> & { saves?: number }>(terms),
+      else if (query) terms.push({ $sort: { createdAt: -1, _id: -1 } })
+      if (paged && (popular || query)) terms.push({ $skip: page * limit }, { $limit: limit + 1 })
+      const [rows, total, favoriteCount, visible] = await Promise.all([
+        ContentPack.aggregate<InstanceType<typeof ContentPack> & { saves?: number; locked?: boolean }>(terms),
         paged && !page ? ContentPack.countDocuments(filter) : undefined,
         paged && !page ? saved.length ? ContentPack.countDocuments({ ...filter, _id: { $in: saved } }) : 0 : undefined,
+        admin ? libraryVisible() : undefined,
       ])
       const more = paged && rows.length > limit
       if (more) rows.pop()
       const counts = popular ? undefined : await saveCounts(rows.filter(p => !p.draft).map(p => String(p._id)))
-      return ok({ total, favoriteCount, more, products, topics, groups: admin ? groups : undefined, categories: packCategories, packs: rows.map(pack => ({
+      return ok({ visible, total, favoriteCount, more, products, topics, requestDomains, groups: admin ? groups : undefined, categories: packCategories, packs: rows.map(pack => ({
         id: String(pack._id), title: pack.title || '', product: pack.product || '', mime: pack.mime || '',
         topic: pack.topic ?? (pack.categories.includes('Photoshop') ? 'Шаблоны PSD' : 'Футажи'),
-        draft: !!pack.draft, mediaKey: String(pack.preview ?? (pack.telegramRevision || 0)),
-        categories: pack.categories.filter(c => packCategories.includes(c)), links: pack.links, published: pack.published,
+        draft: !!pack.draft, poster: !!pack.diskPreview, mediaKey: String(pack.diskPreview ?? pack.preview ?? (pack.telegramRevision || 0)),
+        categories: pack.categories.filter(c => packCategories.includes(c)), links: pack.links, locked: !!pack.locked, published: pack.published,
         saves: pack.saves ?? counts?.get(String(pack._id)) ?? 0, favorite: favorites.includes(String(pack._id)), telegram: !!pack.telegramKey && !pack.manual, version: pack.updatedAt,
       })) })
     }
-    const match = route.match(/^\/([a-f0-9]{24})\/(preview|favorite|publish)$/)
+    const match = route.match(/^\/([a-f0-9]{24})\/(preview|poster|favorite|publish)$/)
     if (!match) throw new WebError('Не найдено', 404)
     const [, id, action] = match
     const pack = await ContentPack.findOne({ ...filter, _id: id }).lean()
-    if (!pack || (pack.draft && action !== 'preview')) throw new WebError('Пак недоступен', 404)
+    if (!pack || (pack.draft && action !== 'preview' && action !== 'poster')) throw new WebError('Пак недоступен', 404)
+    if (action === 'poster' && request.method === 'GET') {
+      const key = pack.diskPreview
+      if (!key) throw new WebError('Нет кадра', 404)
+      const jpeg = await packPoster(key, () => previews.bytes(key))
+      response.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
+      response.end(jpeg)
+      return
+    }
     if (action === 'preview' && request.method === 'GET') {
       if (pack.telegramFile) return await streamFile(telegram, pack.telegramFile, response)
-      if (!pack.preview || !pack.mime) throw new WebError('Нет превью', 404)
+      if (!pack.mime) throw new WebError('Нет превью', 404)
+      const part = new URL(request.url!, 'http://hub').searchParams.get('part')
+      if (pack.diskPreview && part !== null) {
+        if (!/^([0-9]|1[0-6])$/.test(part)) throw new WebError('Нет фрагмента', 416)
+        const bytes = await previews.bytes(pack.diskPreview)
+        const size = 3 * 1024 * 1024
+        const start = Number(part) * size
+        if (start >= bytes.length) throw new WebError('Нет фрагмента', 416)
+        const end = Math.min(start + size, bytes.length)
+        response.writeHead(200, {
+          'content-type': pack.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff',
+          'x-hub-more': end < bytes.length ? '1' : '0',
+        })
+        response.end(bytes.subarray(start, end))
+        return
+      }
+      const media = pack.diskPreview ? await previews.read(pack.diskPreview)
+        : pack.preview ? storage().openDownloadStream(pack.preview) : null
+      if (!media) throw new WebError('Нет превью', 404)
       response.writeHead(200, { 'content-type': pack.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' })
-      await pipeline(storage().openDownloadStream(pack.preview), response).catch(() => response.destroy())
+      await pipeline(media, response).catch(() => response.destroy())
       return
     }
     if (!post || action !== (admin ? 'publish' : 'favorite')) throw new WebError('Не найдено', 404)
     const value = (await readJson(request))?.value
     if (typeof value !== 'boolean') throw new WebError('Проверь данные')
-    if (admin) await ContentPack.updateOne({ _id: id }, { $set: { published: value } })
-    else {
+    if (admin) {
+      const current = await ContentPack.findOneAndUpdate({ _id: id }, { $set: { published: value } }, { new: true }).lean()
+      if (value && current && !current.draft) await completeRequests(id, current.title || '', current.links)
+    } else {
       await UserModel.updateOne({ telegramId: uid }, value ? { $addToSet: { favoritePacks: id } } : { $pull: { favoritePacks: id } })
       return ok({ ok: true, saves: await UserModel.countDocuments({ favoritePacks: id }) })
     }

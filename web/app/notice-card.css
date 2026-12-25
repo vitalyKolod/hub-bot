@@ -81,3 +81,15 @@
 .notice-symbol:has(.product-icon) { background: transparent; }
 .notice-symbol .product-icon { width: 40px; height: 40px; }
 .notice-target { border-radius: 12px; }
+
+.push-examples { display: grid; gap: 6px; margin-top: 4px; }
+.push-examples > div {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  border-radius: 13px; background: #242425; border: 1px solid #ffffff0d; font-size: 13px; font-weight: 600;
+}
+.push-examples svg { color: var(--glow); flex: none; }
+.push-examples small { margin: 0 0 0 auto; color: #aaa; font-size: 11px; font-weight: 500; white-space: nowrap; }
+@media (max-width: 380px) {
+  .push-examples > div { font-size: 12px; padding: 10px; gap: 7px; }
+  .push-offer h2[data-slot='dialog-title'] { font-size: 19px; }
+}
