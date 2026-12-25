@@ -1,5 +1,6 @@
 'use client'
 
+import { useData } from '@/lib/data'
 import Link from 'next/link'
 import { ArrowLeft, ChevronDown, List, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -98,7 +99,9 @@ function Block({ text }: { text: string }) {
   return <p>{text}</p>
 }
 
-export function ServiceDocument({ text }: { text: string }) {
+export function ServiceDocument({ text: fallback, id }: { text: string; id: 'about' | 'privacy' }) {
+  const { data } = useData<string | null>('/api/documents/' + id, 300000)
+  const text = data ?? fallback
   const [query, setQuery] = useState('')
   const [header, ...parts] = text.split('\n## ')
   const [title, ...edition] = header.slice(2).trim().split(/\n+/)

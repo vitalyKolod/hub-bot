@@ -1,3 +1,4 @@
+import { descriptions, documentText, presenterRates, saveCopy, saveRate } from './catalogSettings.js'
 import { readGuides, saveGuide } from './guides.js'
 import { canContact, resolveContact } from '../services/telegramContact.js'
 import { pushKey, registerDevice } from '../services/webPush.js'
@@ -117,6 +118,10 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, { status: 'ok' })
       }
 
+      const document = path.match(/^\/api\/documents\/(about|privacy)$/)
+      if (document && request.method === 'GET')
+        return sendJson(response, 200, { data: await documentText(document[1]) })
+
       if (path.startsWith('/api/auth/')) return await auth(path, request, response)
       const browser = request.headers.authorization === 'HubBrowser'
       const devMatch =
@@ -159,6 +164,20 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (access?.permissions.length && (!permission || access.permissions.includes(permission))) return true
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
+      }
+      const copy = path.match(/^\/api\/admin\/copy\/([a-z0-9_]+)$/)
+      if (copy && request.method === 'POST') {
+        if (['about', 'privacy'].includes(copy[1])) {
+          if (!access?.active || access.role !== 'superadmin') throw new WebError('Недостаточно прав', 403)
+        } else if (!adminRequired('subscriptions.edit')) return
+        return sendJson(response, 200, { data: await saveCopy(copy[1], (await readJson(request, 500000))?.text, uid) })
+      }
+      if (path === '/api/admin/presenter-rates') {
+        if (!adminRequired('subscriptions.view')) return
+        if (request.method === 'GET') return sendJson(response, 200, { data: await presenterRates() })
+        if (request.method !== 'POST') return methodNotAllowed(response, ['GET', 'POST'])
+        if (!adminRequired('streams.edit')) return
+        return sendJson(response, 200, { data: await saveRate(await readJson(request)) })
       }
       const guide = path.match(/^\/api\/guides(?:\/([a-z0-9-]{1,64}))?$/)
       if (guide && request.method === 'GET')
@@ -737,6 +756,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             featureVotes: user.featureVotes,
             permissions: access?.permissions || [],
             canReadLogs: canReadLogs(access),
+            canEditDocuments: access?.active && access.role === 'superadmin',
             crmRole: access ? describeRole(access.role, uid, access.permissions) : undefined,
             roleGuide: access?.permissions.includes('admins.manage') ? roleGuide : undefined,
             pendingInviteCode: user.pendingInviteCode,
@@ -774,8 +794,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, { data: await teamOverview(team, uid, profiles) })
       }
       if (path === '/api/products') {
-        await refreshProductPrices()
-        const teams = await getUserTeams(session.user.id)
+        const [teams, copy] = await Promise.all([getUserTeams(session.user.id), descriptions(), refreshProductPrices()])
         const statuses = new Map<string, any>()
         for (const team of teams) {
           for (const [productId, subscription] of team.subscriptions.entries()) {
@@ -794,7 +813,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             .map((product) => ({
               id: product.id,
               name: product.name,
-              description: product.description,
+              description: copy.get(product.id) ?? product.description,
               cover: product.cover,
               priceRub: product.priceRub,
               priceUsd: product.priceUsd,

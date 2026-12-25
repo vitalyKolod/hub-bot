@@ -26,7 +26,8 @@ export type AdminCard =
       products: { id: string; name: string; status: string; days?: number; expiry?: string
         flow?: number; login?: string; password?: string; chat?: boolean }[] }
 
-function Editable({ label, value, save, busy, secret, draftValue, suffix }: {
+export function Editable({ label, value, save, busy, secret, draftValue, suffix, maxLength }: {
+  maxLength?: number
   suffix?: ReactNode
   secret?: boolean; draftValue?: string
   label: string; value?: string; save?: (value: string) => void; busy: boolean
@@ -46,7 +47,7 @@ function Editable({ label, value, save, busy, secret, draftValue, suffix }: {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); set(false) }
     }}>
       <Control autoFocus inputMode={label.endsWith(', $') ? 'decimal' : label === 'Цена, ₽' ? 'numeric' : undefined} type={secret ? 'password' : 'text'} autoComplete={secret ? 'new-password' : 'off'}
-        aria-label={label} value={draft} maxLength={multiline ? 4000 : 150} required disabled={busy}
+        aria-label={label} value={draft} maxLength={maxLength ?? (multiline ? 4000 : 150)} required disabled={busy}
         onChange={e => change(e.target.value)} />
       <button className="card-tool save" title="Сохранить" disabled={!draft.trim() || busy}><Check /></button>
       <button type="button" className="card-tool" title="Отменить" disabled={busy} onClick={() => set(false)}><X /></button>

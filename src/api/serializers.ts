@@ -1,5 +1,5 @@
 import { compareSubscriptions, getProduct } from '../config/products.js'
-import { renewalRates, streamPrices } from '../services/productPrice.service.js'
+import { renewalRates } from '../services/productPrice.service.js'
 import { propData } from '../services/teamFlows.js'
 import { getLatestPaymentStatesForTeam } from '../services/payment.service.js'
 import { CartModel } from '../models/Cart.js'
@@ -162,9 +162,10 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
       if (sub.productId !== 'propresenter' || sub.status !== 'active') return sub
       const rates = flows.streams.filter(stream => {
         const expires = flows.expiryByFlow.get(stream.flowNumber)
+        // Closing enrollment does not cancel paid access for existing teams.
         return expires && expires.getTime() > Date.now()
       }).map(stream => ({ flow: stream.flowNumber, usd: ratesByFlow.get(stream.flowNumber)! }))
-      return { ...sub, renewalPrices: rates.length ? rates : [{ flow: sub.flowNumber, usd: streamPrices().renewalUsd }] }
+      return { ...sub, renewalPrices: rates }
     })
       .filter((s) => s.status !== 'none')
       .sort((a, b) => compareSubscriptions(a.productId, b.productId)),

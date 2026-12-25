@@ -7,6 +7,7 @@ import { TeamSearch, ProStreamPanel, type ProStream } from './pro-stream-panel'
 import { ProStreams, type ProStreamList } from './pro-streams'
 import { YandexStreams, type YandexView } from './yandex-streams'
 import { TeamDetails } from './team-details'
+import { SubscriptionSettings } from './catalog-settings'
 import { SubscriptionPrices } from './subscription-prices'
 import { Secret, Login } from './secret'
 import Link from 'next/link'
@@ -628,6 +629,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     run={(index, values) => action.mutate({ data: { token: step.token, action: index, ...values } })}/>
                 ) : step.fields ? (
                   <FieldList data={step.fields} busy={action.isPending}
+                    header={entry === 'subscriptions' && step.fields.product &&
+                      <SubscriptionSettings key={step.fields.product} id={step.fields.product}/>}
                     save={(index, value) => action.mutate({ data: { token: step.token, action: index, value } })} />
                 ) : step.card ? (
                   <RecordCard context={context} card={step.card} buttons={step.buttons} busy={action.isPending}

@@ -659,3 +659,36 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 }
 @keyframes match-in { from { opacity: 0; transform: translateY(5px); } }
 @keyframes match-glow { 30% { box-shadow: 0 0 0 2px var(--accent), 0 0 28px color-mix(in srgb,var(--accent) 23%, transparent); } }
+
+.library[data-admin=true] .pack-grid:not(:has(.pack-open)) { gap: 10px; }
+.studio-meta {
+  display: flex; align-items: center; gap: 5px; pointer-events: none;
+  position: absolute; top: 10px; left: 10px; border-radius: 10px;
+  padding: 7px 9px; color: white; background: #101010c9; font-size: 12px;
+}
+.pack-tile .pack-mark { top: 8px; right: 8px; min-width: 40px; justify-content: center; }
+.pack-tile .pack-mark.pack-edit { right: 54px; }
+.pack-tile:has(.studio-meta) .pack-product { top: 52px; }
+@media (min-width: 761px) {
+  [data-layout=list] .pack-tile:has(.studio-meta) .pack-quick { right: 162px; }
+  [data-layout=list] .pack-tile:has(.studio-meta) .pack-details { padding-right: 210px; }
+  [data-layout=list] .pack-tile .pack-mark { top: 50%; transform: translateY(-50%); }
+  [data-layout=list] .pack-tile:has(.studio-meta) .pack-product { display: none; }
+}
+@media (max-width: 760px) {
+  .library[data-admin=true] [data-layout=list] .pack-tile .pack-media { height: auto; aspect-ratio: 16/9; }
+  .library[data-admin=true] [data-layout=list] .pack-tile .pack-mark[aria-pressed] { top: 8px; }
+  .library[data-admin=true] .pack-tile .pack-mark.pack-edit { right: 54px; }
+  .library[data-admin=true] .pack-tile .pack-details { padding-right: 12px; }
+  [data-layout=grid] .studio-meta span { display: none; }
+  [data-layout=grid] .studio-meta { gap: 2px; left: 4px; padding: 5px 3px; font-size: 10px; }
+}
+@media (min-width: 761px) {
+  .pack-tile .studio-source { right: 56px; }
+  [data-layout=grid] .pack-tile:has(.studio-source) .pack-caption { max-width: calc(100% - 122px); }
+  [data-layout=list] .pack-tile:has(.studio-meta) .studio-source { right: 210px; }
+  [data-layout=list] .pack-tile:has(.studio-source) .pack-details { padding-right: 256px; }
+}
+@media (max-width: 380px) {
+  .library[data-admin=true] [data-layout=grid] .studio-meta { top: auto; bottom: 0; position: static; order: 2; padding: 3px 12px 9px; background: none; }
+}

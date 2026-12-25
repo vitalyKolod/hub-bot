@@ -1342,6 +1342,7 @@ body:has(dialog[open]) {
 }
 .crm-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 @media (min-width: 981px) {
@@ -1532,6 +1533,11 @@ body:has(dialog[open]) {
   letter-spacing: -0.03em;
 }
 .showcase .product p {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   font-size: 13px;
   color: #c1bdba;
 }
