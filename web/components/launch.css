@@ -21,6 +21,11 @@
     color: #fff;
     animation: launch-settle 1.85s cubic-bezier(.22,.74,.2,1) both;
   }
+  body > .hub-launch:has(.launch-caption) { animation-duration: 2.45s; }
+  .launch-brand:has(.launch-caption) span {
+    animation: launch-word .6s .71s cubic-bezier(.3,.72,.15,1) both,
+      launch-lift .36s 1.31s cubic-bezier(.22,.74,.2,1) both;
+  }
   .launch-mark {
     width: 1.32em;
     height: 1.32em;
@@ -62,15 +67,18 @@
 
 .launch-caption {
   position: absolute;
-  top: calc(100% + 17px);
-  inset-inline: 0;
-  text-align: center;
-  font: 650 clamp(11px, 2.8vw, 14px)/1.4 Montserrat, sans-serif;
+  top: 71%;
+  left: 41%;
+  font: 650 clamp(11px, 2.8vw, 14px)/1 Montserrat, sans-serif;
   text-transform: uppercase;
   letter-spacing: .33em;
-  padding-left: .33em;
+  padding-left: .12em;
   color: #c4c4ca;
-  animation: launch-caption .42s .93s ease-out backwards;
+  animation: launch-caption .32s 1.5s ease-out backwards;
+}
+@keyframes launch-lift {
+  from { translate: 0 0; }
+  to { translate: 0 -.16em; }
 }
 @keyframes launch-caption {
   from { opacity: 0; transform: translateY(5px); }
