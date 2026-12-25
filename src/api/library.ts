@@ -8,7 +8,8 @@ import { packStaging } from './packStaging.js'
 import { packSaves } from './packSaves.js'
 import { buffer } from 'node:stream/consumers'
 import { uploadPreview, discardPreview } from './diskPreviews.js'
-import { libraryRequests, requestDomains } from './libraryRequests.js'
+import { packMatches, publicationKeys } from './packMatches.js'
+import { libraryRequests, requestDomains, requestLinks } from './libraryRequests.js'
 import { deliverPack } from './libraryDelivery.js'
 import { libraryGroups, saveGroups, libraryVisible, setLibraryVisible } from '../services/libraryGroups.js'
 import mongoose, { type PipelineStage } from 'mongoose'
@@ -98,6 +99,13 @@ export function libraryRoutes(telegram: Api) {
       if (!route && request.method === 'GET') return ok({ hidden: true, packs: [] })
       throw new WebError('Библиотека пока закрыта', 403)
     }
+    if (post && route === '/matches') {
+      const body = await readJson(request, 128 * 1024)
+      const title = admin && typeof body?.title === 'string' ? body.title.trim().slice(0, 100) : ''
+      const exclude = admin && typeof body?.exclude === 'string' && /^[a-f0-9]{24}$/.test(body.exclude) ? body.exclude : undefined
+      const urls = admin && Array.isArray(body?.links) && !body.links.length ? [] : requestLinks(body?.links)
+      return ok(await packMatches(urls, admin, title, exclude))
+    }
     const check = route.match(/^\/saves\/([a-f0-9-]{36})$/)
     if (admin && check && request.method === 'GET') return ok(saves.status(uid, check[1]))
     const cover = route.match(/^\/uploads\/([a-f0-9-]{36})\/(prepare|cancel)$/)
@@ -154,6 +162,7 @@ export function libraryRoutes(telegram: Api) {
           (!draft && new Set(links.map(l => l.url.trim())).size !== links.length))
         throw new WebError('Укажи подпись и полную HTTPS-ссылку')
       const save = async () => {
+        const keys = draft ? [] : await publicationKeys(title.trim(), links, previous?._id.toString())
         let mime = previous?.mime ?? ''
         let preview = previous?.preview
         let diskPreview = previous?.diskPreview
@@ -174,7 +183,7 @@ export function libraryRoutes(telegram: Api) {
         }
         if (webOnly && !diskPreview) throw new WebError('Добавь обложку')
         const replaced = !!(bytes || prepared)
-        const fields = { product, topic, title: title.trim(), categories, mime, preview, diskPreview, draft, manual: true,
+        const fields = { publicationKeys: keys, product, topic, title: title.trim(), categories, mime, preview, diskPreview, draft, manual: true,
           published: !draft && (!previous || previous.draft || previous.published),
           links: links.map(({ label, url }: { label: string; url: string }) => ({ label: label.trim(), url: url.trim() })) }
         let id
@@ -187,6 +196,8 @@ export function libraryRoutes(telegram: Api) {
           } else id = (await ContentPack.create(fields))._id
         } catch (error) {
           if (replaced && diskPreview) await discardCover(diskPreview)
+          if (error instanceof mongoose.mongo.MongoServerError && error.code === 11000)
+            throw new WebError('Пак с таким названием или источником уже опубликован', 409)
           throw error
         }
         if (fields.published) await completeRequests(String(id), fields.title, fields.links)
@@ -342,7 +353,10 @@ export function libraryRoutes(telegram: Api) {
     const value = (await readJson(request))?.value
     if (typeof value !== 'boolean') throw new WebError('Проверь данные')
     if (admin) {
-      const current = await ContentPack.findOneAndUpdate({ _id: id }, { $set: { published: value } }, { new: true }).lean()
+      const keys = value && !pack.draft ? await publicationKeys(pack.title || '', pack.links, id) : []
+      const current = await ContentPack.findOneAndUpdate({ _id: id, updatedAt: pack.updatedAt },
+        { $set: { published: value, publicationKeys: keys } }, { new: true }).lean()
+      if (!current) throw new WebError('Пак изменился. Обнови страницу', 409)
       if (value && current && !current.draft) await completeRequests(id, current.title || '', current.links)
     } else {
       await UserModel.updateOne({ telegramId: uid }, value ? { $addToSet: { favoritePacks: id } } : { $pull: { favoritePacks: id } })

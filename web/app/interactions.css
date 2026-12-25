@@ -72,15 +72,16 @@ html[data-motion=off] { scroll-behavior: auto; }
   width: min(94vw, 580px); max-width: none; gap: 0; padding: 0;
   top: clamp(16px, 13dvh, 156px); translate: -50% 0;
   background: #171718; border: 1px solid #ffffff20; border-radius: 22px;
-  max-height: 82dvh; overflow: hidden; grid-template-rows: auto minmax(0,1fr) auto;
+  max-height: 82dvh; overflow: hidden; grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr) auto;
   box-shadow: 0 24px 80px #0009;
 }
-.quick-field { display: flex; align-items: center; padding: 17px 58px 17px 22px; gap: 13px; border-bottom: 1px solid #ffffff12; }
+.quick-field { display: flex; align-items: center; padding: 10px 12px 10px 22px; gap: 13px; border-bottom: 1px solid #ffffff12; }
 .quick-field > svg { color: var(--accent); flex: none; }
 .quick-field input { font: 550 16px/28px Montserrat, sans-serif; background: transparent; outline: none; flex: 1; min-width: 0; caret-color: var(--accent); }
 .quick-field input::placeholder { color: #a7a7ae; }
-.quick-field button { padding: 4px; background: #ffffff10; border-radius: 50%; }
-.quick-search[data-slot] > [data-slot=dialog-close] { top: 15px; right: 12px; }
+.quick-field button { display: grid; place-items: center; width: 42px; height: 42px; color: #bbb; border-radius: 50%; }
+.quick-field button:hover { color: white; background: #ffffff10; }
+.appearance .reset-theme { justify-self: start; gap: 8px; min-height: 42px; font-size: 13px; }
 .quick-results { max-height: min(54dvh, 410px); overflow: auto; overscroll-behavior: contain; padding: 0 10px 10px; scrollbar-gutter: stable; }
 .quick-results h3 { margin: 18px 14px 9px; color: #9999a2; font: 700 10px/1.3 Montserrat,sans-serif; text-transform: uppercase; letter-spacing: .1em; }
 .quick-results a { display: flex; align-items: center; gap: 13px; padding: 12px 14px; min-height: 45px; font-size: 14px; font-weight: 560; border-radius: 12px; }

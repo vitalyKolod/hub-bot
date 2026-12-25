@@ -6,7 +6,7 @@ import { orderedLinks } from '@/lib/pack-links'
 import { ComingSoon } from "./coming-soon"
 import { createContext, useCallback, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { RequestForm, RequestList, useRequestSummary } from './library-requests'
-import { TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
+import { SlidersHorizontal, TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
 import { Heading } from './dashboard'
 import { count, post, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
@@ -389,11 +389,12 @@ function PackQuickDownload({ pack }: { pack: Pack }) {
     aria-label={'Скачать «' + pack.title + '»'} title="Скачать"><Download size={19} /></a> : null
 }
 
-function PackDetails({ pack, product, preview, previewUrl, admin, bookmark }: {
+export function PackDetails({ pack, product, preview, previewUrl, admin, bookmark, back }: {
+  back?: ReactNode
   bookmark?: ReactNode
   pack: Pack; product: string; preview: string; previewUrl?: string; admin: boolean
 }) {
-  return <DialogContent onOpenAutoFocus={expandCard} className="pack-dialog pack-info" data-admin={admin} aria-describedby={undefined}>
+  return <DialogContent onOpenAutoFocus={expandCard} className="pack-dialog pack-info" data-match={!!back} data-admin={admin} aria-describedby={undefined}>
     <div className="pack-detail-cover">
       <Media poster={pack.poster} path={preview} mime={pack.mime} ready={previewUrl} first />
       {bookmark}
@@ -409,14 +410,15 @@ function PackDetails({ pack, product, preview, previewUrl, admin, bookmark }: {
         <span>Скачать пак можно только на компьютере</span>
       </div>}
       <PackLinks links={pack.links} purchase={pack.locked ? subscriptionPath(pack) : undefined} />
+      {back}
     </div>
   </DialogContent>
 }
 
 // One observer and one delayed selection for the feed, regardless of its length.
-function useCenteredPreview(enabled: boolean, pages: Library[] | undefined) {
+function useVisiblePreview(enabled: boolean, pages: Library[] | undefined) {
   const grid = useRef<HTMLDivElement>(null)
-  const [centered, select] = useState('')
+  const [playing, select] = useState('')
   useEffect(() => {
     const root = grid.current
     if (!enabled || !root) return
@@ -424,16 +426,32 @@ function useCenteredPreview(enabled: boolean, pages: Library[] | undefined) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
     const visible = new Set<Element>()
+    const header = document.querySelector('.mobile-header')
+    const tabs = root.closest('.library')?.querySelector('.library-tabs')
+    const dock = document.querySelector('.dock')
     let timer: number
+    let lastY = window.scrollY
+    let down = false
     function choose() {
-      const middle = window.innerHeight / 2
-      let nearest = Infinity
+      const top = Math.max(0, header?.getBoundingClientRect().bottom ?? 0, tabs?.getBoundingClientRect().bottom ?? 0)
+      const bottom = dock?.getBoundingClientRect().top || window.innerHeight
+      if (window.scrollY !== lastY) down = window.scrollY > lastY
+      lastY = window.scrollY
+      let best = 0
+      let row = 0
+      let left = Infinity
       let id = ''
       for (const media of visible) {
         const rect = media.getBoundingClientRect()
-        const distance = Math.abs(rect.top + rect.height / 2 - middle)
-        if (distance < nearest) {
-          nearest = distance
+        const height = Math.min(rect.bottom, bottom) - Math.max(rect.top, top)
+        if (!rect.height || height <= 0 || height < Math.min(rect.height, bottom - top) * .35) continue
+        // Prefer complete previews. When several fit, follow the direction of travel.
+        const score = Math.round(100 * height / rect.height)
+        const preferred = rect.top === row ? rect.left < left : down ? rect.top > row : rect.top < row
+        if (score > best || (score === best && preferred)) {
+          best = score
+          row = rect.top
+          left = rect.left
           id = media.parentElement?.dataset.packId ?? ''
         }
       }
@@ -445,11 +463,11 @@ function useCenteredPreview(enabled: boolean, pages: Library[] | undefined) {
         select('')
         return
       }
-      timer = window.setTimeout(choose, 45)
+      timer = window.setTimeout(choose, 180)
     }
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
-        if (entry.intersectionRatio >= .55) visible.add(entry.target)
+        if (entry.isIntersecting) visible.add(entry.target)
         else {
           visible.delete(entry.target)
           const id = entry.target.parentElement?.dataset.packId
@@ -457,14 +475,14 @@ function useCenteredPreview(enabled: boolean, pages: Library[] | undefined) {
         }
       }
       schedule()
-    }, { threshold: .55 })
+    })
     function sync() {
       observer.disconnect()
       visible.clear()
       document.removeEventListener('scroll', schedule, true)
       if (mobile.matches && !reduced.matches && !connection?.saveData) {
         document.addEventListener('scroll', schedule, { capture: true, passive: true })
-        root?.querySelectorAll('.pack-tile > .pack-media').forEach(media => observer.observe(media))
+        root?.querySelectorAll('.pack-tile[data-playable] > .pack-media').forEach(media => observer.observe(media))
       }
       schedule()
     }
@@ -483,7 +501,7 @@ function useCenteredPreview(enabled: boolean, pages: Library[] | undefined) {
       window.removeEventListener('resize', schedule)
     }
   }, [enabled, pages])
-  return { grid, centered: enabled ? centered : '' }
+  return { grid, playing: enabled ? playing : '' }
 }
 
 function PackCard({ pack, product, admin, path, data, done, first, autoplay, onDetails, directClose }: {
@@ -504,7 +522,8 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
     onError: error => toast(error.message),
   })
   const preview = path + '/' + pack.id + '/preview?v=' + encodeURIComponent(pack.mediaKey)
-  const hint = pack.poster && /^(video\/|image\/(gif|webp))/.test(pack.mime) ? preview : undefined
+  const playable = /^(video\/|image\/(gif|webp))/.test(pack.mime)
+  const hint = pack.poster && playable ? preview : undefined
   const active = admin ? pack.published : pack.favorite
   const label = admin ? active ? 'Скрыть' : 'Опубликовать' : active ? 'Убрать из избранного' : 'В избранное'
   const Mark = admin ? active ? Eye : EyeOff : Bookmark
@@ -517,7 +536,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
   if (directClose) return <Dialog open onOpenChange={open => { if (!open) directClose() }}>
     <PackDetails bookmark={bookmark} pack={pack} product={product} preview={preview} admin={false}/>
   </Dialog>
-  if (!admin) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-motion-path={hint}
+  if (!admin) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-motion-path={hint} data-playable={playable || undefined}
     onMouseEnter={() => setHovered(
       window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches)}
     onMouseLeave={() => setHovered(false)}>
@@ -632,6 +651,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const list = layout ?? compact
   const layoutSwitch = view !== 'requests' && <LayoutSwitch list={list} change={setLayout}/>
   const summary = useRequestSummary(admin)
+  const [filtersOpen, toggleFilters] = useState(false)
   const [popular, sortBySaves] = useState(false)
   const only = view === 'saved'
   const recent = view === 'recent'
@@ -663,7 +683,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   }, [admin, client, opened, path, me.telegramId, toast])
   const emptyHistory = recent && !query && product === 'all' && category === 'all'
   const modalOpen = !!focus || !!details && feed.data?.pages.some(page => page.packs.some(p => p.id === details))
-  const { grid, centered } = useCenteredPreview(!admin && !modalOpen && view !== 'requests', feed.data?.pages)
+  const { grid, playing } = useVisiblePreview(!admin && !modalOpen && view !== 'requests', feed.data?.pages)
   const animateGrid = useGridMotion(grid)
   const end = useRef<HTMLButtonElement>(null)
   const { hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = feed
@@ -676,6 +696,8 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     return () => observer.disconnect()
   }, [admin, view, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
   function show(view: string) {
+    if (compact && !admin) window.scrollTo({ top: 0, behavior: 'instant' })
+    toggleFilters(false)
     switchView(view); reset(n => n + 1); search(''); choose('all'); filter('all')
   }
   function done(draft: boolean) { show(draft ? 'draft' : 'all') }
@@ -696,9 +718,30 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     (product === 'all' || p.product === product) && (category === 'all' || p.categories.includes(category)) &&
     matches(p))
   if (admin && popular && view !== 'draft') items.sort((a,b) => b.saves - a.saves)
+  const activeFilters = Number(product !== 'all') + Number(category !== 'all') + Number(popular && !recent)
+  const filters = <>
+    <Choice icon={packProductIcon} label="Подписка" options={{ all: 'Все подписки', ...products }} value={product} change={choose} />
+    <Choice icon={packCategoryIcon} label="Категория" options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
+      value={category} change={filter} />
+    {view !== 'draft' && !recent && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
+      <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
+      <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
+        <TrendingUp size={16}/>Популярные
+      </button>
+    </div>}
+  </>
+  const panel = <div className="library-options" id="library-options">
+          {filters}
+          {!!activeFilters && <button className="textlink" onClick={() => {
+            choose('all'); filter('all'); sortBySaves(false)
+          }}>Сбросить фильтры</button>}
+        </div>
+  const requestButton = !admin && <RequestForm data={data} product={product} topic={category === 'Photoshop' ? 'Шаблоны PSD' : undefined} onCreated={() => show('requests')}/>
   return <PreviewCache.Provider value={cache}><main className="page library" data-admin={admin}>
     <Heading title={admin ? <div className="library-title"><h1>Библиотека контента</h1>
-      <LibraryVisibility enabled={!!data.visible}/></div> : 'Библиотека контента'} tools={false} />
+      <LibraryVisibility enabled={!!data.visible}/></div> : <h1>Библиотека<span> контента</span></h1>} tools={false}>
+      {requestButton}
+    </Heading>
     {admin && <div className="library-admin">
       {data.visible && <Link href="/library" className="textlink">Моя библиотека</Link>}
       <GroupSettings data={data}/>
@@ -714,7 +757,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
           </DialogContent>
         </Dialog>)}
     <div className="library-navigation">
-    <div className="library-tabs">
+    <div className="library-tabs" role="group" aria-label="Разделы библиотеки">
       <button aria-pressed={view === 'all'} onClick={() => show('all')}><LayoutGrid size={16}/>{admin ? 'Опубликовано' : 'Все паки'} <span>{data.total ?? data.packs.filter(p => p.published).length}</span></button>
       {admin && <button aria-pressed={view === 'draft'} onClick={() => show('draft')}><Archive size={16}/>Буфер <span>{data.packs.filter(p => p.draft).length}</span></button>}
       <button aria-pressed={only} onClick={() => show('saved')}>
@@ -722,12 +765,11 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
         <span>{data.favoriteCount ?? data.packs.filter(p => !p.draft && !p.published).length}</span>
       </button>
       {!admin && <button aria-pressed={recent} onClick={() => show('recent')}><History size={16}/>Недавние</button>}
-      <button aria-pressed={view === 'requests'} onClick={() => show('requests')}><Inbox size={16}/>{admin ? 'Запросы' : 'Мои запросы'}
+      <button aria-pressed={view === 'requests'} onClick={() => show('requests')}><Inbox size={16}/>{admin || compact ? 'Запросы' : 'Мои запросы'}
         {admin && !!summary.data?.fresh && <span>{summary.data.fresh}</span>}
       </button>
     </div>
-    {!admin && <RequestForm data={data} product={product} topic={category === 'Photoshop' ? 'Шаблоны PSD' : undefined} onCreated={() => show('requests')}/>}
-    {!compact && layoutSwitch}
+    {admin && !compact && layoutSwitch}
     </div>
     {admin && view === 'draft' && <BufferTools data={data}/>}
     {view === 'requests' ? <RequestList key={revision} data={data} admin={admin}/>
@@ -737,17 +779,21 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
       <div className="pack-filters catalog-filters" data-recent={recent}>
         <div className="pack-search">
           <SearchBox key={revision} delay={320} label="Название или ссылка" value={query} change={search} />
-          {compact && layoutSwitch}
+          {!admin && <button type="button" className="library-filter-toggle" aria-label="Фильтры и сортировка"
+            title="Фильтры и сортировка" aria-expanded={filtersOpen} aria-controls={filtersOpen ? 'library-options' : undefined}
+            onClick={() => toggleFilters(open => !open)}>
+            <SlidersHorizontal size={17}/><span>Фильтры</span>
+            {!!activeFilters && <b>{activeFilters}</b>}
+          </button>}
+          {(!admin || compact) && layoutSwitch}
         </div>
-        <Choice icon={packProductIcon} label="Подписка" options={{ all: 'Все подписки', ...products }} value={product} change={choose} />
-        <Choice icon={packCategoryIcon} label="Категория" options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
-          value={category} change={filter} />
-        {view !== 'draft' && !recent && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
-          <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
-          <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
-            <TrendingUp size={16}/>Популярные
-          </button>
-        </div>}
+        {admin ? filters : compact ? <Dialog open={filtersOpen} onOpenChange={toggleFilters}>
+          <DialogContent className="pack-dialog library-filter-dialog" aria-describedby={undefined}>
+            <DialogTitle>Фильтры и сортировка</DialogTitle>
+            {panel}
+            <button className="accent-button" onClick={() => toggleFilters(false)}>Показать паки</button>
+          </DialogContent>
+        </Dialog> : filtersOpen && panel}
       </div>
       {!items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
         emptyHistory ? 'Здесь будут недавно просмотренные паки' :
@@ -757,7 +803,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
           emptyHistory ? 'Открой карточку в библиотеке. Здесь сохраняются последние 24 пака.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
         : <div ref={animateGrid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
-          <PackCard autoplay={pack.id === centered} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
+          <PackCard autoplay={pack.id === playing} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
       {!!items.length && !modalOpen && <WarmPreviews grid={grid}/>}
       {!admin && hasNextPage && <button className="secondary-button pack-more" ref={end} disabled={isFetching}
         onClick={() => void fetchNextPage({ cancelRefetch: false })}>

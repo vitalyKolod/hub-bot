@@ -1,7 +1,7 @@
 import { activeStatuses, sourceKey, variantsOf } from '../services/requestQueue.js'
 import type { IncomingMessage } from 'node:http'
 import { LibraryRequest, requestStatuses } from '../models/LibraryRequest.js'
-import { ContentPack } from '../models/ContentPack.js'
+import { packMatches } from './packMatches.js'
 import { UserModel } from '../models/User.js'
 import { safeLink } from '../services/contentLibrary.service.js'
 import { WebError } from './client.js'
@@ -158,12 +158,10 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
     })
     const variants = links.flatMap(variantsOf)
     const [existing, active] = await Promise.all([
-      ContentPack.find({ published: true, draft: { $ne: true }, 'links.url': { $in: variants } }).select('links').lean(),
+      packMatches(links),
       LibraryRequest.find({ status: { $in: activeStatuses }, links: { $in: variants } }).select('links owner status').lean(),
     ])
-    const known = new Set(existing.flatMap(pack => pack.links
-      .filter(link => /^(источник|source)$/i.test(link.label ?? '') && link.url)
-      .map(link => sourceKey(link.url!))))
+    const known = new Set(existing.flatMap(pack => pack.links.map(sourceKey)))
     const pending = new Set(active.filter(r => r.owner === uid).flatMap(row => row.links.map(sourceKey)))
     const fresh = candidates.filter(row => {
       const key = sourceKey(row.links[0])
@@ -179,6 +177,7 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
   let joining = false
   if (!admin) {
     if (links.length !== 1) throw new WebError('Для дополнительных ссылок создай новый запрос')
+    if ((await packMatches(links)).length) throw new WebError('Этот пак уже в библиотеке', 409)
     const others = await LibraryRequest.find({
       links: { $in: variantsOf(links[0]) }, status: { $in: activeStatuses }, _id: { $ne: id },
     }).select('owner status links').lean()

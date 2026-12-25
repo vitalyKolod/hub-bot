@@ -419,6 +419,17 @@ test('paid membership, targeted invitations, team access and support badges acro
       {label:'Скачать',url:'https://storyloop.com/a'}]})
   await call(admin, 'admin/library/' + waitingPack.id + '/publish', {value:true})
   await call(admin, 'admin/library/' + waitingPack.id + '/publish', {value:true})
+  const matches = await call(other, 'library/matches', { links: [...shared.links, 'https://storyloop.com/a'] })
+  assert.equal(matches.length, 1)
+  assert.deepEqual(matches[0].links, ['https://procontent.com/b/'])
+  assert.equal(matches[0].id, waitingPack.id)
+  assert.equal((await call(other, 'library/requests', shared)).available, 1)
+  await call(other, 'admin/library/matches', { title:'Shared', links:[] }, 403)
+  const checkTitle = { title:'Shared', links:[] }
+  assert.equal((await call(admin, 'admin/library/matches', checkTitle))[0].sameTitle, true)
+  assert.deepEqual(await call(admin, 'admin/library/matches', { ...checkTitle, exclude: waitingPack.id }), [])
+  await call(admin, 'admin/library', { title:'Other', product:'procontent', topic:'', categories:['Loops'],
+    links:[{ label:'Источник', url:shared.links[0] }], webOnly:true }, 409)
   for (const person of [owner, other]) {
     const ready = await call(person, 'library/requests?page=0&status=done')
     assert.equal(ready.items.length, 1)
@@ -437,6 +448,7 @@ test('paid membership, targeted invitations, team access and support badges acro
   assert.equal((await call(admin, 'admin/inbox')).newRequestAuthors, 1)
   await call(admin, 'admin/library/' + waitingPack.id + '/publish', {value:false})
   assert.equal((await call(other, 'library?pack=' + waitingPack.id)).packs.length, 0)
+  assert.deepEqual(await call(other, 'library/matches', shared), [])
   assert.ok(!(await call(member, 'inbox')).items.some(n => n.href === '/library?pack=' + waitingPack.id))
   const [olderPack, newer] = await ContentPack.create(['Золотой · дождь', 'Зимняя ночь'].map((title,i) => ({
     title, product: 'procontent', categories: ['Loops'], published: true, createdAt: new Date(1600000000000 + i * 1000),

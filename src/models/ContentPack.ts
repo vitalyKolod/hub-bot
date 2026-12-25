@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 
 const pack = new mongoose.Schema({
+  publicationKeys: { type: [String], default: undefined },
   product: String,
   topic: String,
   thread: Number,
@@ -21,5 +22,7 @@ const pack = new mongoose.Schema({
 }, { timestamps: true })
 pack.index({ product: 1, published: 1, createdAt: -1 })
 pack.index({ published: 1, createdAt: -1, _id: -1 })
+pack.index({ title: 1 })
+pack.index({ publicationKeys: 1 }, { unique: true, partialFilterExpression: { 'publicationKeys.0': { $exists: true }, published: true } })
 pack.index({ 'links.url': 1 })
 export const ContentPack = mongoose.model('ContentPack', pack)
