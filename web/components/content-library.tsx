@@ -416,7 +416,7 @@ export function PackDetails({ pack, product, preview, previewUrl, admin, bookmar
 }
 
 // One observer and one delayed selection for the feed, regardless of its length.
-function useVisiblePreview(enabled: boolean, pages: Library[] | undefined) {
+function useVisiblePreview(enabled: boolean, pages: Library | Library[] | undefined, filter: string) {
   const grid = useRef<HTMLDivElement>(null)
   const [playing, select] = useState('')
   useEffect(() => {
@@ -500,7 +500,7 @@ function useVisiblePreview(enabled: boolean, pages: Library[] | undefined) {
       document.removeEventListener('scroll', schedule, true)
       window.removeEventListener('resize', schedule)
     }
-  }, [enabled, pages])
+  }, [enabled, pages, filter])
   return { grid, playing: enabled ? playing : '' }
 }
 
@@ -536,7 +536,8 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
   if (directClose) return <Dialog open onOpenChange={open => { if (!open) directClose() }}>
     <PackDetails bookmark={bookmark} pack={pack} product={product} preview={preview} admin={false}/>
   </Dialog>
-  if (!admin) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-motion-path={hint} data-playable={playable || undefined}
+  const source = admin && orderedLinks(pack.links).find(link => link.label === 'Источник')
+  if (!pack.draft) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-motion-path={hint} data-playable={playable || undefined}
     onMouseEnter={() => setHovered(
       window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches)}
     onMouseLeave={() => setHovered(false)}>
@@ -559,6 +560,20 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
     </Dialog>
     <PackQuickDownload pack={pack} />
     {bookmark}
+    {admin && <>
+      {source && <a className="pack-quick studio-source" href={source.url} target="_blank" rel="noopener noreferrer"
+        title="Источник" aria-label={'Источник «' + pack.title + '»'}><ExternalLink size={16}/></a>}
+      <span className="studio-meta">
+        {pack.mime.startsWith('video/') && <><Film size={14}/><span>Видео</span></>}
+        {pack.telegram && <Send size={14} aria-label="Из Telegram"/>}
+        <Bookmark size={14} aria-label={saves}/>{pack.saves}
+      </span>
+      <PackForm previewUrl={previewUrl} data={data} pack={pack} done={done}/>
+      <button className="pack-mark" aria-pressed={active} aria-label={label + ' «' + pack.title + '»'} title={label}
+        disabled={change.isPending} onClick={() => change.mutate(!active)}>
+        <Mark size={18}/>{!active && 'Скрыт'}
+      </button>
+    </>}
   </article>
   return <article className="pack-card card" data-motion-path={hint}>
     {admin && <PackForm previewUrl={previewUrl} data={data} pack={pack} done={done}/>}
@@ -571,9 +586,6 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
             {admin && pack.telegram && <Send size={14} aria-label="Из Telegram" />}</span>
           <span className="pack-name">
             <strong>{pack.title || 'Черновик'}</strong>
-            {!pack.draft && <span className="pack-saves" title={saves}>
-              <Bookmark size={14} aria-hidden/>{pack.saves}
-            </span>}
           </span>
           <span className="pack-types">{pack.categories.slice(0, 2).join(' · ')}
             {pack.categories.length > 2 && '  +' + (pack.categories.length - 2)}</span>
@@ -581,12 +593,6 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
       </DialogTrigger>
       <PackDetails pack={pack} product={product} preview={preview} previewUrl={previewUrl} admin={admin} />
     </Dialog>
-    {!pack.draft && <button className="pack-mark" aria-pressed={active} aria-label={label + ' «' + pack.title + '»'} title={label}
-      disabled={change.isPending} onClick={() => change.mutate(!active)}>
-      <Mark size={18} fill={!admin && active ? 'currentColor' : 'none'} />
-      {admin && !active && 'Скрыт'}
-    </button>}
-    {!pack.draft && <PackLinks links={orderedLinks(pack.links).slice(0, 2)} />}
   </article>
 }
 
@@ -686,8 +692,8 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
       .catch(() => toast('Не удалось сохранить просмотр'))
   }, [admin, client, opened, path, me.telegramId, toast])
   const emptyHistory = recent && !query && product === 'all' && category === 'all'
-  const modalOpen = !!focus || !!details && feed.data?.pages.some(page => page.packs.some(p => p.id === details))
-  const { grid, playing } = useVisiblePreview(!admin && !modalOpen && view !== 'requests', feed.data?.pages)
+  const modalOpen = !!focus || !!details && (admin || feed.data?.pages.some(page => page.packs.some(p => p.id === details)))
+  const { grid, playing } = useVisiblePreview(!modalOpen && view !== 'requests' && view !== 'draft', admin ? studio.data : feed.data?.pages, admin ? JSON.stringify([view, query, product, category, popular]) : '')
   const animateGrid = useGridMotion(grid)
   const end = useRef<HTMLButtonElement>(null)
   const { hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = feed

@@ -10,16 +10,22 @@ import { ProductIcon, tint } from './subscription-card'
 import { FlowButton } from './flow'
 import { Button } from './ui/button'
 
-export function price(product: Product, sub?: Subscription) {
-  if (product.id === 'propresenter' && sub?.status === 'active' && sub.renewalPrices?.length) {
-    const rates = sub.renewalPrices.map(row => row.usd)
-    return (new Set(rates).size > 1 ? 'от ' : '') + Math.min(...rates) + ' $'
-  }
-  return product.priceRub != null
-    ? product.priceRub.toLocaleString('ru-RU') + ' ₽'
-    : product.priceUsd != null
-      ? product.priceUsd + ' $'
-      : ''
+export type Currency = 'RUB' | 'USD'
+
+export function catalogPrice(product: Product, sub?: Subscription) {
+  const rates = product.id === 'propresenter' && sub?.status === 'active'
+    ? sub.renewalPrices?.map(row => row.usd) : undefined
+  const rub = rates?.length ? Math.round(Math.min(...rates) * 100)
+    : product.priceRub ?? (product.priceUsd == null ? null : Math.round(product.priceUsd * 100))
+  return { rub, from: new Set(rates).size > 1 }
+}
+
+export function price(product: Product, sub?: Subscription, currency?: Currency) {
+  const { rub, from } = catalogPrice(product, sub)
+  if (rub == null) return ''
+  const dollars = currency ? currency === 'USD' : product.priceRub == null
+  return (from ? 'от ' : '') +
+    (dollars ? rub / 100 : rub).toLocaleString('ru-RU') + (dollars ? ' $' : ' ₽')
 }
 
 export function CartAction({ product, compact = false }: { product: Product; compact?: boolean }) {
@@ -79,13 +85,13 @@ export function ProductPay({ product, sub }: { product: Product; sub?: Subscript
   )
 }
 
-export function ProductCard({ product: p, sub }: { product: Product; sub?: Subscription }) {
+export function ProductCard({ product: p, sub, currency }: { product: Product; sub?: Subscription; currency?: Currency }) {
   const { team } = useHub()
   const active = sub?.status === 'active',
     pending = sub?.status === 'pending' || sub?.renewalPending
   const available = p.cartable && !pending && (!active || (sub.daysLeft ?? Infinity) <= 14)
   const buy = p.cartable && team?.viewerRole === 'owner' && !active
-  const amount = price(p, sub)
+  const amount = price(p, sub, currency)
   const href = p.id === 'other' ? '/support' : '/catalog/' + p.id
   return (
     <article className="card panel product" style={tint(p.id)}>
@@ -103,7 +109,7 @@ export function ProductCard({ product: p, sub }: { product: Product; sub?: Subsc
         {amount ? (
           <div className="annual">
             <strong><RollingValue text={amount} /></strong>
-            <small>{p.id === 'propresenter' ? (active ? 'Продление' : 'Подключение') + ' за устройство в год' : 'в год'}</small>
+            <small>{p.id === 'propresenter' ? (active && sub.renewalPrices?.length ? 'Продление' : 'Подключение') + ' за устройство в год' : 'в год'}</small>
           </div>
         ) : (
           <strong>Открыть</strong>

@@ -4,5 +4,5 @@ import text from './v1'
 export const metadata = { title: 'О сервисе · ХАБ' }
 
 export default function Page() {
-  return <ServiceDocument text={text} />
+  return <ServiceDocument id="about" text={text} />
 }

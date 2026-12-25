@@ -1,0 +1,20 @@
+.currency-switch {
+  position: relative; isolation: isolate; display: flex; padding: 3px; border-radius: 14px;
+  background: #171717; border: 1px solid var(--line); min-height: 46px;
+}
+.currency-switch::before {
+  content: ''; position: absolute; inset: 3px auto 3px 3px; width: calc(50% - 3px);
+  background: var(--accent); border-radius: 11px; z-index: -1;
+}
+.currency-switch[data-usd=true]::before { transform: translateX(100%); }
+.currency-switch button { width: 72px; font-size: 13px; font-weight: 650; color: #bbb; }
+.currency-switch [aria-pressed=true] { color: #111; }
+@media (prefers-reduced-motion: no-preference) {
+  .currency-switch::before { transition: transform .2s ease-out; }
+  .currency-switch button { transition: color .18s; }
+}
+@media (max-width: 680px) {
+  .catalog-tools .searchbox { flex-basis: 100%; }
+  .catalog-tools .hub-choice { flex: 1; min-width: 0; }
+  .currency-switch button { width: 60px; }
+}

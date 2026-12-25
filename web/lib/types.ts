@@ -1,6 +1,7 @@
 export type SidebarRow = { path: string; label: string; hidden?: boolean }
 export type CrmRole = { label: string; description: string; extra: string[] }
 export type User = {
+  canEditDocuments?: boolean
   crmRole?: CrmRole
   roleGuide?: CrmRole[]
   libraryVisible?: boolean

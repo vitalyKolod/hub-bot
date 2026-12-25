@@ -4,6 +4,7 @@ import { crmHome } from '@/components/crm-items'
 import { Heading } from '@/components/dashboard'
 import { Metrics } from '@/components/metrics'
 import { Publish } from '@/components/publish'
+import { DocumentEditor } from '@/components/catalog-settings'
 import { EmptyState } from '@/components/ui'
 import { useHub } from '@/lib/data'
 
@@ -14,6 +15,7 @@ export default function Admin() {
     <main className="page">
       <Heading tools={false} title="ХАБ CRM">
         <div className="crm-actions">
+          {me.canEditDocuments && <><DocumentEditor id="about"/><DocumentEditor id="privacy"/></>}
           <Publish disabled={!me.permissions.includes('broadcasts.send')} />
         </div>
       </Heading>

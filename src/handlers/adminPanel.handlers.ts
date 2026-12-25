@@ -360,13 +360,13 @@ export async function showAdminPanelMenu(ctx: Context) {
 }
 
 function subscriptionProduct(id: string) {
-  if (id === 'propresenter' || !(TEAM_PRODUCT_IDS as readonly string[]).includes(id)) throw new Error('Подписка не найдена')
+  if (!(TEAM_PRODUCT_IDS as readonly string[]).includes(id)) throw new Error('Подписка не найдена')
   return getProduct(id)!
 }
 
 async function showSubscriptions(ctx: Context) {
   const kb = new InlineKeyboard()
-  for (const id of TEAM_PRODUCT_IDS.filter((productId) => productId !== 'propresenter')) {
+  for (const id of TEAM_PRODUCT_IDS.filter(productId => webNavigation.getStore() || productId !== 'propresenter')) {
     const product = subscriptionProduct(id)
     kb.text(product.name, apCb('sub', id)).icon(PRODUCT_CUSTOM_EMOJI_IDS[id]).row()
   }
@@ -384,7 +384,7 @@ async function showSubscription(ctx: Context, id: string) {
   const price = product.priceRub === null ? 'отдельная цена потока' : formatPricePair(product.priceRub)
   if (web) web.fields = {
     title: product.name, product: id, permission: 'subscriptions.edit',
-    rows: [{ label: 'Цена, ₽', value: price, draft: String(product.priceRub ?? ''), callback: apCb('sub', id, 'price') }],
+    rows: id === 'propresenter' ? [] : [{ label: 'Цена, ₽', value: price, draft: String(product.priceRub ?? ''), callback: apCb('sub', id, 'price') }],
   }
   await render(ctx, `${product.name}\n\nЦена: ${price}`, kb, false)
 }
@@ -1479,7 +1479,6 @@ async function showStreamsList(ctx: Context) {
   }) : [])
   if (web) {
     web.proStreams = []
-    kb.text('Цены', apCb('stream_prices')).row()
     kb.text('Сборы', apCb('collections', 0)).row().text('Новый поток', apCb('stream_new')).row()
   }
   for (const s of streams) {
@@ -1532,7 +1531,7 @@ async function showStreamCard(ctx: Context, flowNumber: number) {
   const completedRenewal = await ProPresenterRenewalCampaignModel.findOne({ flowNumber, status: 'completed' }).sort({ completedAt: -1 })
   const devices = await listFlowDevices(flowNumber)
   const web = webNavigation.getStore()
-  const prices = priceRows(flowNumber, streamPrices(s))
+  const prices = web ? [] : priceRows(flowNumber, streamPrices(s))
   if (web) web.proStream = {
     view: 'card', number: flowNumber, active: s.status === 'active',
     teams: teamCount, users: userCount, devices: devices.length,

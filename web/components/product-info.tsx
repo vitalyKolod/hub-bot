@@ -32,7 +32,7 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
           {id === 'yandex_360' ? 'Управляй адресами и проверяй срок доступа к Яндекс 360.' : p.description}
         </p>
         {id === 'propresenter' ? <>
-          <small>{active ? 'Продление' : 'Подключение'} за устройство в год</small>
+          <small>{active && sub.renewalPrices?.length ? 'Продление' : 'Подключение'} за устройство в год</small>
           {active && sub.renewalPrices?.length ? sub.renewalPrices.map(row =>
             <h2 key={row.flow}>{row.flow && 'Поток №' + row.flow + ' · '}{row.usd} $</h2>
           ) : <h2>{price(p, sub)}</h2>}
