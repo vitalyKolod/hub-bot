@@ -1,0 +1,77 @@
+.hub-launch { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  body > .hub-launch {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    background: #0b0b0b;
+    animation: launch-exit 2s ease-in-out forwards;
+  }
+  body:has(:focus-visible) > .hub-launch { pointer-events: none; opacity: 0 !important; }
+  .launch-brand {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .38em;
+    font: 400 clamp(40px, 11vw, 66px)/1 Days, sans-serif;
+    letter-spacing: -.04em;
+    color: #fff;
+    animation: launch-settle 1.85s cubic-bezier(.22,.74,.2,1) both;
+  }
+  .launch-mark {
+    width: 1.32em;
+    height: 1.32em;
+    animation: launch-align .62s .54s cubic-bezier(.65,0,.2,1) both;
+  }
+  .launch-mark path {
+    stroke: #fff;
+    stroke-dasharray: 1;
+    animation: launch-draw .55s .07s ease-out backwards;
+  }
+  .launch-mark path + path { animation-delay: .27s; }
+  .launch-brand span {
+    display: block;
+    width: 2.45em;
+    animation: launch-word .6s .71s cubic-bezier(.3,.72,.15,1) both;
+  }
+}
+@keyframes launch-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes launch-settle {
+  from { opacity: 0; transform: scale(.85); }
+  18% { opacity: 1; }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes launch-align {
+  from { transform: translateX(1.415em); }
+  to { transform: translateX(0); }
+}
+@keyframes launch-word {
+  from { opacity: 0; transform: translateX(-.18em); clip-path: inset(0 100% 0 0); }
+  to { opacity: 1; transform: none; clip-path: inset(0); }
+}
+@keyframes launch-exit {
+  0%, 78% { opacity: 1; visibility: visible; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+.launch-caption {
+  position: absolute;
+  top: calc(100% + 17px);
+  inset-inline: 0;
+  text-align: center;
+  font: 650 clamp(11px, 2.8vw, 14px)/1.4 Montserrat, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: .33em;
+  padding-left: .33em;
+  color: #c4c4ca;
+  animation: launch-caption .42s .93s ease-out backwards;
+}
+@keyframes launch-caption {
+  from { opacity: 0; transform: translateY(5px); }
+}

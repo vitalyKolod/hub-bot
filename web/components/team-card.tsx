@@ -1,3 +1,4 @@
+import { RollingValue } from './hub-motion'
 import Link from 'next/link'
 import { ChevronRight } from 'lucide-react'
 import type { Team } from '@/lib/types'
@@ -12,7 +13,7 @@ export function TeamCard({ team }: { team: Team }) {
         <strong>{team.name}</strong>
         <small>
           {teamRoles[team.viewerRole].label} ·{' '}
-          {count(team.membersCount, ['участник', 'участника', 'участников'])}
+          <RollingValue text={count(team.membersCount, ['участник', 'участника', 'участников'])}/>
         </small>
       </div>
       <ChevronRight size={18} />

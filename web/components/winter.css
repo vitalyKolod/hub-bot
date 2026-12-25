@@ -1,0 +1,77 @@
+.snowfall {
+  position: fixed;
+  inset: 0 0 0 var(--rail);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  contain: strict;
+}
+.snowfall span {
+  position: absolute;
+  top: -18px;
+  color: #ebf7ff;
+  font: 14px/1 sans-serif;
+  opacity: .46;
+  animation: hub-snow linear infinite;
+}
+.snowfall span:empty { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.snowfall span:nth-child(3n) { opacity: .28; }
+.snowfall span:nth-child(4n):empty { width: 5px; height: 5px; box-shadow: 0 0 6px 2px #c9e6ff80; opacity: .24; }
+@keyframes hub-snow {
+  0% { transform: translate3d(-12px,0,0); }
+  35% { transform: translate3d(20px,36vh,0) rotate(70deg); }
+  70% { transform: translate3d(-8px,72vh,0) rotate(120deg); }
+  100% { transform: translate3d(14px,103vh,0) rotate(180deg); }
+}
+.toolbar .snow-switch[aria-pressed=true] { color: #b6e1ff; background: #19212a; border-color: #b6e1ff33; }
+.brand-mark { display: block; position: relative; flex: none; }
+.snowfall ~ :is(.rail,.mobile-header) .brand-mark::after {
+  content: '';
+  position: absolute;
+  width: 119%;
+  aspect-ratio: 42/27;
+  left: -16%;
+  top: -44%;
+  transform: rotate(-17deg);
+  background: url('/icons/hub-hat.svg') center/contain no-repeat;
+  pointer-events: none;
+}
+/* Keep falling flakes behind media, conversations and controls. */
+.snowfall ~ .workspace { position: relative; }
+.snowfall ~ .workspace :where(
+  .dashboard > .card, .dashboard > .stack > .card,
+  .team-actions > .card, .ticket-home > .card, .profile-grid > .card, .profile-grid > .stack > .card,
+  .page > section.card.panel, .page > .stack > article.card.panel,
+  .support-guide, .news-feed, .lesson-list, .lesson-consult,
+  .metrics-data > .stat, .showcase > .product, .product-detail
+):not(.sk-panel, .sk-hero) {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -7px -1px auto;
+    height: 24px;
+    background: url('/icons/hub-drift.svg') center/100% 100% no-repeat;
+    pointer-events: none;
+  }
+  &:nth-child(even)::after { transform: scaleX(-1); }
+  &:is(.hero,.product,.product-detail,.lesson-list)::after { top: -3px; }
+  &:is(.news-feed,.handbook,.support-guide,.lesson-consult)::after {
+    background-size: min(100%, 500px) 100%;
+    background-position: left top;
+  }
+}
+@media (max-width: 980px) {
+  .snowfall { left: 0; }
+  .snowfall span:nth-child(n+23) { display: none; }
+  .mobile-header .team-select { min-width: 0; }
+  .mobile-header .toolbar { min-width: 0; }
+  .mobile-header .toolbar > button:not(.team-select) { flex-shrink: 0; }
+}
+@media (max-width: 520px) {
+  .mobile-header:has(.team-select) .brand span { display: none; }
+  .mobile-header .team-select { max-width: min(41vw, calc(100vw - 202px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowfall span { display: none; animation: none; }
+}

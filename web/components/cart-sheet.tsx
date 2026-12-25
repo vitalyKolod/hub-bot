@@ -1,5 +1,6 @@
 'use client'
 
+import { RollingValue } from './hub-motion'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { RefObject } from 'react'
@@ -113,7 +114,7 @@ function CartContents({ team }: { team: Team }) {
           <div>
             Итого<small>{count(items.length, ['подписка', 'подписки', 'подписок'])} на год</small>
           </div>
-          <strong>{missing ? '—' : total.toLocaleString('ru-RU') + ' ₽'}</strong>
+          <strong>{missing ? '—' : <RollingValue text={total.toLocaleString('ru-RU') + ' ₽'} />}</strong>
         </div>
         <FlowButton
           entry="checkout"

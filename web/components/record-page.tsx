@@ -1,4 +1,5 @@
 'use client'
+import { SnowSwitch } from './winter'
 import Link from 'next/link'
 import { useParams, usePathname, useSearchParams } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
@@ -27,7 +28,7 @@ export function RecordPage() {
   return <main className="page record-page">
     <div className="between">
       <Link className="backlink" href={back}><ArrowLeft size={16} />{label}</Link>
-      <div className="desktop-tools toolbar"><Inbox /></div>
+      <div className="desktop-tools toolbar"><SnowSwitch /><Inbox /></div>
     </div>
     <h1 className="sr-only">{title}</h1>
     <FlowButton inline context={context} key={id + ':' + product} entry={user ? 'userCard' : 'teamCard'} label={title} teamId={id} product={product} />

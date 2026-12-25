@@ -4,7 +4,8 @@ import { type AuditActivity } from './audit-charts'
 import { UserAvatar } from './user-avatar'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
-import { Monitor, Bot, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
+import { WebVisitIcon } from './web-visit-icon'
+import { History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -92,9 +93,7 @@ function Details({ row: r }: { row: Row }) {
         <UserAvatar id={r.telegramId} name={r.fio || r.username} />
         <div>
           <Link className="person-name" href={'/admin/users/' + r.telegramId}><strong>{r.fio || r.username || 'Пользователь'}</strong>{' '}
-            {r.hasWebVisit || r.firstWebVisitAt
-              ? <Monitor className="inline web-visit" size={15} aria-label="Заходил в веб-кабинет"><title>Заходил в веб-кабинет</title></Monitor>
-              : <Bot className="inline bot-visit" size={15} aria-label="Вход в веб-кабинет не зафиксирован"><title>Вход в веб-кабинет не зафиксирован</title></Bot>}
+            <WebVisitIcon visited={!!(r.hasWebVisit || r.firstWebVisitAt)} />
           </Link>
           <small>ID {r.telegramId}</small>
         </div>

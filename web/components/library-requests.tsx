@@ -201,7 +201,7 @@ export function RequestList({ admin, data }: { admin: boolean; data: Library }) 
         <ArrowDownWideNarrow size={16}/>{sort === 'new' ? 'Сначала новые' : 'Сначала старые'}
       </button>
     </div>
-    {rows.isLoading ? <PageSkeleton/> : !rows.data ? <ErrorState retry={() => rows.refetch()} message={rows.error?.message}/> :
+    {rows.isLoading ? <PageSkeleton rows /> : !rows.data ? <ErrorState retry={() => rows.refetch()} message={rows.error?.message}/> :
       !rows.data.items.length ? <EmptyState title={filtered || page ? 'Запросов не найдено' : 'Запросов пока нет'}
         description={filtered ? 'Попробуй изменить фильтры.' : admin ? 'Новые запросы пользователей появятся здесь.' : 'Вставь ссылки на материалы через «Запрос на загрузку».'}/> :
       <div className="request-queue" aria-busy={rows.isPlaceholderData}>

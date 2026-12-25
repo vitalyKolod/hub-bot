@@ -1,4 +1,5 @@
 'use client'
+import { Appearance } from '@/components/appearance'
 import { UserAvatar } from '@/components/user-avatar'
 import { InstallApp, DeviceNotices } from '@/components/device-notices'
 import { Logout } from '@/components/login'
@@ -29,33 +30,36 @@ export default function Profile() {
           <DeviceNotices />
           <Logout />
         </section>
-        <form
-          className="card panel stack"
-          key={JSON.stringify([me.fio, me.city, me.church])}
-          onSubmit={(e) => {
-            e.preventDefault()
-            action.mutate({ path: '/api/me', body: Object.fromEntries(new FormData(e.currentTarget)) })
-          }}
-        >
-          <h2>
-            <UserRound />О тебе
-          </h2>
-          {(
-            [
-              ['fio', 'Имя и фамилия'],
-              ['city', 'Город'],
-              ['church', 'Церковь'],
-            ] as const
-          ).map(([field, label]) => (
-            <label key={field} className="field">
-              <span>{label}</span>
-              <Input name={field} defaultValue={me[field] || ''} required maxLength={100} />
-            </label>
-          ))}
-          <button className="accent-button justify-self-end" disabled={action.isPending}>
-            Сохранить
-          </button>
-        </form>
+        <div className="stack">
+          <form
+            className="card panel stack"
+            key={JSON.stringify([me.fio, me.city, me.church])}
+            onSubmit={(e) => {
+              e.preventDefault()
+              action.mutate({ path: '/api/me', body: Object.fromEntries(new FormData(e.currentTarget)) })
+            }}
+          >
+            <h2>
+              <UserRound />О тебе
+            </h2>
+            {(
+              [
+                ['fio', 'Имя и фамилия'],
+                ['city', 'Город'],
+                ['church', 'Церковь'],
+              ] as const
+            ).map(([field, label]) => (
+              <label key={field} className="field">
+                <span>{label}</span>
+                <Input name={field} defaultValue={me[field] || ''} required maxLength={100} />
+              </label>
+            ))}
+            <button className="accent-button justify-self-end" disabled={action.isPending}>
+              Сохранить
+            </button>
+          </form>
+          <Appearance />
+        </div>
       </div>
     </main>
   )

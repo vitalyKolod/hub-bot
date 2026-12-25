@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Script from 'next/script'
 import { useState } from 'react'
 import { ToastProvider } from './toast'
-import { initializeTelegramWebApp, telegramWebApp } from '@/lib/telegram'
+import { initializeTelegramWebApp, telegramWebApp, telegramDiagnostics } from '@/lib/telegram'
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -25,7 +25,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
       hasInitData: Boolean(telegram?.initData),
     })
     initializeTelegramWebApp()
-    if (telegram?.initData) void client.invalidateQueries({ queryKey: ['/api/me'] })
+    // Launch data in the URL already authenticated the initial request.
+    if (telegram?.initData && telegramDiagnostics().launchInitDataLength === 0)
+      void client.invalidateQueries({ queryKey: ['/api/me'] })
   }
   return (
     <>

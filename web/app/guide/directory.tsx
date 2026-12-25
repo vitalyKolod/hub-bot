@@ -42,7 +42,7 @@ export function Directory({ edit }: { edit?: (slug: string) => void }) {
       <section className="card panel handbook">
         <SearchBox value={query} change={search} label="Поиск по инструкциям" />
         {saved.isError && <ErrorState retry={saved.refetch} message={saved.error.message} />}
-        {saved.isLoading ? <PageSkeleton /> : <nav aria-label="Темы инструкций">
+        {saved.isLoading ? <PageSkeleton rows /> : <nav aria-label="Темы инструкций">
           {results.map(({ slug, title, description }) => {
             const Icon = icons[slug] ?? FileText
             const row = <>

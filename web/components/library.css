@@ -215,7 +215,14 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 .pack-ranking { font-size: 13px; font-weight: 600; color: #bdbdbd; background: #171717; border: 1px solid var(--line); border-radius: 13px; padding: 3px; gap: 2px; }
 .pack-ranking button { justify-content: center; min-height: 38px; border-radius: 10px; padding: 0 12px; }
 .pack-ranking button:hover { color: white; }
-.pack-ranking button[aria-pressed=true] { color: white; background: #303030; }
+.pack-ranking { display: grid; grid-template-columns: repeat(2, 1fr); position: relative; isolation: isolate; }
+.pack-ranking::before {
+  content: ''; position: absolute; z-index: -1; inset: 3px auto 3px 3px;
+  width: calc(50% - 4px); background: #303030; border-radius: 10px;
+  transition: transform .23s cubic-bezier(.22,.72,.18,1);
+}
+.pack-ranking:has(button:last-child[aria-pressed=true])::before { transform: translateX(calc(100% + 2px)); }
+.pack-ranking button[aria-pressed=true] { color: white; }
 .pack-ranking button[aria-pressed=true] svg { color: var(--accent); }
 .pack-name strong { min-width: 0; overflow-wrap: anywhere; }
 .pack-saves { flex: none; gap: 4px; font-size: 12px; font-weight: 600; color: #bdbdbd; font-variant-numeric: tabular-nums; }

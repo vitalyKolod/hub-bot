@@ -76,7 +76,7 @@ function ReviewList() {
       </div>
       {(pages > 1 || page > 0) && <ListPagination page={page} pages={pages} onChange={setPage} />}
       <div className="stack">
-        {query.isLoading ? <PageSkeleton /> : !query.data ? (
+        {query.isLoading ? <PageSkeleton rows /> : !query.data ? (
           <ErrorState message={query.error?.message} retry={query.refetch} />
         ) : !query.data.items.length ? (
           <EmptyState title="Заявок на проверку нет" />

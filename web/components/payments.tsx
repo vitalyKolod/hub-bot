@@ -345,7 +345,7 @@ export function Payments({ admin = false, initialFocus = '' }: { admin?: boolean
       </div>
       {pagination}
       {query.error ? <ErrorState retry={query.refetch} message={query.error.message} /> :
-        !query.data ? <PageSkeleton /> : list.length ? (
+        !query.data ? <PageSkeleton rows /> : list.length ? (
         list.map((p) => <PaymentRow key={p.id} p={p} admin={admin}
           remember={admin ? () => saveReturn(key, { id: p.id, filter, term, page }) : undefined} />)
       ) : (

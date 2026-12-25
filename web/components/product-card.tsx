@@ -1,5 +1,6 @@
 'use client'
 
+import { flyToCart, RollingValue } from './hub-motion'
 import Link from 'next/link'
 import { Check, ChevronRight, ShoppingCart } from 'lucide-react'
 import { useHub } from '@/lib/data'
@@ -36,7 +37,10 @@ export function CartAction({ product, compact = false }: { product: Product; com
       aria-label={label + ' · ' + product.name}
       title={label}
       disabled={toggle.isPending || busyProducts.includes(product.id)}
-      onClick={() => toggle.mutate({ product: product.id, remove: added?.id })}
+      onClick={event => {
+        if (!added) flyToCart(event.currentTarget)
+        toggle.mutate({ product: product.id, remove: added?.id })
+      }}
     >
       <ShoppingCart className="size-[19px]" />
       {compact
@@ -81,6 +85,7 @@ export function ProductCard({ product: p, sub }: { product: Product; sub?: Subsc
     pending = sub?.status === 'pending' || sub?.renewalPending
   const available = p.cartable && !pending && (!active || (sub.daysLeft ?? Infinity) <= 14)
   const buy = p.cartable && team?.viewerRole === 'owner' && !active
+  const amount = price(p, sub)
   const href = p.id === 'other' ? '/support' : '/catalog/' + p.id
   return (
     <article className="card panel product" style={tint(p.id)}>
@@ -95,9 +100,9 @@ export function ProductCard({ product: p, sub }: { product: Product; sub?: Subsc
         {p.id === 'yandex_360' ? 'Поток, адреса почты и статус подключения.' : p.description}
       </p>
       <div className="between product-foot">
-        {price(p, sub) ? (
+        {amount ? (
           <div className="annual">
-            <strong>{price(p, sub)}</strong>
+            <strong><RollingValue text={amount} /></strong>
             <small>{p.id === 'propresenter' ? (active ? 'Продление' : 'Подключение') + ' за устройство в год' : 'в год'}</small>
           </div>
         ) : (

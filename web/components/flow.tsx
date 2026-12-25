@@ -45,7 +45,8 @@ import { Confirm } from './controls'
 import { Textarea } from './ui/textarea'
 import { ProductIcon, identify } from './subscription-card'
 import { post, useHub } from '@/lib/data'
-import { authHeader } from '@/lib/telegram'
+import { fetchFile } from '@/lib/api'
+export { fetchFile } from '@/lib/api'
 import { useToast } from './toast'
 const actionIcons: Record<string, typeof Pencil> = {
   settings: Settings, search: Search, newstream: Plus, newmember: UserPlus, adminemail: Plus,
@@ -113,17 +114,6 @@ export async function encodeFile(file: File) {
     reader.readAsDataURL(file)
   })
   return { name: file.name, data, mime: file.type }
-}
-export async function fetchFile(path: string, token?: string, signal?: AbortSignal) {
-  const response = await fetch(path, {
-    headers: { authorization: authHeader(), 'content-type': 'application/json' },
-    method: token ? 'POST' : 'GET',
-    body: token ? JSON.stringify({ token }) : undefined,
-    signal,
-    cache: 'no-store',
-  })
-  if (!response.ok) throw new Error('Не удалось загрузить файл')
-  return response.blob()
 }
 export function FileButton(
   props: { label: string } & ({ path: string; token?: string } | { load: () => Promise<File> }),

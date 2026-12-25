@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
+import { useToast } from './toast'
 import { Plus, UsersRound } from 'lucide-react'
 import { useAction, useHub } from '@/lib/data'
 import { Input } from '@/components/ui/input'
@@ -10,9 +11,11 @@ import './create-team.css'
 
 export function CreateTeam({ compact = false }: { compact?: boolean }) {
   const { teams, select, me } = useHub()
+  const toast = useToast()
   const router = useRouter()
   const [name, setName] = useState('')
   const save = useAction<{ id: string }>(({ id }) => {
+    toast('Команда создана', 'accepted')
     setName('')
     select(id)
     router.push('/teams/' + id)

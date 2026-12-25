@@ -1,11 +1,13 @@
 'use client'
-import { useState } from 'react'
+import { useGridMotion } from '@/components/hub-motion'
+import { useState, useRef } from 'react'
 import { useHub, useProducts } from '@/lib/data'
 import { Heading } from '@/components/dashboard'
 import { ProductCard } from '@/components/product-card'
 import { Choice, SearchBox } from '@/components/controls'
 import { EmptyState, ErrorState, PageSkeleton } from '@/components/ui'
 export default function Catalog() {
+  const grid = useGridMotion(useRef<HTMLDivElement>(null))
   const { team } = useHub(),
     products = useProducts()
   const [q, query] = useState(''),
@@ -37,7 +39,7 @@ export default function Catalog() {
       {!items ? (
         <ErrorState retry={products.refetch} />
       ) : items.length ? (
-        <div className="catalog showcase">
+        <div ref={grid} className="catalog showcase">
           {items.map((p) => (
             <ProductCard
               key={team?.id + ':' + p.id}
