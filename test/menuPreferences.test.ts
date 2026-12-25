@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createApiServer } from '../src/api/server.js'
@@ -5,6 +6,7 @@ import { UserModel } from '../src/models/User.js'
 
 test('shortcuts and feedback belong to the authenticated user, totals require admin access', async t => {
   process.env.ADMIN_IDS = '10101'
+  t.mock.method(mongoose.model('LibrarySettings'), 'exists', async () => null)
   const users = new Map([10101, 20202].map(id => [id, new UserModel({ telegramId: id, reg: 'done' })]))
   t.mock.method(UserModel, 'findOne', async ({ telegramId }) => users.get(telegramId))
   t.mock.method(UserModel, 'updateOne', async ({ telegramId }, { $set }) => {

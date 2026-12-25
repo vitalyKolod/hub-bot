@@ -80,7 +80,7 @@ export function libraryRoutes(telegram: Api) {
   }
   const staged = packStaging(storeCover, discardCover)
   const uploads = chunkUploads(50 * 1024 * 1024, 3)
-  return async (request: IncomingMessage, response: ServerResponse, path: string, uid: number, favorites: string[] = [], manager = false) => {
+  return async (request: IncomingMessage, response: ServerResponse, path: string, uid: number, favorites: string[] = []) => {
     const admin = path.startsWith('/api/admin/')
     const route = path.slice(admin ? '/api/admin/library'.length : '/api/library'.length)
     const post = request.method === 'POST'
@@ -91,7 +91,7 @@ export function libraryRoutes(telegram: Api) {
       await setLibraryVisible(enabled)
       return ok({ enabled })
     }
-    if (!admin && !manager && !await libraryVisible()) {
+    if (!admin && !await libraryVisible()) {
       if (!route && request.method === 'GET') return ok({ hidden: true, packs: [] })
       throw new WebError('Библиотека пока закрыта', 403)
     }

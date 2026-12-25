@@ -3,6 +3,7 @@ export type CrmRole = { label: string; description: string; extra: string[] }
 export type User = {
   crmRole?: CrmRole
   roleGuide?: CrmRole[]
+  libraryVisible?: boolean
   browserSession: boolean
   telegramId: number
   suggestedTeamName: string
