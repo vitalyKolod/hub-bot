@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { rolePermissions } from '../src/services/adminAccess.service.js'
@@ -44,7 +45,16 @@ test('support context follows the ticket owner and limits the data to granted pe
     assert.deepEqual(filter, { userId: 7, status: 'accepted' })
     return { sort: () => ({ limit: () => query([{ _id: 'paid', productId: 'cmg', amount: 500 }]) }) }
   })
+  let recorded = true
+  t.mock.method(UserModel, 'exists', async filter => {
+    assert.equal(filter.telegramId, 7)
+    return recorded ? { _id: 'user' } : null
+  })
+  t.mock.method(mongoose.model('HubBrowserSession'), 'distinct', async () => [])
+  let activity: number[] = []
+  t.mock.method(UserModel, 'distinct', async () => activity)
   const full = await supportContext('ticket', rolePermissions('superadmin'))
+  assert.equal(full.hasWebVisit, true)
   assert.equal(full.historyCount, 2)
   assert.equal(full.previous?.preview, 'Как продлить подписку?')
   for (const role of ['consultant', 'mentor', 'volunteer', 'yandex', 'admin', 'adminPlus'] as const) {
@@ -58,5 +68,9 @@ test('support context follows the ticket owner and limits the data to granted pe
   assert.equal(full.teams?.[0].subscriptions?.length, 1)
   assert.equal(full.purchases?.[0].productId, 'cmg')
   assert.equal(full.purchases?.[0].amount, 500)
+  recorded = false
+  assert.equal((await supportContext('ticket', ['support.view'])).hasWebVisit, false)
+  activity = [7]
+  assert.equal((await supportContext('ticket', ['support.view'])).hasWebVisit, true)
   assert.ok(!JSON.stringify(full).includes('secret'))
 })

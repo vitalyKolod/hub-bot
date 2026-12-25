@@ -7,10 +7,13 @@ import { ChevronUp, Newspaper, Trash2 } from 'lucide-react'
 import { date, useAction, useData } from '@/lib/data'
 import { api } from '@/lib/api'
 import type { MessageNode, Publication } from '@/lib/announcement'
+import { SkeletonRows } from './page-skeleton'
 import { Heading } from './dashboard'
 import { Confirm } from './controls'
 import { PublicationBody } from './publication'
-import { Publish } from './publish'
+import dynamic from 'next/dynamic'
+
+const Publish = dynamic(() => import('./publish').then(module => module.Publish))
 
 type Story = { _id: string; createdAt: string; updatedAt: string; rich: boolean; title: string; text: string }
 type Feed = { items: Story[]; more: boolean }
@@ -25,7 +28,8 @@ function firstPhoto(nodes: MessageNode[]): string | undefined {
 
 function StoryCard({ item, admin, latest }: { item: Story; admin?: boolean; latest?: boolean }) {
   const [open, toggle] = useState(() => !latest && typeof window !== 'undefined' && location.hash === '#' + item._id)
-  const card = useRef<HTMLElement>(null)
+  const card = useRef<HTMLElement | null>(null)
+  const observeCard = (node: HTMLElement | null) => { card.current = node }
   const [near, setNear] = useState(false)
   useEffect(() => {
     if (!card.current || !item.rich || near) return
@@ -37,17 +41,17 @@ function StoryCard({ item, admin, latest }: { item: Story; admin?: boolean; late
   }, [near, item.rich])
   const remove = useAction()
   const path = '/api/announcements/' + item._id
-  const story = useQuery({ queryKey: [path, item.updatedAt], enabled: item.rich && !!(latest || open || near),
+  const story = useQuery({ queryKey: [path, item.updatedAt], enabled: item.rich && (open || near),
     queryFn: () => api<Publication>(path), staleTime: Infinity, refetchInterval: false, refetchOnWindowFocus: false })
   const content: Publication | undefined = item.rich ? story.data :
     { order: ['title','message','cover','buttons'], message: [item.text], buttons: [] }
   const cover = content?.cover?.src || firstPhoto(content?.message || [])
   const image = cover && <Image unoptimized width={480} height={270} alt="" src={cover}/>
   const time = <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
-  if (latest) return <Link className="latest-story" href={'/news#'+item._id}>
+  if (latest) return <Link ref={observeCard} className="latest-story" href={'/news#'+item._id}>
     {image}{time}<strong>{item.title}</strong><p>{item.text}</p><span className="textlink">Читать подробнее</span>
   </Link>
-  return <article ref={card} className="story" id={item._id}>
+  return <article ref={observeCard} className="story" id={item._id}>
     <button className="story-summary" aria-expanded={open} onClick={()=>toggle(!open)}>
       <span className="story-icon"><Newspaper size={18}/></span>
       <span><span className="story-meta">ХАБ {time}</span>
@@ -74,7 +78,7 @@ export function LatestNews() {
   const item = feed.data?.items[0]
   return <section className="card panel latest-news">
     <div className="between"><h2>Последняя новость</h2><Link className="textlink" href="/news">Все новости</Link></div>
-    {item ? <StoryCard latest item={item}/> : <p className="muted">{feed.error?.message || (feed.data?'Новостей пока нет':'Загрузка…')}</p>}
+    {item ? <StoryCard latest item={item}/> : feed.isLoading ? <SkeletonRows count={1} news /> : <p className="muted">{feed.error?.message || 'Новостей пока нет'}</p>}
   </section>
 }
 
@@ -91,7 +95,7 @@ export function NewsFeed({admin=false}:{admin?:boolean}) {
     <Heading title="Новости" tools={false}>{admin && <Publish news/>}</Heading>
     <section className="card news-feed" data-admin={admin}>
       {items?.map(item=><StoryCard key={item._id} item={item} admin={admin}/>)}
-      {!items?.length && <p className="muted">{feed.error?.message || (feed.data?'Новостей пока нет':'Загрузка…')}</p>}
+      {feed.isLoading ? <SkeletonRows news /> : !items.length && <p className="muted">{feed.error?.message || 'Новостей пока нет'}</p>}
       {feed.hasNextPage && <button className="secondary-button" disabled={feed.isFetching}
         onClick={()=>feed.fetchNextPage()}>{feed.isFetchingNextPage ? 'Загрузка…' : feed.isFetchNextPageError ? 'Повторить' : 'Показать ещё'}</button>}
     </section>

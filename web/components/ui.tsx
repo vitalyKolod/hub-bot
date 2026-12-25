@@ -49,13 +49,4 @@ export function ErrorState({ retry, message }: { retry: () => void; message?: st
     </div>
   )
 }
-export function PageSkeleton() {
-  return (
-    <main className="page space-y-4">
-      <div className="skeleton h-9 w-2/3" />
-      <div className="skeleton h-28" />
-      <div className="skeleton h-44" />
-      <div className="skeleton h-32" />
-    </main>
-  )
-}
+export { PageSkeleton } from './page-skeleton'

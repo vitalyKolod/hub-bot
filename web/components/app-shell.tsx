@@ -1,16 +1,19 @@
 'use client'
+import { ApplyAppearance } from './appearance'
+import { Gestures } from './gestures'
+import { SnowSwitch, Snowfall } from './winter'
 import { useListIntent } from './paged-list'
 import { useCartPreview } from '@/lib/cart'
-import { Login } from './login'
 import { HubError, api } from '@/lib/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ContentCount, Inbox, InboxProvider, PaymentCount, SupportCount } from './inbox'
 import { UserAvatar } from './user-avatar'
-import { CartSheet } from './cart-sheet'
+import dynamic from 'next/dynamic'
 import Link, { useLinkStatus } from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   ArrowLeft,
+  Search,
   ShieldCheck,
   LayoutDashboard,
   House,
@@ -30,6 +33,10 @@ import { cabinetGroups, sidebarGroups, type CabinetItem } from './sidebar'
 import { nav, shortcuts, dockLabel } from './menu-items'
 import { visibleCrmGroups, crmHome, crmGroups, canOpen, crmShortcuts, type CrmItem } from './crm-items'
 
+const QuickSearch = dynamic(() => import('./quick-search'))
+const Login = dynamic(() => import('./login').then(module => module.Login), { loading: () => <PageSkeleton /> })
+const CartSheet = dynamic(() => import('./cart-sheet').then(module => module.CartSheet))
+
 function isCrmPage(path: string, href: string) {
   return path === href || (href !== '/admin' && path.startsWith(href + '/'))
 }
@@ -37,7 +44,7 @@ function isCrmPage(path: string, href: string) {
 function Brand({ crm = false }: { crm?: boolean }) {
   const content = (
     <>
-      <Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized />
+      <b className="brand-mark"><Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized /></b>
       <span>ХАБ</span>
     </>
   )
@@ -235,9 +242,9 @@ export function CartLink() {
   const count = disabled ? 0 : team.cart.length
   return (
     <button disabled={disabled} title={disabled ? 'Корзина доступна администратору команды' : undefined}
-      onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
+      data-cart-target onClick={openCart} aria-haspopup="dialog" className="cart-link" aria-label="Корзина">
       <ShoppingCart size={21} />
-      {!!count && <b>{count}</b>}
+      {!!count && <b key={count}>{count}</b>}
     </button>
   )
 }
@@ -254,12 +261,20 @@ function MissingPage() {
   </main>
 }
 function AuthenticatedShell({ children }: { children: React.ReactNode }) {
+  const client = useQueryClient()
   const path = usePathname()
   const me = useQuery({
     queryKey: ['/api/me'],
     queryFn: async () => {
       try {
-        return await api<User>('/api/me')
+        const profile = api<User>('/api/me')
+        // Start the home data alongside the profile. Cabinet shares the in-flight query.
+        if (path === '/' && !client.getQueryData(['/api/me'])) {
+          void client.prefetchQuery({
+            queryKey: ['/api/teams'], queryFn: () => api<Team[]>('/api/teams'), retry: false, staleTime: 3000,
+          })
+        }
+        return await profile
       } catch (error) {
         if (error instanceof HubError && error.status === 403 && !error.botUrl)
           return { restricted: true as const }
@@ -314,11 +329,31 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
       const path = '/api/news?limit=1'
       void client.prefetchQuery({ queryKey: [path], queryFn: () => api(path), staleTime: 3000 })
     }
-    if (!crm && pathname !== '/news') void client.prefetchQuery(productQuery)
+    if (crm || pathname === '/news') return
+    if (pathname !== '/') {
+      void client.prefetchQuery(productQuery)
+      return
+    }
+    const timer = window.setTimeout(() => void client.prefetchQuery(productQuery), 1200)
+    return () => clearTimeout(timer)
   }, [client, crm, pathname])
   const [id, select] = useState(''),
     [menu, setMenu] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const searchButton = <button type="button" className="icon-btn search-launch" aria-label="Поиск по ХАБу"
+    title="Поиск по ХАБу (Ctrl / ⌘ + K)" onClick={() => setSearchOpen(true)}><Search size={18}/></button>
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyK' || e.altKey || e.repeat) return
+      if (document.querySelector('[role=dialog], [role=alertdialog]')) return
+      e.preventDefault()
+      setSearchOpen(true)
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [])
   const [cartPath, setCartPath] = useState<string | null>(null)
+  const [cartMounted, mountCart] = useState(false)
   const trigger = useRef<HTMLElement | null>(null)
   const router = useRouter()
   const restricted = crm && crmGroups.some(group => group.items.some(([href, , , permission]) =>
@@ -345,6 +380,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
   }, [pathname, router, menu])
   if (cartPath && cartPath !== pathname) setCartPath(null)
   function openCart() {
+    mountCart(true)
     trigger.current = document.activeElement as HTMLElement | null
     setCartPath(pathname)
   }
@@ -357,8 +393,13 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
   return (
     <Workspace.Provider value={{ me: user, teams: teams.data || [], team, select, openCart, busyProducts }}>
       <InboxProvider ready={!!teams.data}>
+        <ApplyAppearance />
+        <Gestures />
+        {searchOpen && <QuickSearch close={() => setSearchOpen(false)} />}
+        <Snowfall />
         <aside className="rail">
           <Brand crm={crm} />
+          {searchButton}
           <Account crm={crm} />
           <Navigation />
         </aside>
@@ -366,7 +407,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           {crm ? <Link className="cabinet-return" href="/"><ArrowLeft size={17} />В кабинет</Link> : <Brand />}
           <div className="toolbar">
             {(pathname === '/catalog' || pathname.startsWith('/catalog/') || pathname === '/cart') && <TeamSelect />}
-            <Inbox />
+            {searchButton}<SnowSwitch /><Inbox />
             <CartLink />
           </div>
         </header>
@@ -393,7 +434,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           )}
         </div>
         <Navigation mobile open={() => setMenu(true)} />
-        {!crm && team?.viewerRole === 'owner' && (
+        {!crm && team?.viewerRole === 'owner' && (cartMounted || pathname === '/cart') && (
           <CartSheet
             key={team.id}
             team={team}

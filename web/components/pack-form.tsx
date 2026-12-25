@@ -11,6 +11,13 @@ import { orderedLinks } from '@/lib/pack-links'
 import { useToast } from './toast'
 import { Media, type Library, type Pack, type PackLink } from './content-library'
 
+const firstCategories = ['Motion Backgrounds', 'Motion Titles', 'Still Backgrounds', 'Still Titles',
+  'Pro Layers', 'Pro Titles', 'Countdown Timers']
+
+function categoryOrder(tags: string[]) {
+  return [...firstCategories.filter(tag => tags.includes(tag)), ...tags.filter(tag => !firstCategories.includes(tag))]
+}
+
 const base = '/api/admin/library'
 type RecordId = { id: string; version: string }
 type Props = { source?: { product: string; url: string; topic: string }; previewUrl?: string; data: Library; pack?: Pack; done?: (draft: boolean) => void }
@@ -249,7 +256,7 @@ function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & {
         <fieldset><legend data-needed={!!errors.group}>Группа</legend><div className="pack-chips">{data.groups.map(g =>
           <button key={g.product} aria-pressed={product === g.product} onClick={() => choose(g.product)}>{packProductIcon(g.product)}{g.name}</button>)}</div></fieldset>
         <label data-needed={!!errors.title}>Название<Input aria-invalid={!!errors.title} value={title} onChange={e => name(e.target.value)} placeholder="Название пака" maxLength={100}/></label>
-        <fieldset className="pack-categories"><legend data-needed={!!errors.tags}>Категории</legend><div className="pack-chips">{data.categories.map(tag =>
+        <fieldset className="pack-categories"><legend data-needed={!!errors.tags}>Категории</legend><div className="pack-chips">{categoryOrder(data.categories).map(tag =>
           <button key={tag} aria-pressed={tags.includes(tag)} onClick={() => setTags(tags.includes(tag) ? tags.filter(t => t !== tag) : [...tags,tag])}>{packCategoryIcon(tag)}{tag}</button>)}</div></fieldset>
         <fieldset><legend data-needed={!!errors.links}>Ссылки</legend>
           <div className="pack-default-links">{links.slice(0,2).map((link,i) =>

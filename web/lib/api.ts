@@ -24,3 +24,15 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     )
   return body.data
 }
+
+export async function fetchFile(path: string, token?: string, signal?: AbortSignal) {
+  const response = await fetch(path, {
+    headers: { authorization: authHeader(), 'content-type': 'application/json' },
+    method: token ? 'POST' : 'GET',
+    body: token ? JSON.stringify({ token }) : undefined,
+    signal,
+    cache: 'no-store',
+  })
+  if (!response.ok) throw new Error('Не удалось загрузить файл')
+  return response.blob()
+}

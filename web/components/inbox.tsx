@@ -1,9 +1,10 @@
 'use client'
-import { InvitationDialog, type Invitation } from './team-invitations'
+import dynamic from 'next/dynamic'
+import type { Invitation } from './team-invitations'
 import { DeviceNotices } from './device-notices'
 import Link from 'next/link'
 import { Headphones, FolderCheck, UsersRound, UserRoundPlus, PartyPopper, Bell, CheckCheck, Megaphone, ReceiptText } from 'lucide-react'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ProductLogo } from './subscription-card'
 import { NoticeDialog, type CardNotice } from './notice-card'
 import { usePathname, useRouter } from 'next/navigation'
@@ -14,6 +15,8 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { UserAvatar } from './user-avatar'
 import { paymentIcons } from './payment-status'
 import { ErrorState } from './ui'
+const InvitationDialog = dynamic(() => import('./team-invitations').then(module => module.InvitationDialog))
+
 type Notice = Partial<Invitation> & CardNotice & {
   id: string
   senderId?: number
@@ -50,6 +53,32 @@ const Target = createContext<NoticeTarget | undefined>(undefined)
 export function useNoticeTarget() {
   return useContext(Target)
 }
+function LiveNotice({ feed }: { feed: Feed }) {
+  const last = useRef(feed)
+  const [active, setActive] = useState<Notice>()
+  useEffect(() => {
+    const seen = new Set(last.current.items.map(item => item.id))
+    last.current = feed
+    const fresh = feed.items.find(item => item.unread && !seen.has(item.id))
+    if (!fresh || document.hidden || document.querySelector('[role=dialog], [role=alertdialog]')) return
+    const timer = window.setTimeout(() => setActive(fresh), 0)
+    return () => window.clearTimeout(timer)
+  }, [feed])
+  useEffect(() => {
+    if (!active) return
+    const timeout = window.setTimeout(() => setActive(undefined), 4500)
+    return () => window.clearTimeout(timeout)
+  }, [active])
+  if (!active || !feed.items.some(row => row.id === active.id && row.unread)) return null
+  return <div key={active.id} className="live-notice" role="status">
+    <button onClick={() => {
+      setActive(undefined)
+      const bell = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-inbox]')).find(el => el.offsetWidth)
+      bell?.click()
+    }}><Bell size={18}/><span>{active.title}</span></button>
+  </div>
+}
+
 export function InboxProvider({ children, ready }: { children: ReactNode; ready: boolean }) {
   const path = useFeedPath()
   const pathname = usePathname()
@@ -141,6 +170,7 @@ export function InboxProvider({ children, ready }: { children: ReactNode; ready:
         <OpenInvitation.Provider value={choose}>{children}</OpenInvitation.Provider>
       </OpenCard.Provider>
     </Target.Provider>
+    {feed.data && !card && !current && <LiveNotice key={path} feed={feed.data} />}
     {ready && feed.data && pathname === '/' && !card && !current &&
       <DeviceNotices key={me.telegramId} promptFor={me.telegramId}/>}
     {card ? <NoticeDialog item={card === 'welcome' ? undefined : card} close={close} go={go} /> :
@@ -268,7 +298,7 @@ export function Inbox() {
   const readable = rows.some(i => i.unread && !i.inviteCode)
   return (
     <Dialog open={open} onOpenChange={set}>
-      <DialogTrigger className="cart-link" aria-label="Уведомления">
+      <DialogTrigger data-inbox="" className="cart-link" aria-label="Уведомления">
         <Bell size={20} />
         {n > 0 && <b>{n}</b>}
       </DialogTrigger>

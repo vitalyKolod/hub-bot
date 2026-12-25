@@ -86,6 +86,24 @@ export async function paymentRows(access: ResolvedAdminAccess) {
     teamName: names.get(p.teamId),
   }))
 }
+async function legacyWebVisits(missing: number[]) {
+  // Older visits predate firstWebVisitAt. Only use evidence from authenticated cabinet actions.
+  const [sessions, activity] = missing.length ? await Promise.all([
+    browserSessionUsers(missing),
+    UserModel.distinct('telegramId', {
+      telegramId: { $in: missing },
+      $or: [
+        ...['sidebar', 'crmSidebar', 'shortcuts', 'crmShortcuts', 'completedLessons', 'favoritePacks']
+          .map(field => ({ [field + '.0']: { $exists: true } })),
+        { 'featureVotes.library': { $type: 'bool' } },
+        { 'featureVotes.learning': { $type: 'bool' } },
+        { 'featureVotes.forum': { $type: 'bool' } },
+      ],
+    }),
+  ]) : [[], []]
+  return new Set([...sessions, ...activity])
+}
+
 export async function directory(access: ResolvedAdminAccess, params: URLSearchParams) {
   const kind = params.get('kind'),
     page = Math.max(0, Math.min(100000, Number.parseInt(params.get('page') || '0', 10) || 0))
@@ -126,22 +144,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
       UserModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select(profile + ' firstWebVisitAt').lean(),
       UserModel.countDocuments(query),
     ])
-    // Older visits predate firstWebVisitAt. Only use evidence from authenticated cabinet actions.
-    const missing = items.filter(user => !user.firstWebVisitAt).map(user => user.telegramId)
-    const [sessions, activity] = missing.length ? await Promise.all([
-      browserSessionUsers(missing),
-      UserModel.distinct('telegramId', {
-        telegramId: { $in: missing },
-        $or: [
-          ...['sidebar', 'crmSidebar', 'shortcuts', 'crmShortcuts', 'completedLessons', 'favoritePacks']
-            .map(field => ({ [field + '.0']: { $exists: true } })),
-          { 'featureVotes.library': { $type: 'bool' } },
-          { 'featureVotes.learning': { $type: 'bool' } },
-          { 'featureVotes.forum': { $type: 'bool' } },
-        ],
-      }),
-    ]) : [[], []]
-    const visited = new Set([...sessions, ...activity])
+    const visited = await legacyWebVisits(items.filter(user => !user.firstWebVisitAt).map(user => user.telegramId))
     return {
       items: items.map(user => ({ ...user, hasWebVisit: !!user.firstWebVisitAt || visited.has(user.telegramId) })),
       total, size,
@@ -275,18 +278,24 @@ async function supportTeams(userId: number) {
   }))
 }
 
+async function hasWebVisit(telegramId: number) {
+  if (await UserModel.exists({ telegramId, firstWebVisitAt: { $type: 'date' } })) return true
+  return (await legacyWebVisits([telegramId])).has(telegramId)
+}
+
 export async function supportContext(ticketId: string, permissions: readonly AdminPermission[]) {
   const filter = await earlierTickets(ticketId, permissions)
   const { userId } = filter
-  const [previous, historyCount, teams, payments] = await Promise.all([
+  const [previous, historyCount, teams, payments, visited] = await Promise.all([
     previousTicket(filter),
     SupportTicketModel.countDocuments(filter),
     supportTeams(userId),
     PaymentModel.find({ userId, status: 'accepted' }).sort({ acceptedAt: -1 }).limit(3)
       .select('productId amount currency acceptedAt createdAt operation').lean(),
+    hasWebVisit(userId),
   ])
   return {
-    previous, historyCount, teams,
+    previous, historyCount, teams, hasWebVisit: visited,
     purchases: payments.map(p => ({
       id: String(p._id), productId: p.productId, productName: getProduct(p.productId)?.name || p.productId,
       amount: p.amount, currency: p.currency, date: p.acceptedAt || p.createdAt, renewal: p.operation === 'renewal',

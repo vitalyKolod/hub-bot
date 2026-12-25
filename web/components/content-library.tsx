@@ -1,4 +1,5 @@
 'use client'
+import { expandCard, useGridMotion } from './hub-motion'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { orderedLinks } from '@/lib/pack-links'
@@ -51,27 +52,71 @@ function StillFrame({ src, fail }: { src: string; fail: (value: boolean) => void
 
 const mobileFeed = '(max-width: 760px), (pointer: coarse), (hover: none)'
 
-// Keep recent blobs only for this mounted library. Revoke DOM URLs as cards unmount.
-const PreviewCache = createContext<Map<string, Blob> | null>(null)
-
-// Large originals can exceed the web proxy response limit. Only active cards request motion.
-async function fetchPreview(path: string, signal: AbortSignal) {
-  const parts: Blob[] = []
+async function previewPart(path: string, part: number, signal: AbortSignal) {
   const url = new URL(path, window.location.origin)
-  const segmented = url.pathname.endsWith('/preview')
+  if (url.pathname.endsWith('/preview')) url.searchParams.set('part', String(part))
+  const response = await fetch(url, { signal, cache: 'no-store', headers: { authorization: authHeader() } })
+  if (!response.ok) throw new Error('Не удалось получить обложку')
+  return { blob: await response.blob(), more: response.headers.get('x-hub-more') === '1' }
+}
+
+// Keep one speculative first chunk (at most 3 MiB) alongside the library's LRU.
+class LibraryCache extends Map<string, Blob> {
+  hint?: { path: string; controller: AbortController; result: ReturnType<typeof previewPart> }
+}
+const PreviewCache = createContext<LibraryCache | null>(null)
+
+function useMotionHint(cache: LibraryCache) {
+  useEffect(() => {
+    const fine = window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    let frame = 0
+    function predict(e: PointerEvent) {
+      if (frame || e.pointerType !== 'mouse' || !fine.matches || connection?.saveData ||
+          /2g|3g/.test(connection?.effectiveType ?? '') || e.buttons) return
+      const { movementX: dx, movementY: dy, clientX: x, clientY: y } = e
+      const speed = Math.hypot(dx, dy)
+      if (speed < 2) return
+      const ahead = Math.min(7, 85 / speed)
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        const tile = document.elementFromPoint(x + dx * ahead, y + dy * ahead)?.closest<HTMLElement>('[data-motion-path]')
+        const path = tile?.dataset.motionPath
+        if (!path || !/^\/api\/(admin\/)?library\/[a-f0-9]{24}\/preview\?v=/.test(path) ||
+            tile?.matches(':hover') || cache.has(path) || cache.hint?.path === path) return
+        cache.hint?.controller.abort()
+        const controller = new AbortController()
+        const result = previewPart(path, 0, controller.signal)
+        cache.hint = { path, controller, result }
+        void result.catch(() => { if (cache.hint?.result === result) cache.hint = undefined })
+      })
+    }
+    window.addEventListener('pointermove', predict, { passive: true })
+    return () => {
+      window.removeEventListener('pointermove', predict)
+      cancelAnimationFrame(frame)
+      cache.hint?.controller.abort()
+      cache.hint = undefined
+    }
+  }, [cache])
+}
+
+async function fetchPreview(cache: LibraryCache | null, path: string, signal: AbortSignal) {
+  const parts: Blob[] = []
+  const hint = cache?.hint
+  if (cache && hint?.path === path) cache.hint = undefined
   for (let part = 0; part < 17; part++) {
-    if (segmented) url.searchParams.set('part', String(part))
-    const response = await fetch(url, { signal, cache: 'no-store', headers: { authorization: authHeader() } })
-    if (!response.ok) throw new Error('Не удалось получить обложку')
-    parts.push(await response.blob())
-    if (response.headers.get('x-hub-more') !== '1')
-      return parts.length === 1 ? parts[0] : new Blob(parts, { type: parts[0].type })
+    signal.throwIfAborted()
+    const { blob, more } = await (part === 0 && hint?.path === path
+      ? hint.result : previewPart(path, part, signal))
+    parts.push(blob)
+    if (!more) return parts.length === 1 ? parts[0] : new Blob(parts, { type: parts[0].type })
   }
   throw new Error('Превью слишком большое')
 }
 
-async function loadBlob(cache: Map<string, Blob> | null, path: string, signal: AbortSignal) {
-  const blob = cache?.get(path) ?? await fetchPreview(path, signal)
+async function loadBlob(cache: LibraryCache | null, path: string, signal: AbortSignal) {
+  const blob = cache?.get(path) ?? await fetchPreview(cache, path, signal)
   const limit = 24 * 1024 * 1024
   if (cache && !signal.aborted && blob.size <= limit) {
     cache.delete(path)
@@ -94,13 +139,9 @@ function MotionLayer({ path, mime }: { path: string; mime: string }) {
   const [shown, show] = useState(false)
   const motion = useQuery({
     queryKey: ['pack-motion', path],
-    queryFn: async ({ signal }) => {
-      if (!cache?.has(path)) {
-        await new Promise(resolve => setTimeout(resolve, 100))
-        signal.throwIfAborted()
-      }
-      return loadBlob(cache, path, signal)
-    },
+    initialData: () => cache?.get(path),
+    staleTime: Infinity,
+    queryFn: ({ signal }) => loadBlob(cache, path, signal),
     refetchInterval: false, refetchOnWindowFocus: false, gcTime: 0, retry: 1,
   })
   useEffect(() => {
@@ -277,7 +318,7 @@ function PackDetails({ pack, product, preview, previewUrl, admin, bookmark }: {
   bookmark?: ReactNode
   pack: Pack; product: string; preview: string; previewUrl?: string; admin: boolean
 }) {
-  return <DialogContent className="pack-dialog pack-info" data-admin={admin} aria-describedby={undefined}>
+  return <DialogContent onOpenAutoFocus={expandCard} className="pack-dialog pack-info" data-admin={admin} aria-describedby={undefined}>
     <div className="pack-detail-cover">
       <Media poster={pack.poster} path={preview} mime={pack.mime} ready={previewUrl} first />
       {bookmark}
@@ -329,7 +370,7 @@ function useCenteredPreview(enabled: boolean, pages: Library[] | undefined) {
         select('')
         return
       }
-      timer = window.setTimeout(choose, 140)
+      timer = window.setTimeout(choose, 85)
     }
     const observer = new IntersectionObserver(entries => {
       for (const entry of entries) {
@@ -388,6 +429,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
     onError: error => toast(error.message),
   })
   const preview = path + '/' + pack.id + '/preview?v=' + encodeURIComponent(pack.mediaKey)
+  const hint = pack.poster && /^(video\/|image\/(gif|webp))/.test(pack.mime) ? preview : undefined
   const active = admin ? pack.published : pack.favorite
   const label = admin ? active ? 'Скрыть' : 'Опубликовать' : active ? 'Убрать из избранного' : 'В избранное'
   const Mark = admin ? active ? Eye : EyeOff : Bookmark
@@ -398,7 +440,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
   if (directClose) return <Dialog open onOpenChange={open => { if (!open) directClose() }}>
     <PackDetails bookmark={bookmark} pack={pack} product={product} preview={preview} admin={false}/>
   </Dialog>
-  if (!admin) return <article className="pack-card pack-tile card" data-pack-id={pack.id}
+  if (!admin) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-motion-path={hint}
     onMouseEnter={() => setHovered(
       window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches)}
     onMouseLeave={() => setHovered(false)}>
@@ -422,7 +464,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
     <PackQuickDownload pack={pack} />
     {bookmark}
   </article>
-  return <article className="pack-card card">
+  return <article className="pack-card card" data-motion-path={hint}>
     {admin && <PackForm previewUrl={previewUrl} data={data} pack={pack} done={done}/>}
     <Dialog>
       <DialogTrigger disabled={pack.draft} className="pack-open" aria-label={'Открыть ' + pack.title}>
@@ -492,7 +534,8 @@ export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focu
 
 function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) {
   const router = useRouter()
-  const [cache] = useState(() => new Map<string, Blob>())
+  const [cache] = useState(() => new LibraryCache())
+  useMotionHint(cache)
   const closeFocus = () => router.replace('/library', { scroll: false })
   const focused = useQuery({
     queryKey: ['/api/library', 'pack', focus], enabled: !!focus && !admin,
@@ -523,7 +566,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     queryFn: ({ pageParam, signal }) => api<Library>(path + '?' + params + '&page=' + pageParam, { signal }),
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
     placeholderData: keepPreviousData,
-    staleTime: 0,
+    staleTime: 3000,
     refetchInterval: 60000,
   })
   const { isLoading, error, refetch } = admin ? studio : feed
@@ -531,6 +574,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const [details, setDetails] = useState('')
   const modalOpen = !!focus || !!details && feed.data?.pages.some(page => page.packs.some(p => p.id === details))
   const { grid, centered } = useCenteredPreview(!admin && !modalOpen && view !== 'requests', feed.data?.pages)
+  const animateGrid = useGridMotion(grid)
   const end = useRef<HTMLButtonElement>(null)
   const { hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = feed
   useEffect(() => {
@@ -619,7 +663,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
         only && !query && product === 'all' && category === 'all' ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
         description={!(data.total ?? data.packs.length) ? 'Здесь появятся материалы из подключённых коллекций.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
-        : <div ref={grid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
+        : <div ref={animateGrid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
           <PackCard autoplay={pack.id === centered} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
       {!admin && hasNextPage && <button className="secondary-button pack-more" ref={end} disabled={isFetching}
         onClick={() => void fetchNextPage({ cancelRefetch: false })}>

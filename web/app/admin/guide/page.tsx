@@ -130,7 +130,7 @@ function LoadEditor({ slug, close }: { slug: string; close: () => void }) {
   if (slug && (query.isLoading || !article || query.isError))
     return <DialogContent className="letter-mini" aria-describedby={undefined}>
       <DialogTitle>Инструкция</DialogTitle>
-      {query.isLoading ? <PageSkeleton /> : <ErrorState retry={query.refetch} message="Не удалось загрузить статью" />}
+      {query.isLoading ? <PageSkeleton rows /> : <ErrorState retry={query.refetch} message="Не удалось загрузить статью" />}
     </DialogContent>
   return <Editor initial={article ?? blank} close={close} />
 }

@@ -1,3 +1,5 @@
+import { SnowSwitch } from './winter'
+import { expandCard, RollingValue } from './hub-motion'
 import { UserAvatar } from './user-avatar'
 import { Inbox } from './inbox'
 import { ArrowLeft } from 'lucide-react'
@@ -15,8 +17,10 @@ import { useHub, date, count } from '@/lib/data'
 import type { Subscription } from '@/lib/types'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { StatusBadge } from './status-badge'
-import { SubscriptionInfo } from './product-info'
+import dynamic from 'next/dynamic'
 import { TeamSelect, CartLink } from './app-shell'
+const SubscriptionInfo = dynamic(() => import('./product-info').then(module => module.SubscriptionInfo))
+
 export function Heading({
   title,
   back,
@@ -36,7 +40,7 @@ export function Heading({
         <div className="tools">
           {tools && <TeamSelect />}
           <div className="desktop-tools toolbar">
-            <Inbox />
+            <SnowSwitch /><Inbox />
             <CartLink />
           </div>
         </div>
@@ -108,7 +112,7 @@ export function Hero() {
                   scope={'/api/teams/' + team.id + '/members/' + m.telegramId + '/avatar'} />
               ))}
             </div>
-            {count(team.membersCount, ['участник', 'участника', 'участников'])}
+            <RollingValue text={count(team.membersCount, ['участник', 'участника', 'участников'])}/>
           </div>
         ) : (
           <p className="muted">Создай команду или присоединись по приглашению.</p>
@@ -143,7 +147,7 @@ function SubscriptionCard({ subscription: s, label }: { subscription: Subscripti
           </>
         )}
       </DialogTrigger>
-      <DialogContent className="subscription-modal" aria-describedby={undefined}>
+      <DialogContent onOpenAutoFocus={expandCard} className="subscription-modal" aria-describedby={undefined}>
         <DialogTitle>{s.productName}</DialogTitle>
         <SubscriptionInfo id={s.productId} />
       </DialogContent>

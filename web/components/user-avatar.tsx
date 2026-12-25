@@ -3,7 +3,7 @@ import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { initials, useHub } from '@/lib/data'
-import { fetchFile } from './flow'
+import { fetchFile } from '@/lib/api'
 
 // Leave network capacity for navigation and support while a directory page loads.
 const queue: Array<() => void> = []

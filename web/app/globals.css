@@ -44,6 +44,31 @@
   --pad: 26px;
   --gap: 18px;
 }
+/* Keep native scrolling, including system overlay bars on touch screens. */
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  :root { --scroll-accent: var(--accent); }
+  :root:has(.rail .crm-links) { --scroll-accent: #ff626b; }
+
+  @supports selector(::-webkit-scrollbar) {
+    /* Component-level thin bars otherwise suppress the native pseudo-elements. */
+    * { scrollbar-width: auto !important; }
+    ::-webkit-scrollbar { width: 10px; height: 10px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb {
+      border: 2px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--scroll-accent) 28%, #626265) padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background-color: color-mix(in srgb, var(--scroll-accent) 78%, #fff);
+    }
+    ::-webkit-scrollbar-thumb:active { background-color: var(--scroll-accent); }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    * { scrollbar-width: thin; }
+    :root { scrollbar-color: color-mix(in srgb, var(--scroll-accent) 42%, #626265) transparent; }
+  }
+}
 html {
   background: #0b0b0b;
   scroll-padding-top: 80px;
@@ -245,7 +270,6 @@ dialog.drawer:not([open]) {
   margin: 0 auto;
   max-width: 1230px;
   padding: 40px 4.5% 72px;
-  animation: enter 0.29s ease-out;
 }
 .page.home-page {
   min-height: 100dvh;
@@ -1459,7 +1483,9 @@ body:has(dialog[open]) {
   background: #151515;
   gap: 14px;
 }
-.showcase .product:before,
+.showcase .product {
+  background-image: radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--tint) 10%, transparent), transparent 66%);
+}
 .product-detail:before {
   content: '';
   position: absolute;
@@ -1500,7 +1526,7 @@ body:has(dialog[open]) {
 .showcase .product strong {
   font: 400 17px Days;
 }
-.showcase .product .between:last-child {
+.showcase .product .product-foot {
   padding-top: 14px;
   border-top: 1px solid #ffffff12;
 }
@@ -1630,7 +1656,7 @@ body:has(dialog[open]) {
   .product:has(.quick-cart) :is(h2, p) {
     padding-right: 46px;
   }
-  .showcase .product .between:last-child {
+  .showcase .product .product-foot {
     grid-column: 1/-1;
     margin-top: 8px;
     padding-top: 10px;
@@ -2291,8 +2317,8 @@ body:has(dialog[open]) {
 .identity svg {
   color: var(--accent);
 }
-.identity .web-visit { color: #34d399; }
-.identity .bot-visit { color: var(--muted); }
+:is(.identity, .client-name) .web-visit { color: #34d399; }
+:is(.identity, .client-name) .bot-visit { color: var(--muted); }
 .identity .avatar,
 .ticket-initials {
   background: #302219;

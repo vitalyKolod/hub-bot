@@ -407,7 +407,7 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
         </div>
         {pagination}
         {tickets.error ? <ErrorState message={tickets.error.message} retry={tickets.refetch} /> :
-          !tickets.data ? <PageSkeleton /> : !list.length ? (
+          !tickets.data ? <PageSkeleton rows /> : !list.length ? (
           <p className="muted mt-4">{q || category !== 'all' || status !== 'all' ? 'По этим фильтрам обращений нет.' : 'Обращений пока нет.'}</p>
         ) : (
           <div className="rows ticket-list">
@@ -635,6 +635,23 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
   }
   const messages = query.data?.messages || []
   const own = admin ? 'admin' : 'user'
+  const lastSeen = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const rows = query.data?.messages
+    if (!rows) return
+    const previous = lastSeen.current
+    lastSeen.current = rows.at(-1)?.id ?? ''
+    if (previous === null || previous === lastSeen.current || !stick.current || document.documentElement.dataset.motion === 'off' ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const start = previous ? rows.findIndex(row => row.id === previous) + 1 : 0
+    if (previous && !start) return
+    for (const row of rows.slice(Math.max(start, rows.length - 4))) {
+      if (row.senderType === 'system') continue
+      document.getElementById('msg-' + row.id)?.animate([
+        { opacity: .25, translate: '0 10px' }, { opacity: 1, translate: '0 0' },
+      ], { duration: 250, easing: 'cubic-bezier(.22,.72,.18,1)' })
+    }
+  }, [query.data?.messages])
   const byId = new Map(messages.map((m) => [m.id, m]))
   useEffect(() => {
     const box = list.current

@@ -1,3 +1,4 @@
+import { WebVisitIcon } from './web-visit-icon'
 import { TelegramContact } from '@/components/telegram-contact'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
@@ -12,6 +13,7 @@ import { UserAvatar } from './user-avatar'
 import { ProductIcon, ProductLogo } from './subscription-card'
 
 type Context = {
+  hasWebVisit: boolean
   historyCount: number
   previous: (Conversation & { preview?: string }) | null
   teams?: {
@@ -27,7 +29,7 @@ const day = (value: string) => new Date(value).toLocaleDateString('ru-RU')
 
 type Topic = (ticket: Conversation) => string
 
-function ClientName({ name, children }: { name: string; children: React.ReactNode }) {
+function ClientName({ name, visited, children }: { name: string; visited?: boolean; children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   function cancel() {
@@ -42,7 +44,7 @@ function ClientName({ name, children }: { name: string; children: React.ReactNod
           timer.current = window.setTimeout(() => setOpen(true), 500)
       }}
       onPointerLeave={cancel} onPointerDown={cancel}>
-      {name}
+      {name}{visited !== undefined && <> <WebVisitIcon visited={visited} /></>}
     </DialogTrigger>
     <DialogContent className="client-modal" aria-describedby={undefined}>
       <DialogTitle>Профиль клиента</DialogTitle>
@@ -122,7 +124,7 @@ export function SupportClient({ ticket, topic }: { ticket: Conversation; topic: 
           <UserAvatar scope={'/api' + path + '/avatars/' + ticket.userId} id={person.telegramId} name={person.fio || person.username} />
           <div className="client-details">
             <div className="client-title">
-              <ClientName name={person.fio || person.username || 'Пользователь ХАБ'}>
+              <ClientName visited={data?.hasWebVisit} name={person.fio || person.username || 'Пользователь ХАБ'}>
                 {me.permissions.includes('users.edit') ? <FlowButton inline context={from} entry="userCard" label="Профиль" teamId={String(ticket.userId)} /> :
                   <div className="stack">
                     <strong>{person.fio || person.username || 'Пользователь ХАБ'}</strong>
