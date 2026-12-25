@@ -2,7 +2,7 @@
 
 import { useLayoutEffect } from 'react'
 import { useAppearancePreference } from './appearance-storage'
-import { Check, Palette } from 'lucide-react'
+import { Check, Palette, RotateCcw } from 'lucide-react'
 import { SnowSwitch, seasons, seasonNames, useSeason } from './winter'
 
 const colors: Record<string, string> = {
@@ -75,6 +75,9 @@ function ColorPicker({ label, value, change }: {
 export function Appearance() {
   const { settings, crm, save } = useSettings()
   const { season, automatic, enabled, select } = useSeason()
+  const isDefault = enabled && automatic && settings.color === (crm ? 'coral' : defaults.color) &&
+    settings.background === defaults.background && !settings.tint && settings.motion === defaults.motion &&
+    settings.density === defaults.density
   function change(key: keyof typeof defaults, value: string) {
     save(Object.values({ ...settings, [key]: value }).join(','))
   }
@@ -112,5 +115,9 @@ export function Appearance() {
     </label>
     {enabled && (settings.motion === 'full' ? choices('density', 'Интенсивность эффекта') :
       <p className="muted text-sm">Для движения включи полные анимации.</p>)}
+    <button className="secondary-button reset-theme" type="button" disabled={isDefault}
+      onClick={() => { save(''); select('auto') }}>
+      <RotateCcw size={15}/>Сбросить оформление
+    </button>
   </section>
 }

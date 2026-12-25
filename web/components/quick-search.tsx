@@ -12,7 +12,26 @@ import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import type { Team } from '@/lib/types'
 import type { Library } from './content-library'
 
-const normalize = (s: string) => s.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, '')
+const normalize = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim().replace(/\s+/g, ' ')
+const en = "qwertyuiop[]asdfghjkl;'zxcvbnm,."
+const ru = 'йцукенгшщзхъфывапролджэячсмитьбю'
+
+function searchTerms(text: string) {
+  const query = normalize(text)
+  if (!query) return []
+  const [from, to] = /[а-я]/.test(query) ? [ru, en] : [en, ru]
+  const alternate = Array.from(query, letter => to[from.indexOf(letter)] ?? letter).join('')
+  return [...new Set([query, alternate])].map(variant => variant.split(' '))
+}
+
+const aliases: Record<string, string> = {
+  '/library': 'паки избранное загрузка недавние видео футажи',
+  '/payments': 'оплата чеки покупки',
+  '/support': 'помощь написать обращение связаться',
+  '/subscriptions': 'продление доступ',
+  '/catalog': 'купить цены тарифы',
+  '/profile': 'оформление настройки тема цвет фон снег',
+}
 
 const sections = new Map<string, typeof Search>(nav.map(([url, , icon]) => [url, icon]))
 sections.set('/profile', UserRound)
@@ -46,14 +65,17 @@ export default function QuickSearch({ close }: { close: () => void }) {
     staleTime: 0, gcTime: 0, retry: false, refetchInterval: false,
   })
   const results: { title: string; href: string; type: Kind }[] = []
-  const query = normalize(text)
+  const terms = searchTerms(text)
   function add(type: Kind, title: string, href: string, description = '') {
-    if (normalize(title + ' ' + description).includes(query)) results.push({ type, title, href })
+    const haystack = normalize([title, description, aliases[href]].join(' '))
+    const compact = haystack.replaceAll(' ', '')
+    if (!text || terms.some(words => words.every(word => compact.includes(word))))
+      results.push({ type, title, href })
   }
   for (const [href, title] of nav) add('Раздел', title, href)
-  if (query) add('Раздел', 'О сервисе', '/about')
-  add('Раздел', 'Профиль', '/profile', 'оформление настройки')
-  if (query) {
+  if (text) add('Раздел', 'О сервисе', '/about')
+  add('Раздел', 'Профиль', '/profile')
+  if (text) {
     for (const t of teams.data ?? []) add('Команда', t.name, '/teams/' + t.id)
     for (const p of products.data ?? []) add('Подписка', p.name, p.id === 'other' ? '/support' : '/catalog/' + p.id)
     if (searchPacks && term === text && !packs.data?.hidden) for (const pack of packs.data?.packs ?? [])
@@ -74,7 +96,7 @@ export default function QuickSearch({ close }: { close: () => void }) {
   }, [text])
   const searching = searchPacks && (term !== text || packs.isFetching)
   return <Dialog open onOpenChange={open => { if (!open) close() }}>
-    <DialogContent className="quick-search" aria-describedby={undefined}>
+    <DialogContent showCloseButton={false} className="quick-search" aria-describedby={undefined}>
       <DialogTitle className="sr-only">Поиск по ХАБу</DialogTitle>
       <div className="quick-field">
         <Search size={21} />
@@ -89,9 +111,10 @@ export default function QuickSearch({ close }: { close: () => void }) {
           highlight(next)
           document.getElementById('quick-' + next)?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
         }} />
-        {value && <button aria-label="Очистить поиск" onClick={() => {
+        <button type="button" aria-label={value ? 'Очистить поиск' : 'Закрыть поиск'} onClick={() => {
+          if (!value) return close()
           setValue(''); highlight(0); input.current?.focus()
-        }}><X size={15}/></button>}
+        }}><X size={18}/></button>
       </div>
       <div className="quick-results" ref={list}>
         {results.map(({ type, title, href }, i) => {

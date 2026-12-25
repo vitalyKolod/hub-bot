@@ -1,3 +1,4 @@
+import { MatchNotice, usePackMatches } from './pack-matches'
 import { useEffect, useRef, useState } from 'react'
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
@@ -197,7 +198,8 @@ function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & {
   const editing = original && !original.draft
   const used = links.filter(l => l.url.trim())
   const errors = issues(!!group, title, hasCover, tags, links, warning)
-  const canPublish = !Object.values(errors).some(Boolean)
+  const check = usePackMatches(used.filter(l => /^(источник|source)$/i.test(l.label.trim()) && valid(l)).map(l => l.url.trim()), title, original?.id)
+  const canPublish = !Object.values(errors).some(Boolean) && !check.matches.length && !check.checking
   const refresh = useRefresh()
   const toast = useToast()
   useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
@@ -297,7 +299,9 @@ function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & {
     </div>
     {save.error && <p role="alert">{save.error instanceof TypeError || (save.error instanceof HubError && !save.error.status)
       ? 'Связь с HUB прервалась. Проверь список паков перед повтором.' : save.error.message}</p>}
-    {!save.isPending && <Readiness errors={errors} editing={editing}/>}
+    {!save.isPending && <MatchNotice check={check} data={data} admin/>}
+    {!save.isPending && !check.matches.length && (check.checking
+      ? <small role="status">Проверяем совпадения…</small> : <Readiness errors={errors} editing={editing}/>)}
     <div className="pack-actions">
       {save.isPending ? <button className="accent-button pack-saving" role="status" disabled>
         <RefreshCw size={16} className="animate-spin"/>{stage}

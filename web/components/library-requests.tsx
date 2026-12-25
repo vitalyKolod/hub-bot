@@ -1,3 +1,4 @@
+import { MatchNotice, usePackMatches } from './pack-matches'
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { useMutation, useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
@@ -45,9 +46,9 @@ export function RequestForm(props: FormProps) {
   const [busy, lock] = useState(false)
   const edit = props.item
   return <Dialog open={open} onOpenChange={v => { if (!busy) toggle(v) }}>
-    <DialogTrigger className={edit ? 'secondary-button' : 'accent-button request-create'}>
+    <DialogTrigger aria-label={edit ? undefined : 'Запрос на загрузку'} className={edit ? 'secondary-button' : 'accent-button request-create'}>
       {edit ? <Pencil size={15}/> : <Plus size={17}/>}
-      {edit ? props.admin ? 'Обработать' : 'Изменить' : 'Запрос на загрузку'}
+      {edit ? props.admin ? 'Обработать' : 'Изменить' : <span>Запрос<span> на загрузку</span></span>}
     </DialogTrigger>
     <DialogContent className="pack-dialog request-dialog" aria-describedby={undefined} showCloseButton={!busy}>
       <RequestEditor {...props} lock={lock} close={() => toggle(false)}/>
@@ -69,6 +70,8 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
   const toast = useToast()
   const client = useQueryClient()
   const { links, invalid, repeats } = useMemo(() => parseRequestLinks(text), [text])
+  const check = usePackMatches(admin || links.length > 50 ? [] : links)
+  const fresh = check.remaining
   const grouped = new Map<string, number>()
   for (const link of links.slice(0, 50)) {
     const id = identify(link, data) ?? service ?? 'unassigned'
@@ -80,7 +83,7 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
   const save = useMutation({
     mutationFn: () => post<{created?: number; available?: number; pending?: number}>((admin ? queue : base) + (initial ? '/' + initial.id : ''), {
       product: service, topic: kind === 'auto' ? '' : kind, version: initial?.version,
-      ...(admin ? { status, reply: note } : { links, note }),
+      ...(admin ? { status, reply: note } : { links: fresh, note }),
     }),
     onMutate: () => lock(true),
     onSuccess: async result => {
@@ -125,6 +128,7 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
           {data.products.find(p => p.id === id)?.name ?? 'Без привязки'} <b>{n}</b></span>)}
         {repeats && <small>Повторы убраны</small>}
       </div> : <small>Вставь до 50 ссылок через пробел или с новой строки. На каждую создадим отдельный запрос.</small>}
+      <MatchNotice check={check} data={data}/>
       <label>Тип материала<Choice label="Тип материала" value={kind} change={select} icon={packTopicIcon}
         options={initial ? labels(choices) : {auto:'Определить автоматически', ...labels(choices)}}/></label>
     </>}
@@ -133,8 +137,11 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
         placeholder={admin ? 'Где найти материалы или что нужно уточнить' : 'Например, нужны PSD с отдельными слоями'}/>
     </label>
     {save.error && <p role="alert">{save.error.message}</p>}
-    <button className="accent-button" disabled={(kind !== 'auto' && !choices.includes(kind)) || (!admin && (!links.length || !!problem)) || save.isPending}
-      onClick={() => save.mutate()}><Send size={16}/>{save.isPending ? 'Сохраняем…' : initial ? 'Сохранить' : links.length > 1 ? 'Отправить ' + count(links.length,['запрос','запроса','запросов']) : 'Отправить запрос'}</button>
+    <button className="accent-button" disabled={(kind !== 'auto' && !choices.includes(kind)) || (!admin && (!fresh.length || !!problem || check.checking)) || save.isPending}
+      onClick={() => save.mutate()}><Send size={16}/>{save.isPending ? 'Сохраняем…' : check.checking ? 'Проверяем ссылки…'
+        : check.matches.length && !fresh.length ? 'Уже в библиотеке'
+        : check.matches.length ? 'Отправить только новые · ' + fresh.length
+        : initial ? 'Сохранить' : links.length > 1 ? 'Отправить ' + count(fresh.length,['запрос','запроса','запросов']) : 'Отправить запрос'}</button>
   </>
 }
 
