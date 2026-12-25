@@ -649,7 +649,11 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const compact = useSyncExternalStore(watchWidth, () => window.innerWidth <= 760, () => false)
   const [layout, setLayout] = useState<boolean>()
   const list = layout ?? compact
-  const layoutSwitch = view !== 'requests' && <LayoutSwitch list={list} change={setLayout}/>
+  const [requestLayout, setRequestLayout] = useState<boolean>()
+  const requestList = requestLayout ?? compact
+  const layoutSwitch = view === 'requests'
+    ? admin && <LayoutSwitch list={requestList} change={setRequestLayout}/>
+    : <LayoutSwitch list={list} change={setLayout}/>
   const summary = useRequestSummary(admin)
   const [filtersOpen, toggleFilters] = useState(false)
   const [popular, sortBySaves] = useState(false)
@@ -772,7 +776,8 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     {admin && !compact && layoutSwitch}
     </div>
     {admin && view === 'draft' && <BufferTools data={data}/>}
-    {view === 'requests' ? <RequestList key={revision} data={data} admin={admin}/>
+    {view === 'requests' ? <RequestList key={revision} data={data} admin={admin}
+      list={requestList} layoutSwitch={compact && layoutSwitch}/>
     : !data.products.length ? <EmptyState title="Нет коллекций"
       description="Здесь появятся новые коллекции."
       action={<Link className="accent-button" href="/catalog">В каталог</Link>} /> : <>
