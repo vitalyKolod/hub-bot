@@ -561,7 +561,13 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 
 .library[data-admin=false] {
   .heading { margin-bottom: 12px; }
-  .heading .request-create { margin-left: auto; }
+  @media (min-width: 981px) {
+    .heading { justify-content: flex-start; align-items: center; gap: 20px; }
+    .heading h1 { font-size: clamp(26px, calc(5vw - 23px), 36px); }
+  }
+  @media (max-width: 980px) {
+    .heading .request-create { margin-left: auto; }
+  }
   .library-navigation { margin-bottom: 10px; }
   .library-navigation .library-tabs { flex: 1; }
   .catalog-filters { display: flex; flex-direction: column; margin-bottom: 16px; }
