@@ -329,7 +329,7 @@ export function Payments({ admin = false, initialFocus = '' }: { admin?: boolean
     <section className="stack">
       <div ref={top} className="scroll-mt-20">
       {focus && <button className="textlink" onClick={() => setFocus('')}>Все платежи</button>}
-      <div className="filters">
+      <div className={admin ? 'filters payment-toolbar' : 'filters'}>
         <SearchBox key={focus} label="Найти платёж" value={term} change={value => { setFocus(''); setTerm(value) }} />
         <Choice
           label="Статус платежа"
@@ -341,9 +341,10 @@ export function Payments({ admin = false, initialFocus = '' }: { admin?: boolean
             return <Icon size={16} aria-hidden />
           }}
         />
+        {admin && pagination}
       </div>
       </div>
-      {pagination}
+      {!admin && pagination}
       {query.error ? <ErrorState retry={query.refetch} message={query.error.message} /> :
         !query.data ? <PageSkeleton rows /> : list.length ? (
         list.map((p) => <PaymentRow key={p.id} p={p} admin={admin}

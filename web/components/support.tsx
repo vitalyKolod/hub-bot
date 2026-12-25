@@ -8,7 +8,7 @@ import Link from 'next/link'
 import { AttachmentDialog, MessageMedia } from './chat-media'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Clock, Smile, ArrowLeft,
+  Clock, Smile, ArrowLeft, Tags, Tag, CircleCheck, MessagesSquare,
   CreditCard,
   KeyRound,
   UsersRound,
@@ -90,6 +90,8 @@ function TopicIcon({ id }: { id: string }) {
   const Icon =
     (
       {
+        all: Tags,
+        uncategorized: Tag,
         payment: CreditCard,
         subscription: KeyRound,
         team: UsersRound,
@@ -396,10 +398,15 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
           <div className="filters ticket-filters mt-5">
             <SearchBox label={admin ? 'Имя, Telegram или тема' : 'Поиск по теме'} value={q} change={set} />
             <Choice label="Тема" value={category} change={chooseCategory}
+              icon={admin ? id => <TopicIcon id={id} /> : undefined}
               options={{ all: 'Все темы', ...labels(topics.data?.categories || {}), uncategorized: 'Без темы' }} />
             <Choice
               value={status}
               label="Статус"
+              icon={admin ? id => {
+                const Icon = id === 'open' ? MessageCircle : id === 'closed' ? CircleCheck : MessagesSquare
+                return <Icon size={17} aria-hidden />
+              } : undefined}
               change={filter}
               options={{ all: 'Все обращения', open: 'Открытые', closed: 'Закрытые' }}
             />
@@ -790,13 +797,15 @@ function ConversationView({ id, admin = false }: { id: string; admin?: boolean }
                     {...(!system && open && canReply ? swipe : {})}
                     onContextMenu={event => {
                       if (system || !open || !canReply || window.getSelection()?.toString() ||
-                        (event.target as Element).closest('a,video,audio,input')) return
+                        !(event.target instanceof Element) || !event.currentTarget.contains(event.target) ||
+                        event.target.closest('a,video,audio,input,.bubble-media')) return
                       event.preventDefault()
                       showPanel(m.id)
                     }}
                     onClick={event => {
                       if (system || !open || !canReply || window.getSelection()?.toString() ||
-                        !(event.target instanceof Element) || event.target.closest('button,a,.bubble-media,[data-slot=popover-content]')) return
+                        !(event.target instanceof Element) || !event.currentTarget.contains(event.target) ||
+                        event.target.closest('button,a,.bubble-media,[data-slot=popover-content]')) return
                       showPanel(panel === m.id ? '' : m.id)
                     }}
                     data-joined={joined || undefined}

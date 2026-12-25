@@ -3,6 +3,7 @@
 // Подключение — см. WIRING.md (несколько вставок в bot.ts).
 
 import { confirmTeamDeletion } from './teamDeletion.js'
+import { legacyWebVisits } from '../services/browserLogin.service.js'
 import { teamRows } from '../services/teamRows.js'
 import { webNavigation } from '../state/ui.js'
 import { completeRegistration, missingRegistrationFields } from '../services/registration.service.js'
@@ -785,6 +786,7 @@ async function showUserCard(
   const web = webNavigation.getStore()
   if (web) web.card = {
     kind: 'user', person: { id: telegramId, name: user.fio || '', username: user.username },
+    hasWebVisit: !!user.firstWebVisitAt || (await legacyWebVisits([telegramId])).has(telegramId),
     city: user.city, church: user.church, registered: user.reg === 'done', missing: missingRegistrationFields(user),
     teams: teams.map(t => ({ id: String(t._id), name: t.name, owner: t.ownerId === telegramId })),
   }

@@ -508,9 +508,11 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
   const active = admin ? pack.published : pack.favorite
   const label = admin ? active ? 'Скрыть' : 'Опубликовать' : active ? 'Убрать из избранного' : 'В избранное'
   const Mark = admin ? active ? Eye : EyeOff : Bookmark
-  const bookmark = !admin && <button className="pack-bookmark" aria-pressed={active} aria-label={label + ' «' + pack.title + '»'}
-      title={label} disabled={change.isPending} onClick={() => change.mutate(!active)}>
-      <Bookmark size={19} fill={active ? 'currentColor' : 'none'} />
+  const saves = count(pack.saves, ['сохранение', 'сохранения', 'сохранений'])
+  const bookmark = !admin && <button className="pack-bookmark" aria-pressed={active} aria-label={label + ' «' + pack.title + '», ' + saves}
+      title={saves} disabled={change.isPending} onClick={() => change.mutate(!active)}>
+      <span>{pack.saves.toLocaleString('ru-RU')}</span>
+      <Bookmark size={17} fill={active ? 'currentColor' : 'none'} />
     </button>
   if (directClose) return <Dialog open onOpenChange={open => { if (!open) directClose() }}>
     <PackDetails bookmark={bookmark} pack={pack} product={product} preview={preview} admin={false}/>
@@ -550,7 +552,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
             {admin && pack.telegram && <Send size={14} aria-label="Из Telegram" />}</span>
           <span className="pack-name">
             <strong>{pack.title || 'Черновик'}</strong>
-            {!pack.draft && <span className="pack-saves" title={count(pack.saves, ['сохранение','сохранения','сохранений'])}>
+            {!pack.draft && <span className="pack-saves" title={saves}>
               <Bookmark size={14} aria-hidden/>{pack.saves}
             </span>}
           </span>

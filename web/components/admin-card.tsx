@@ -5,6 +5,7 @@ import { DeleteTeam } from './team-settings'
 import { Fragment, useState, type ReactNode } from 'react'
 import { CalendarDays, FileText, KeyRound, Mail, MessageCircle, Tag, Wallet, AtSign, Settings, ChevronRight, BadgeCheck, Check, Church, Crown, MapPin, Monitor, SquarePen, Plus, Trash2, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import type { Option } from './checkout'
+import { WebVisitIcon } from './web-visit-icon'
 import { UserAvatar } from './user-avatar'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -19,13 +20,14 @@ import { useHub } from '@/lib/data'
 
 type Person = { id: number; name: string; username?: string }
 export type AdminCard =
-  | { kind: 'user'; person: Person; city?: string; church?: string; registered: boolean; missing?: string[]
+  | { kind: 'user'; person: Person; hasWebVisit?: boolean; city?: string; church?: string; registered: boolean; missing?: string[]
       teams: { id: string; name: string; owner: boolean }[] }
   | { kind: 'team'; id: string; name: string; owner: Person; members: (Person & { canOwn: boolean })[]; devices: string[]
       products: { id: string; name: string; status: string; days?: number; expiry?: string
         flow?: number; login?: string; password?: string; chat?: boolean }[] }
 
-function Editable({ label, value, save, busy, secret, draftValue }: {
+function Editable({ label, value, save, busy, secret, draftValue, suffix }: {
+  suffix?: ReactNode
   secret?: boolean; draftValue?: string
   label: string; value?: string; save?: (value: string) => void; busy: boolean
 }) {
@@ -51,7 +53,7 @@ function Editable({ label, value, save, busy, secret, draftValue }: {
     </form>
   )
   return <div className="card-edit">
-    <span>{secret && value && value !== '—' ? <Secret value={value} /> : value || 'Не указано'}</span>
+    <span>{secret && value && value !== '—' ? <Secret value={value} /> : value || 'Не указано'}{suffix}</span>
     {save && <button className="card-tool" title={'Изменить ' + title} disabled={busy}
       onClick={() => { change(initial); set(true) }}><SquarePen /></button>}
   </div>
@@ -123,6 +125,7 @@ export function RecordCard({ card, buttons, run, busy, copy, context = '' }: {
   const field = (kind: string, label: string, value?: string) => {
     const button = get('edit:' + kind)
     return <Editable label={label} value={value} busy={busy || !edit}
+      suffix={user && kind === 'fio' && card.hasWebVisit !== undefined && <> <WebVisitIcon visited={card.hasWebVisit} /></>}
       save={button && edit ? next => run(button, next) : undefined} />
   }
   function tool(kind: string, label: string, Icon = Settings, allowed = edit) {
