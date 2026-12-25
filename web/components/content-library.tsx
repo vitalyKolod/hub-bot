@@ -6,7 +6,7 @@ import { orderedLinks } from '@/lib/pack-links'
 import { ComingSoon } from "./coming-soon"
 import { createContext, useCallback, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { RequestForm, RequestList, useRequestSummary } from './library-requests'
-import { TrendingUp, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
+import { TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
 import { Heading } from './dashboard'
 import { count, post, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { authHeader } from '@/lib/telegram'
 import { ProductLogo } from './subscription-card'
 import { api } from '@/lib/api'
-import { keepPreviousData, useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useToast } from './toast'
 import { BufferTools, GroupSettings, PackForm } from './pack-form'
 import './library.css'
@@ -634,20 +634,34 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const summary = useRequestSummary(admin)
   const [popular, sortBySaves] = useState(false)
   const only = view === 'saved'
-  const params = new URLSearchParams({ product, category, q: query.trim().replace(/\s+/g, ' '), saved: String(only), sort: popular ? 'popular' : 'new' })
+  const recent = view === 'recent'
+  const client = useQueryClient()
+  const toast = useToast()
+  const params = new URLSearchParams({ product, category, q: query.trim().replace(/\s+/g, ' '), saved: String(only), sort: recent ? 'recent' : popular ? 'popular' : 'new' })
   const feed = useInfiniteQuery({
     enabled: !admin,
-    queryKey: [path, params.toString()],
+    queryKey: recent ? [path, 'recent', me.telegramId, params.toString()] : [path, params.toString()],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => api<Library>(path + '?' + params + '&page=' + pageParam, { signal }),
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, source) => recent === (source?.queryKey[1] === 'recent') ? previous : undefined,
     staleTime: 3000,
     refetchInterval: 60000,
   })
   const { isLoading, error, refetch } = admin ? studio : feed
   const data = admin ? studio.data : feed.data?.pages[0]
   const [details, setDetails] = useState('')
+  const opened = selected?.id || details
+  const recorded = useRef('')
+  useEffect(() => {
+    if (admin || recorded.current === opened) return
+    recorded.current = opened
+    if (!opened) return
+    void post('/api/library/' + opened + '/view')
+      .then(() => client.invalidateQueries({ queryKey: [path, 'recent', me.telegramId] }))
+      .catch(() => toast('Не удалось сохранить просмотр'))
+  }, [admin, client, opened, path, me.telegramId, toast])
+  const emptyHistory = recent && !query && product === 'all' && category === 'all'
   const modalOpen = !!focus || !!details && feed.data?.pages.some(page => page.packs.some(p => p.id === details))
   const { grid, centered } = useCenteredPreview(!admin && !modalOpen && view !== 'requests', feed.data?.pages)
   const animateGrid = useGridMotion(grid)
@@ -707,6 +721,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
         {admin ? <EyeOff size={16}/> : <Bookmark size={16}/>}{admin ? 'Скрытые' : 'Избранное'}
         <span>{data.favoriteCount ?? data.packs.filter(p => !p.draft && !p.published).length}</span>
       </button>
+      {!admin && <button aria-pressed={recent} onClick={() => show('recent')}><History size={16}/>Недавние</button>}
       <button aria-pressed={view === 'requests'} onClick={() => show('requests')}><Inbox size={16}/>{admin ? 'Запросы' : 'Мои запросы'}
         {admin && !!summary.data?.fresh && <span>{summary.data.fresh}</span>}
       </button>
@@ -719,7 +734,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     : !data.products.length ? <EmptyState title="Нет коллекций"
       description="Здесь появятся новые коллекции."
       action={<Link className="accent-button" href="/catalog">В каталог</Link>} /> : <>
-      <div className="pack-filters catalog-filters">
+      <div className="pack-filters catalog-filters" data-recent={recent}>
         <div className="pack-search">
           <SearchBox key={revision} delay={320} label="Название или ссылка" value={query} change={search} />
           {compact && layoutSwitch}
@@ -727,7 +742,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
         <Choice icon={packProductIcon} label="Подписка" options={{ all: 'Все подписки', ...products }} value={product} change={choose} />
         <Choice icon={packCategoryIcon} label="Категория" options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
           value={category} change={filter} />
-        {view !== 'draft' && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
+        {view !== 'draft' && !recent && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
           <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
           <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
             <TrendingUp size={16}/>Популярные
@@ -735,9 +750,11 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
         </div>}
       </div>
       {!items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
+        emptyHistory ? 'Здесь будут недавно просмотренные паки' :
         view === 'draft' && !data.packs.some(p => p.draft) ? 'Буфер пуст' :
         only && !query && product === 'all' && category === 'all' ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
         description={!(data.total ?? data.packs.length) ? 'Здесь появятся материалы из подключённых коллекций.' :
+          emptyHistory ? 'Открой карточку в библиотеке. Здесь сохраняются последние 24 пака.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
         : <div ref={animateGrid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
           <PackCard autoplay={pack.id === centered} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}

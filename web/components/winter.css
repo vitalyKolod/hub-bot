@@ -1,3 +1,21 @@
+[data-season=winter] { --season: #b6e1ff; --motif: url('/icons/season-winter.svg'); }
+[data-season=spring] { --season: #ffacc9; --motif: url('/icons/season-spring.svg'); }
+[data-season=summer] { --season: #bcf58a; --motif: url('/icons/season-summer.svg'); }
+[data-season=autumn] { --season: #ffae5d; --motif: url('/icons/season-autumn.svg'); }
+.snowfall span i { display: block; width: 14px; height: 14px; background: var(--motif) center/contain no-repeat; }
+.snowfall:not([data-season=winter]) span:nth-child(6n+1) i { width: 19px; height: 19px; }
+.snowfall[data-season=spring] span:nth-child(6n+4) i {
+  border-radius: 80% 10% 70% 20%; width: 8px; height: 12px; background: #ffb6cd;
+}
+.snowfall[data-season=summer] span:empty { color: #fff28e; animation-direction: reverse; }
+.snowfall[data-season=autumn] span:nth-child(6n+4) i { filter: hue-rotate(-19deg); }
+.snowfall:not([data-season=winter]) span:nth-child(odd) { animation-name: leaf-drift; }
+@keyframes leaf-drift {
+  0% { transform: translate3d(0,0,0) rotate(35deg); }
+  30% { transform: translate3d(-34px,30vh,0) rotate(-63deg); }
+  65% { transform: translate3d(32px,66vh,0) rotate(50deg); }
+  100% { transform: translate3d(-24px,calc(100vh + 44px),0) rotate(-110deg); }
+}
 .snowfall {
   position: fixed;
   inset: 0 0 0 var(--rail);
@@ -17,23 +35,25 @@
 .snowfall span {
   position: absolute;
   top: -18px;
-  color: #ebf7ff;
+  color: var(--season);
   font: 14px/1 sans-serif;
   opacity: .46;
   animation: hub-snow linear infinite;
 }
 .snowfall span:empty { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 .snowfall span:nth-child(3n) { opacity: .28; }
-.snowfall span:nth-child(4n):empty { width: 5px; height: 5px; box-shadow: 0 0 6px 2px #c9e6ff80; opacity: .24; }
+.snowfall span:nth-child(4n):empty { width: 5px; height: 5px; box-shadow: 0 0 6px 2px color-mix(in srgb,var(--season) 55%,transparent); opacity: .24; }
 @keyframes hub-snow {
   0% { transform: translate3d(-12px,0,0); }
   35% { transform: translate3d(20px,36vh,0) rotate(70deg); }
   70% { transform: translate3d(-8px,72vh,0) rotate(120deg); }
-  100% { transform: translate3d(14px,103vh,0) rotate(180deg); }
+  100% { transform: translate3d(14px,calc(100vh + 44px),0) rotate(180deg); }
 }
-:is(.toolbar,.signin-art) .snow-switch[aria-pressed=true] { color: #b6e1ff; background: #19212a; border-color: #b6e1ff33; }
+:is(.toolbar,.signin-art) .snow-switch[aria-pressed=true] { color: var(--season);
+  background: color-mix(in srgb,var(--season) 10%,#101010);
+  border-color: color-mix(in srgb,var(--season) 25%,transparent); }
 .brand-mark { display: block; position: relative; flex: none; }
-.snowfall ~ :is(.rail,.mobile-header) .brand-mark::after {
+.snowfall[data-season=winter] ~ :is(.rail,.mobile-header) .brand-mark::after {
   content: '';
   position: absolute;
   width: 119%;
@@ -46,7 +66,7 @@
 }
 /* Keep falling flakes behind media, conversations and controls. */
 .snowfall ~ .workspace { position: relative; }
-.snowfall ~ .workspace :where(
+.snowfall[data-season=winter] ~ .workspace :where(
   .dashboard > .card, .dashboard > .stack > .card,
   .team-actions > .card, .ticket-home > .card, .profile-grid > .card, .profile-grid > .stack > .card,
   .page > section.card.panel, .page > .stack > article.card.panel,

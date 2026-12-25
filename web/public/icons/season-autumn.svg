@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<linearGradient id="amber" x2=".3" y2="1"><stop stop-color="#ffdc72"/><stop offset="1" stop-color="#e45525"/></linearGradient>
+<g transform="rotate(22 32 32)"><path fill="url(#amber)" d="M32 2l6 13 6-4-3 19 10-10 1 7 10-2-5 12 4 2-17 9 2 6-14-3-14 3 2-6-17-9 4-2-5-12 10 2 1-7 10 10-3-19 6 4Z"/>
+<path stroke="#a14322" opacity=".75" stroke-width="2" fill="none" d="M32 16v47M14 32l18 13 18-13"/></g>
+</svg>

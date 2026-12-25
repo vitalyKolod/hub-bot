@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
-import { BookOpen, ChevronRight, PanelsTopLeft, ShieldCheck } from 'lucide-react'
+import { BookOpen, ChevronRight, Palette, PanelsTopLeft, ShieldCheck } from 'lucide-react'
+import { Appearance } from '@/components/appearance'
 import { Heading } from '@/components/dashboard'
 import { CopyId, FlowButton } from '@/components/flow'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -66,6 +67,18 @@ export default function Page() {
             <Link className="menu-settings" href="/admin/admins/menu">
               <PanelsTopLeft size={19} />Настроить меню<ChevronRight size={16} />
             </Link>
+            <Dialog>
+              <DialogTrigger className="menu-settings">
+                <Palette size={19} />Оформление<ChevronRight size={16} />
+              </DialogTrigger>
+              <DialogContent className="crm-appearance" aria-describedby="crm-appearance-note">
+                <DialogTitle>Оформление админки</DialogTitle>
+                <p id="crm-appearance-note" className="muted text-sm">
+                  Изменения сохраняются в этом браузере. В личном кабинете останется своё оформление.
+                </p>
+                <Appearance />
+              </DialogContent>
+            </Dialog>
           </div>
         </section>
         {list && <FlowButton entry="admins" label="Администраторы" inline />}

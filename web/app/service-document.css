@@ -13,12 +13,45 @@
 }
 .document-search:focus-within { border-color: var(--accent) }
 .document-search input { flex: 1; min-width: 0; color: white; outline: none }
-.service-document nav {
-  max-height: calc(100dvh - 80px);
-  overflow: auto;
-  scrollbar-width: thin;
-  padding-right: 12px;
+.service-document .document-nav {
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
   font-size: 14px;
+}
+.document-nav > button { display: none }
+.service-document .document-nav > strong {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  padding-left: 14px;
+}
+#document-links {
+  position: relative;
+  max-height: calc(100dvh - 106px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-right: 6px;
+}
+.document-nav #document-links a {
+  display: block;
+  padding: 9px 14px;
+  border-radius: 10px;
+  line-height: 1.45;
+}
+#document-links [aria-current] {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.service-document .reading-grid section:target h2 { color: inherit }
+@media (prefers-reduced-motion: no-preference) {
+  #document-links { scroll-behavior: smooth }
+  #document-links a { transition: color .16s, background-color .16s, box-shadow .16s }
+  .document-nav button svg:last-child { transition: transform .18s }
 }
 .service-document section { scroll-margin-top: 24px }
 .service-document h3 { margin-top: 26px; font-size: 18px; font-weight: 700 }
@@ -26,5 +59,40 @@
 .service-document li + li { margin-top: 6px }
 .service-document li::marker { color: var(--accent) }
 @media (max-width: 1060px) {
-  .service-document nav { max-height: 28dvh }
+  .service-document .document-nav {
+    position: sticky;
+    top: max(8px, env(safe-area-inset-top));
+    z-index: 5;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .document-nav > strong, .document-nav button[aria-expanded=false] + #document-links { display: none }
+  .document-nav > button, #document-links {
+    background: #191919;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: 0 8px 22px #0006;
+  }
+  .document-nav > button {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    text-align: left;
+    padding: 10px 15px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .document-nav button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  .document-nav button small { display: block; font-size: 11px; color: var(--muted) }
+  .document-nav button svg:first-child { color: var(--accent) }
+  .document-nav button[aria-expanded=true] svg:last-child { transform: rotate(180deg) }
+  #document-links {
+    position: absolute;
+    inset: calc(100% + 6px) 0 auto;
+    max-height: min(58dvh, 480px);
+    padding: 6px;
+    overscroll-behavior: contain;
+  }
+  .document-nav #document-links a { padding-block: 12px }
+  .service-document section { scroll-margin-top: max(12px, env(safe-area-inset-top)) }
 }
