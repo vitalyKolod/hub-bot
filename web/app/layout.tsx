@@ -26,8 +26,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html suppressHydrationWarning lang="ru" data-scroll-behavior="smooth">
       <head>
         <script dangerouslySetInnerHTML={{ __html: `try {
-          const [color,density,motion] = (localStorage.getItem('hub.appearance') || '').split(',');
-          if (motion) Object.assign(document.documentElement.dataset, {color,density,motion});
+          const crm = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
+          const [color,density,motion,background='grid',tint] = (localStorage.getItem(crm ? 'hub.crm.appearance' : 'hub.appearance') || '').split(',');
+          const root = document.documentElement;
+          const hex = /^#[a-f0-9]{6}$/i;
+          if (hex.test(color)) root.style.setProperty('--custom-accent',color);
+          if (hex.test(tint)) root.style.setProperty('--custom-tint',tint);
+          Object.assign(root.dataset, {color:color || (crm ? 'coral' : 'orange'),density,motion,background});
         } catch {}` }} />
         {['montserrat-cyrillic-wght', 'montserrat-latin-wght', 'days-one-cyrillic-400', 'days-one-latin-400'].map((font) => (
           <link key={font} rel="preload" href={`/fonts/${font}-normal.woff2`} as="font" type="font/woff2" crossOrigin="anonymous" />

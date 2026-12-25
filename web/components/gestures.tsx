@@ -28,7 +28,7 @@ export function Gestures() {
         frame = 0
         const { clientX, clientY, target } = pointer
         const card = target instanceof Element && target.closest<HTMLElement>(
-          '.dashboard .card:not(.upcoming),.product.card,.team-actions .card,.stat.card,.support-guide,.profile-grid .card')
+          '.dashboard .card:not(.upcoming),.product.card,.team-actions .card,.stat.card,.support-guide,.profile-grid > .stack > .card')
         if (active !== card) release()
         if (!card || !card.isConnected || reduced()) return release()
         const rect = card.getBoundingClientRect()

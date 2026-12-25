@@ -47,7 +47,6 @@
 /* Keep native scrolling, including system overlay bars on touch screens. */
 @media (hover: hover) and (pointer: fine) and (forced-colors: none) {
   :root { --scroll-accent: var(--accent); }
-  :root:has(.rail .crm-links) { --scroll-accent: #ff626b; }
 
   @supports selector(::-webkit-scrollbar) {
     /* Component-level thin bars otherwise suppress the native pseudo-elements. */
@@ -3932,6 +3931,23 @@ body:has(.rail .crm-links) {
   --crm-fill: #cf273c;
   --crm-tint: #ff465d1c;
   --hot: var(--accent);
+}
+html[data-color]:not([data-color=coral]) body:has(.rail .crm-links) {
+  --accent: inherit;
+  --crm-fill: color-mix(in srgb, var(--accent) 54%, black);
+  --crm-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+  & .rail, & :is(.mobile-header, .crm-dock, .hub-menu) {
+    background-color: color-mix(in srgb, var(--accent) 5%, #101010);
+    border-color: color-mix(in srgb, var(--accent) 15%, #161616);
+  }
+  & :is(.crm-actions, .heading) > .secondary-button {
+    background-color: var(--crm-tint);
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  }
+  & .accent-button:not(.approve, .decline):hover {
+    background-color: color-mix(in srgb, var(--accent) 80%, white);
+  }
 }
 .rail:has(.crm-links) {
   background-color: #181114;

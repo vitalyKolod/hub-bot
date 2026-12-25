@@ -83,7 +83,7 @@ export function libraryRoutes(telegram: Api) {
   }
   const staged = packStaging(storeCover, discardCover)
   const uploads = chunkUploads(50 * 1024 * 1024, 3)
-  return async (request: IncomingMessage, response: ServerResponse, path: string, uid: number, favorites: string[] = []) => {
+  return async (request: IncomingMessage, response: ServerResponse, path: string, uid: number, favorites: string[] = [], recentPacks: string[] = []) => {
     const admin = path.startsWith('/api/admin/')
     const route = path.slice(admin ? '/api/admin/library'.length : '/api/library'.length)
     const post = request.method === 'POST'
@@ -220,6 +220,7 @@ export function libraryRoutes(telegram: Api) {
       const selected = params.get('product')
       const category = params.get('category')
       const saved = favorites.filter(id => /^[a-f0-9]{24}$/.test(id)).map(id => new mongoose.Types.ObjectId(id))
+      const recent = paged && params.get('sort') === 'recent'
       const popular = paged && params.get('sort') === 'popular'
       const query = paged ? params.get('q')?.trim().slice(0, 2048) : ''
       const terms: PipelineStage[] = [{ $match: filter }]
@@ -229,7 +230,12 @@ export function libraryRoutes(telegram: Api) {
         if (category && category !== 'all') terms.push({ $match: { categories: category } })
         if (params.get('saved') === 'true') terms.push({ $match: { _id: { $in: saved } } })
       }
-      if (!popular && !query) terms.push({ $sort: { createdAt: -1, _id: -1 } })
+      if (recent) terms.push(
+        { $match: { _id: { $in: recentPacks.map(id => new mongoose.Types.ObjectId(id)) } } },
+        { $set: { viewOrder: { $indexOfArray: [recentPacks, { $toString: '$_id' }] } } },
+        { $sort: { viewOrder: 1 } },
+      )
+      else if (!popular && !query) terms.push({ $sort: { createdAt: -1, _id: -1 } })
       if (paged && !popular && !query) terms.push({ $skip: page * limit }, { $limit: limit + 1 })
       // Restrict links before search so a query cannot match a private download URL.
       if (!admin) terms.push(
@@ -255,7 +261,7 @@ export function libraryRoutes(telegram: Api) {
         { $set: { saves: { $ifNull: [{ $first: '$savedBy.n' }, 0] } } },
         { $sort: { saves: -1, createdAt: -1, _id: -1 } },
       )
-      else if (query) terms.push({ $sort: { createdAt: -1, _id: -1 } })
+      else if (query && !recent) terms.push({ $sort: { createdAt: -1, _id: -1 } })
       if (paged && (popular || query)) terms.push({ $skip: page * limit }, { $limit: limit + 1 })
       const [rows, total, favoriteCount, visible] = await Promise.all([
         ContentPack.aggregate<InstanceType<typeof ContentPack> & { saves?: number; locked?: boolean }>(terms),
@@ -274,11 +280,22 @@ export function libraryRoutes(telegram: Api) {
         saves: pack.saves ?? counts?.get(String(pack._id)) ?? 0, favorite: favorites.includes(String(pack._id)), telegram: !!pack.telegramKey && !pack.manual, version: pack.updatedAt,
       })) })
     }
-    const match = route.match(/^\/([a-f0-9]{24})\/(preview|poster|intro|favorite|publish)$/)
+    const match = route.match(/^\/([a-f0-9]{24})\/(preview|poster|intro|view|favorite|publish)$/)
     if (!match) throw new WebError('Не найдено', 404)
     const [, id, action] = match
     const pack = await ContentPack.findOne({ ...filter, _id: id }).lean()
     if (!pack || (pack.draft && !['preview', 'poster', 'intro'].includes(action))) throw new WebError('Пак недоступен', 404)
+    if (!admin && post && action === 'view') {
+      // Move the pack to the front atomically, including concurrent opens on other devices.
+      await UserModel.updateOne({ telegramId: uid }, [
+        { $set: { recentPacks: { $slice: [
+          { $concatArrays: [[id], { $filter: {
+            input: { $ifNull: ['$recentPacks', []] }, as: 'seen', cond: { $ne: ['$$seen', id] },
+          } }] }, 24,
+        ] } } },
+      ], { updatePipeline: true })
+      return ok({ ok: true })
+    }
     if (action === 'intro' && request.method === 'GET') {
       const key = pack.diskPreview
       const clip = key && pack.mime ? await intros.get(key, pack.mime, () => previews.bytes(key)) : undefined
