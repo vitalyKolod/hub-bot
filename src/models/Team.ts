@@ -26,6 +26,7 @@ const teamSchema = new mongoose.Schema(
   {
     name: { type: String, required: true },
     ownerId: { type: Number, required: true },
+    favoritePacks: { type: [String], default: [], index: true },
     members: { type: [memberSchema], default: [] },
 
     // Map<productId, subscription> — вместо жёстких полей.

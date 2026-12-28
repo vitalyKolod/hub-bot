@@ -55,7 +55,7 @@ export function isLibrarySender(message: Message) {
     !!process.env.LIBRARY_BOT_USERNAME && message.from.username?.toLowerCase() === process.env.LIBRARY_BOT_USERNAME.replace(/^@/, '').toLowerCase()
 }
 
-export async function syncPack(message: Message, updateId: number) {
+export async function syncPack(message: Message, updateId: number, api?: import('grammy').Api) {
   if (!isLibrarySender(message)) return
   const sources = (await libraryGroups()).filter(group => group.chat === String(message.chat.id))
   if (sources.length !== 1) return
@@ -82,5 +82,5 @@ export async function syncPack(message: Message, updateId: number) {
     await ContentPack.updateOne(filter, { $set: fields })
   }
   const published = await ContentPack.exists({ telegramKey, telegramUpdate: updateId, published: true, draft: { $ne: true } })
-  if (published) await completeRequests(String(published._id), data.title, data.links)
+  if (published) await completeRequests(String(published._id), data.title, fields, api)
 }

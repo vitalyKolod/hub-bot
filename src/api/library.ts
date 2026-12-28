@@ -1,3 +1,5 @@
+import { allowedFormats, packAvailability } from '../../web/lib/request-formats.js'
+import { TeamModel } from '../models/Team.js'
 import { completeRequests } from '../services/requestQueue.js'
 import { packPoster, removePoster } from './packPoster.js'
 import { compactCover } from './compactCover.js'
@@ -47,10 +49,14 @@ function detect(bytes: Buffer) {
   throw new WebError('Выбери GIF, JPG, PNG или MP4')
 }
 
-async function allowedProducts(uid: number, teamId: string | null) {
-  if (!teamId || !/^[a-f0-9]{24}$/i.test(teamId)) return []
-  const team = await getTeamById(teamId)
-  if (!team || (team.ownerId !== uid && !isTeamMember(team, uid))) return []
+async function libraryTeam(uid: number, id: string | null) {
+  if (!id || !/^[a-f0-9]{24}$/i.test(id)) return null
+  const team = await getTeamById(id)
+  return team && (team.ownerId === uid || isTeamMember(team, uid)) ? team : null
+}
+
+function allowedProducts(team: Awaited<ReturnType<typeof libraryTeam>>) {
+  if (!team) return []
   const now = Date.now()
   return packProducts.filter(({ id }) => {
     const sub = team.subscriptions.get(id)
@@ -60,13 +66,16 @@ async function allowedProducts(uid: number, teamId: string | null) {
 
 async function saveCounts(ids: string[]) {
   if (!ids.length) return new Map<string, number>()
-  const counts = await UserModel.aggregate<{ _id: string; total: number }>([
+  const pipeline: PipelineStage[] = [
     { $match: { favoritePacks: { $in: ids } } },
     { $project: { packs: { $setIntersection: ['$favoritePacks', ids] } } },
     { $unwind: '$packs' },
     { $group: { _id: '$packs', total: { $sum: 1 } } },
-  ])
-  return new Map(counts.map(row => [row._id, row.total]))
+  ]
+  const counts = new Map<string, number>()
+  const groups = await Promise.all([TeamModel.aggregate(pipeline), UserModel.aggregate(pipeline)])
+  for (const row of groups.flat()) counts.set(row._id, (counts.get(row._id) ?? 0) + row.total)
+  return counts
 }
 
 export function libraryRoutes(telegram: Api) {
@@ -164,6 +173,14 @@ export function libraryRoutes(telegram: Api) {
             typeof l.url === 'string' && l.url.length <= 2048 && (draft || (l.label.trim() && safeLink(l.url)))) ||
           (!draft && new Set(links.map(l => l.url.trim())).size !== links.length))
         throw new WebError('Укажи подпись и полную HTTPS-ссылку')
+      const allowed = allowedFormats(product)
+      const formats = body.formats ?? (previous ? packAvailability(previous).formats : [])
+      const unavailable = body.unavailable ?? previous?.unavailable ?? []
+      if (![formats, unavailable].every(values => Array.isArray(values) && values.every(v => allowed.includes(v))) ||
+          new Set([...formats, ...unavailable]).size !== formats.length + unavailable.length)
+        throw new WebError('Проверь форматы подписки')
+      if (!draft && formats.length && !links.some((l: {label:string}) => !/^(источник|source)$/i.test(l.label.trim())))
+        throw new WebError('Добавь ссылку для скачивания')
       const save = async () => {
         const keys = draft ? [] : await publicationKeys(title.trim(), links, previous?._id.toString())
         let mime = previous?.mime ?? ''
@@ -186,7 +203,7 @@ export function libraryRoutes(telegram: Api) {
         }
         if (webOnly && !diskPreview) throw new WebError('Добавь обложку')
         const replaced = !!(bytes || prepared)
-        const fields = { publicationKeys: keys, product, topic, title: title.trim(), categories, mime, preview, diskPreview, draft, manual: true,
+        const fields = { formats, unavailable, publicationKeys: keys, product, topic, title: title.trim(), categories, mime, preview, diskPreview, draft, manual: true,
           published: !draft && (!previous || previous.draft || previous.published),
           links: links.map(({ label, url }: { label: string; url: string }) => ({ label: label.trim(), url: url.trim() })) }
         let id
@@ -203,7 +220,7 @@ export function libraryRoutes(telegram: Api) {
             throw new WebError('Пак с таким названием или источником уже опубликован', 409)
           throw error
         }
-        if (fields.published) await completeRequests(String(id), fields.title, fields.links)
+        if (fields.published) await completeRequests(String(id), fields.title, fields, telegram)
         if (replaced && previous?.preview) await bucket.delete(previous.preview)
         if (replaced && previous?.diskPreview) void discardCover(previous.diskPreview)
         return { id: String(id), version: (await ContentPack.findById(id).lean())?.updatedAt }
@@ -216,15 +233,19 @@ export function libraryRoutes(telegram: Api) {
     const filter = admin ? {} : { published: true, draft: { $ne: true }, product: { $in: products.map(p => p.id) } }
     const inbox = route.match(/^\/requests(?:\/([a-f0-9]{24}))?$/)
     if (inbox || (!route && request.method === 'GET')) {
-      if (inbox && request.method === 'GET') return ok(await libraryRequests(request, admin, uid, {}, inbox[1]))
       const params = new URL(request.url!, 'http://localhost').searchParams
-      const teamId = params.get('teamId')
-      const [groups, subscribed] = await Promise.all([libraryGroups(), admin || inbox ? products : allowedProducts(uid, teamId)])
+      const teamId = admin ? '' : params.get('teamId') || ''
+      const team = await libraryTeam(uid, teamId)
+      if (inbox && teamId && !team) throw new WebError('Нет доступа к команде', 403)
+      if (teamId) favorites = team?.favoritePacks ?? []
+      if (inbox && request.method === 'GET') return ok(await libraryRequests(request, admin, uid, {}, inbox[1], teamId))
+      const groups = await libraryGroups()
+      const subscribed = admin || inbox ? products : allowedProducts(team)
       const topics = Object.fromEntries(products.map(p => {
         const choices = groups.find(g => g.product === p.id)?.topics.map(t => t.name) ?? []
         return [p.id, [...new Set([...(choices.length ? choices : ['Футажи']), 'Шаблоны PSD'])]]
       }))
-      if (inbox) return ok(await libraryRequests(request, admin, uid, topics, inbox[1]))
+      if (inbox) return ok(await libraryRequests(request, admin, uid, topics, inbox[1], teamId, telegram))
       const paged = !admin && params.has('page')
       const limit = 24
       const page = Number(params.get('page'))
@@ -255,7 +276,8 @@ export function libraryRoutes(telegram: Api) {
       // Restrict links before search so a query cannot match a private download URL.
       if (!admin) terms.push(
         { $set: { locked: { $not: [{ $in: ['$product', subscribed.map(p => p.id)] }] } } },
-        { $set: { links: { $cond: ['$locked', {
+        // Legacy packs can store quality only in download labels. Keep labels private to the projection.
+        { $set: { qualityLabels: '$links.label', links: { $cond: ['$locked', {
           $filter: { input: '$links', as: 'link', cond: {
             $regexMatch: { input: { $ifNull: ['$$link.label', ''] }, regex: /^(источник|source)$/i },
           } },
@@ -271,15 +293,17 @@ export function libraryRoutes(telegram: Api) {
       }
       if (popular) terms.push(
         { $set: { packId: { $toString: '$_id' } } },
-        { $lookup: { from: UserModel.collection.name, localField: 'packId', foreignField: 'favoritePacks',
+        { $lookup: { from: TeamModel.collection.name, localField: 'packId', foreignField: 'favoritePacks',
           pipeline: [{ $count: 'n' }], as: 'savedBy' } },
-        { $set: { saves: { $ifNull: [{ $first: '$savedBy.n' }, 0] } } },
+        { $lookup: { from: UserModel.collection.name, localField: 'packId', foreignField: 'favoritePacks',
+          pipeline: [{ $count: 'n' }], as: 'personal' } },
+        { $set: { saves: { $add: [{ $ifNull: [{ $first: '$savedBy.n' }, 0] }, { $ifNull: [{ $first: '$personal.n' }, 0] }] } } },
         { $sort: { saves: -1, createdAt: -1, _id: -1 } },
       )
       else if (query && !recent) terms.push({ $sort: { createdAt: -1, _id: -1 } })
       if (paged && (popular || query)) terms.push({ $skip: page * limit }, { $limit: limit + 1 })
       const [rows, total, favoriteCount, visible] = await Promise.all([
-        ContentPack.aggregate<InstanceType<typeof ContentPack> & { saves?: number; locked?: boolean }>(terms),
+        ContentPack.aggregate<InstanceType<typeof ContentPack> & { saves?: number; locked?: boolean; qualityLabels?: string[] }>(terms),
         paged && !page ? ContentPack.countDocuments(filter) : undefined,
         paged && !page ? saved.length ? ContentPack.countDocuments({ ...filter, _id: { $in: saved } }) : 0 : undefined,
         admin ? libraryVisible() : undefined,
@@ -288,7 +312,7 @@ export function libraryRoutes(telegram: Api) {
       if (more) rows.pop()
       const counts = popular ? undefined : await saveCounts(rows.filter(p => !p.draft).map(p => String(p._id)))
       return ok({ visible, total, favoriteCount, more, products, topics, requestDomains, groups: admin ? groups : undefined, categories: packCategories, packs: rows.map(pack => ({
-        id: String(pack._id), title: pack.title || '', product: pack.product || '', mime: pack.mime || '',
+        ...packAvailability({ ...pack, links: pack.qualityLabels?.map(label => ({ label })) ?? pack.links }), id: String(pack._id), title: pack.title || '', product: pack.product || '', mime: pack.mime || '',
         topic: pack.topic ?? (pack.categories.includes('Photoshop') ? 'Шаблоны PSD' : 'Футажи'),
         draft: !!pack.draft, poster: !!pack.diskPreview, mediaKey: String(pack.diskPreview ?? pack.preview ?? (pack.telegramRevision || 0)),
         categories: pack.categories.filter(c => packCategories.includes(c)), links: admin ? pack.links : pack.links.map((link, index) =>
@@ -309,7 +333,7 @@ export function libraryRoutes(telegram: Api) {
       const link = index && /^\d+$/.test(index) ? pack.links[Number(index)] : undefined
       if (!link || !safeLink(link.url) || params.get('version') !== String(pack.updatedAt.getTime()))
         throw new WebError('Пак изменился. Открой его заново', 409)
-      if (!(await allowedProducts(uid, params.get('teamId'))).some(product => product.id === pack.product))
+      if (!allowedProducts(await libraryTeam(uid, params.get('teamId'))).some(product => product.id === pack.product))
         throw new WebError('В выбранной команде нет действующей подписки на этот сервис', 403)
       return ok({ url: link.url })
     }
@@ -374,10 +398,17 @@ export function libraryRoutes(telegram: Api) {
       const current = await ContentPack.findOneAndUpdate({ _id: id, updatedAt: pack.updatedAt },
         { $set: { published: value, publicationKeys: keys } }, { new: true }).lean()
       if (!current) throw new WebError('Пак изменился. Обнови страницу', 409)
-      if (value && current && !current.draft) await completeRequests(id, current.title || '', current.links)
+      if (value && current && !current.draft) await completeRequests(id, current.title || '', current, telegram)
     } else {
-      await UserModel.updateOne({ telegramId: uid }, value ? { $addToSet: { favoritePacks: id } } : { $pull: { favoritePacks: id } })
-      return ok({ ok: true, saves: await UserModel.countDocuments({ favoritePacks: id }) })
+      const teamId = new URL(request.url!, 'http://localhost').searchParams.get('teamId')
+      const change = value ? { $addToSet: { favoritePacks: id } } : { $pull: { favoritePacks: id } }
+      if (teamId) {
+        if (!await libraryTeam(uid, teamId)) throw new WebError('Нет доступа к команде', 403)
+        const result = await TeamModel.updateOne({ _id: teamId, $or: [{ ownerId: uid },
+          { members: { $elemMatch: { telegramId: uid, status: { $in: ['active', null] } } } }] }, change)
+        if (!result.matchedCount) throw new WebError('Нет доступа к команде', 403)
+      } else await UserModel.updateOne({ telegramId: uid }, change)
+      return ok({ ok: true, saves: (await saveCounts([id])).get(id) ?? 0 })
     }
     return ok({ ok: true })
   }

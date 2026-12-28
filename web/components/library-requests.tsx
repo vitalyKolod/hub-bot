@@ -1,32 +1,32 @@
+import { FormatTags, RequestPerson, RequestStatus, statuses } from './request-controls'
 import { MatchNotice, usePackMatches } from './pack-matches'
 import Link from 'next/link'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
-import { formatGroups, formatName, needsRequest } from '@/lib/request-formats'
-import { CircleAlert, Users, Copy, ExternalLink, Inbox, Link2, Pencil, Plus, Send, ChevronLeft, ChevronRight, ArrowDownWideNarrow } from 'lucide-react'
+import { formatGroups, formatName, requestedOnly } from '@/lib/request-formats'
+import { CircleAlert, Users, Copy, ExternalLink, Inbox, Link2, Pencil, Plus, Send, ChevronLeft, ChevronRight, ArrowUpWideNarrow, ListFilter, Clock, Check, X, ArrowDownWideNarrow } from 'lucide-react'
 import { api } from '@/lib/api'
 import { parseRequestLinks, splitAddresses } from '@/lib/request-links'
 import { PackForm } from './pack-form'
-import { post, count } from '@/lib/data'
+import { post, count, useHub } from '@/lib/data'
 import { Choice, SearchBox } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Textarea } from './ui/textarea'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { useToast } from './toast'
 import { packProductIcon, packTopicIcon } from './pack-icons'
-import type { Library } from './content-library'
+import type { Library, LibraryControls } from './content-library'
 
-const statuses = { new: 'Новый', working: 'В работе', done: 'Готово', declined: 'Отклонён' }
-const labels = (values: string[]) => Object.fromEntries(values.map(v => [v,v]))
 export type RequestItem = {
   formats?: string[]
   packId?: string
-  participants?: { author: string; note: string }[]
+  editable?: boolean; available?: string[]; unavailable?: string[]
+  participants?: { author: string; note: string; formats?: string[] }[]
   id: string; author?: string; product: string; topic: string; status: keyof typeof statuses
   links: string[]; note: string; reply: string; version: string; createdAt: string
 }
 type FormProps = {
-  data: Library; item?: RequestItem; admin?: boolean; product?: string; topic?: string; onCreated?: () => void
+  data: Library; source?: string; item?: RequestItem; product?: string; topic?: string; onCreated?: () => void
 }
 const base = '/api/library/requests'
 const queue = '/api/admin/library/requests'
@@ -48,9 +48,9 @@ export function RequestForm(props: FormProps) {
   const [busy, lock] = useState(false)
   const edit = props.item
   return <Dialog open={open} onOpenChange={v => { if (!busy) toggle(v) }}>
-    <DialogTrigger aria-label={edit ? undefined : 'Запрос на загрузку'} className={edit ? 'secondary-button' : 'accent-button request-create'}>
+    <DialogTrigger aria-label={edit || props.source ? undefined : 'Запрос на загрузку'} className={edit || props.source ? 'secondary-button' : 'accent-button request-create'}>
       {edit ? <Pencil size={15}/> : <Plus size={17}/>}
-      {edit ? props.admin ? 'Обработать' : 'Изменить' : <span>Запрос<span> на загрузку</span></span>}
+      {edit ? 'Изменить' : props.source ? 'Запросить другой формат' : <span>Запрос<span> на загрузку</span></span>}
     </DialogTrigger>
     <DialogContent className="pack-dialog request-dialog" aria-describedby={undefined} showCloseButton={!busy}>
       <RequestEditor {...props} lock={lock} close={() => toggle(false)}/>
@@ -58,28 +58,25 @@ export function RequestForm(props: FormProps) {
   </Dialog>
 }
 
-function RequestEditor({ data, admin, item, product, topic, lock, close, onCreated }: FormProps & {
+function RequestEditor({ data, item, product, topic, lock, close, onCreated, source }: FormProps & {
   lock: (busy: boolean) => void; close: () => void
 }) {
   const [initial] = useState(item)
   const service = initial?.product ?? (product !== 'all' ? product : undefined)
-  const choices = admin && service && data.topics[service]
-    ? data.topics[service] : [...new Set(Object.values(data.topics).flat())]
-  const [kind, select] = useState(initial?.topic ?? topic ?? 'auto')
-  const [text, change] = useState(initial?.links.join('\n') ?? '')
-  const [note, comment] = useState((admin ? initial?.reply : initial?.note) ?? '')
-  const [status, setStatus] = useState<string>(initial?.status ?? 'new')
+  const { team } = useHub()
+  const [text, change] = useState(initial?.links.join('\n') ?? source ?? '')
+  const [note, comment] = useState(initial?.note ?? '')
   const toast = useToast()
   const client = useQueryClient()
   const { links, invalid, repeats } = useMemo(() => parseRequestLinks(text), [text])
-  const check = usePackMatches(admin || links.length > 50 ? [] : links)
+  const check = usePackMatches(links.length > 50 ? [] : links)
   const [help, showHelp] = useState(false)
   const [formats, setFormats] = useState<Record<string, string[]>>(() =>
-    initial ? { [initial.product]: initial.formats ?? [] } : {})
+    initial ? { [initial.links[0]]: initial.formats ?? [] } : {})
   const serviceOf = (link: string) => identify(link, data) ?? service ?? 'unassigned'
   const fresh = links.filter(link => {
     const match = check.matches.find(pack => pack.links.includes(link))
-    return !match || needsRequest(formats[serviceOf(link)] ?? [], match.formats ?? [])
+    return !match || requestedOnly(formats[link] ?? [], match).length > 0
   })
   const grouped = new Map<string, number>()
   for (const link of links.slice(0, 50)) {
@@ -88,15 +85,15 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
   }
   const problem = invalid ? 'Проверь ссылку №' + invalid + '. Нужен полный адрес с https://'
     : links.length > 50 ? 'Оставь до 50 ссылок в одном запросе'
-    : initial && !admin && initial.links.length === 1 && links.length > 1 ? 'Для дополнительных ссылок создай новый запрос' : ''
+    : initial && links.length > 1 ? 'Для дополнительных ссылок создай новый запрос' : ''
   const save = useMutation({
-    mutationFn: () => post<{created?: number; available?: number; pending?: number}>((admin ? queue : base) + (initial ? '/' + initial.id : ''), {
-      product: service, topic: admin || (!initial && kind !== 'auto') ? kind : '', version: initial?.version,
-      ...(admin ? { status, reply: note } : { links: fresh, note, formats }),
+    mutationFn: () => post<{created?: number; available?: number; pending?: number}>(base + (initial ? '/' + initial.id : '') + '?teamId=' + (team?.id ?? ''), {
+      product: service, topic: initial ? '' : topic ?? '', version: initial?.version,
+      links: fresh, note, byLink: Object.fromEntries(fresh.map(url => [url, requestedOnly(formats[url] ?? [], check.matches.find(m => m.links.includes(url)))])),
     }),
     onMutate: () => lock(true),
     onSuccess: async result => {
-      await Promise.all([base,queue,...(admin ? ['/api/admin/inbox'] : [])].map(path => client.invalidateQueries({queryKey:[path]})))
+      await Promise.all([base,queue].map(path => client.invalidateQueries({queryKey:[path]})))
       toast(initial ? 'Запрос обновлён' : [
         result.created && 'Отправлено: ' + result.created,
         result.available && 'Уже в библиотеке: ' + result.available,
@@ -108,22 +105,13 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
     onSettled: () => lock(false),
   })
   return <>
-    <DialogTitle>{admin ? 'Обработка запроса' : initial ? 'Изменить запрос' : 'Запрос на загрузку'}
-      {!admin && <button className="request-help" aria-label="Правила запроса" aria-expanded={help}
-        onClick={() => showHelp(!help)}><CircleAlert size={18}/></button>}
+    <DialogTitle>{initial ? 'Изменить запрос' : 'Запрос на загрузку'}
+      <button className="request-help" aria-label="Правила запроса" aria-expanded={help}
+        onClick={() => showHelp(!help)}><CircleAlert size={18}/></button>
     </DialogTitle>
     {help && <small className="request-rules">Укажи ссылку на FullPack (полный пакет материалов) из конкретного источника подписки.
       Запросы со ссылкой только на часть файлов FullPack будут отклонены.</small>}
-    {admin && service && <div className="request-service">
-      {packProductIcon(service)}{data.products.find(p => p.id === service)?.name ?? 'Без привязки'}
-    </div>}
-    {admin && <Choice label="Выбери тему" value={kind} change={select} icon={packTopicIcon} options={labels(choices)}/>}
-    {admin && initial ? <>
-      <RequestPeople item={initial}/>
-      <RequestLinks links={initial.links}/>
-      {initial.packId && <small>После добавления форматов в пак подтверди статус «Готово».</small>}
-      <label>Статус<Choice label="Статус запроса" value={status} options={statuses} change={setStatus}/></label>
-    </> : <>
+    {team && <small>Запрос увидит вся команда «{team.name}»</small>}
       <label className="request-input">Ссылки на материалы
         <Textarea value={text} onChange={e => change(e.target.value)} rows={4}
           onPaste={event => {
@@ -140,36 +128,52 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
       </label>
       {problem ? <p role="alert">{problem}</p> : links.length ? <div className="request-detected" aria-live="polite">
         {[...grouped].map(([id, n]) => <span key={id}>{packProductIcon(id)}
-          {data.products.find(p => p.id === id)?.name ?? 'Без привязки'} <b>{n}</b></span>)}
+          {data.products.find(p => p.id === id)?.name ?? 'Подписка не определена'} <b>{n}</b></span>)}
         {repeats && <small>Повторы убраны</small>}
       </div> : <small>Вставь до 50 ссылок через пробел или с новой строки. На каждую создадим отдельный запрос.</small>}
-      <MatchNotice check={check} data={data}/>
-      {!!check.matches.length && <small>Нужен другой формат? Выбери его ниже и отправь дополнительный запрос.</small>}
-      {(grouped.size ? [...grouped.keys()] : service ? [service] : []).map(id =>
-        <fieldset className="request-formats" key={id}>
-          <legend>Приоритетное качество{grouped.size > 1 && ' · ' + (data.products.find(p => p.id === id)?.name ?? 'Без привязки')}</legend>
+      {check.failed && <small role="alert">Не удалось проверить совпадения. Проверим при отправке.</small>}
+      {links.slice(0,50).map((link,index) => {
+        const id = serviceOf(link)
+        const match = check.matches.find(m => m.links.includes(link))
+        const current = requestedOnly(formats[link] ?? [], match)
+        return <fieldset className="request-formats" key={link}>
+          <legend>{links.length > 1 ? (index+1) + '. ' + new URL(link).pathname : 'Приоритетное качество'}</legend>
+          {match && <>
+            <MatchNotice check={{...check, matches:[{...match,links:[link]}]}} data={data}/>
+            <small>{match.formats?.length || match.unavailable?.length
+              ? '✓ Загружено · × Нет у автора. Выбери нужные форматы из оставшихся.'
+              : 'Качество не указано. Выбери нужные форматы, чтобы отправить запрос.'}</small>
+          </>}
           {formatGroups(id).map(([group, values]) => <div key={group}>
             {group && <small>{group}</small>}
             {values.map(value => {
               const name = formatName(group, value)
-              const current = formats[id] ?? []
               const checked = current.includes(name)
-              return <button key={value} aria-pressed={checked} aria-label={name}
-                onClick={() => setFormats({ ...formats, [id]: checked ? current.filter(v => v !== name) : [...current, name] })}>
-                {value}
+              const ready = match?.formats?.includes(name)
+              const missing = match?.unavailable?.includes(name)
+              return <button key={value} aria-pressed={checked} disabled={ready || missing}
+                data-format={ready ? 'ready' : missing ? 'missing' : checked ? 'wanted' : undefined}
+                aria-label={name + (ready ? ' — загружено' : missing ? ' — нет у автора' : '')}
+                onClick={() => setFormats({ ...formats, [link]: checked ? current.filter(v => v !== name) : [...current, name] })}>
+                <span className="quality-indicator" aria-hidden="true">{ready ? '✓' : missing ? '×' : null}</span>{value}
               </button>
             })}
           </div>)}
-        </fieldset>)}
-    </>}
-    <label>{admin ? 'Общий ответ по этой ссылке' : 'Комментарий'}
+          {(grouped.get(id) ?? 0) > 1 && <button type="button" disabled={!current.length} className="apply-formats"
+            onClick={() => setFormats({...formats,...Object.fromEntries(links.filter(l => serviceOf(l) === id).map(l =>
+              [l, requestedOnly(current,check.matches.find(m => m.links.includes(l)))]))})}>
+            Применить ко всем из этой подписки
+          </button>}
+        </fieldset>
+      })}
+    <label>Комментарий
       <Textarea value={note} onChange={e => comment(e.target.value)} maxLength={1500} rows={2}
-        placeholder={admin ? 'Где найти материалы или что нужно уточнить' : 'Что ещё важно учесть?'}/>
+        placeholder="Что ещё важно учесть?"/>
     </label>
     {save.error && <p role="alert">{save.error.message}</p>}
-    <button className="accent-button" disabled={(admin && !choices.includes(kind)) || (!admin && (!fresh.length || !!problem || check.checking)) || save.isPending}
+    <button className="accent-button" disabled={!fresh.length || !!problem || check.checking || save.isPending}
       onClick={() => save.mutate()}><Send size={16}/>{save.isPending ? 'Сохраняем…' : check.checking ? 'Проверяем ссылки…'
-        : check.matches.length && !fresh.length ? 'Уже в библиотеке'
+        : check.matches.length && !fresh.length ? 'Пак уже в библиотеке'
         : !initial && check.matches.length && links.length === 1 ? 'Отправить дополнительный запрос'
         : !initial && check.matches.length ? 'Отправить запросы · ' + fresh.length
         : initial ? 'Сохранить' : links.length > 1 ? 'Отправить ' + count(fresh.length,['запрос','запроса','запросов']) : 'Отправить запрос'}</button>
@@ -178,18 +182,15 @@ function RequestEditor({ data, admin, item, product, topic, lock, close, onCreat
 
 function RequestPeople({ item }: { item: RequestItem }) {
   const people = item.participants
-  if (!people?.length) return <>
-    {!!item.formats?.length && <p className="request-note">{item.formats.join(', ')}</p>}
-    {item.author && <small>{item.author}</small>}
-    {item.note && <p className="request-note">{item.note}</p>}
-  </>
+  if (!people?.length) return <RequestPerson person={item} available={item.available} unavailable={item.unavailable}/>
   const active = item.status === 'new' || item.status === 'working'
-  return <details className="request-people" open={people.length === 1}>
+  const entries = people.map((person, i) => <RequestPerson key={i} person={person}
+    available={person.formats?.filter(v => item.available?.includes(v))}
+    unavailable={person.formats?.filter(v => item.unavailable?.includes(v))}/>)
+  if (people.length === 1) return entries[0]
+  return <details className="request-people" open>
     <summary><Users size={16}/>{active ? 'Ждут пак' : 'Запрашивали'} <b>{people.length}</b><ChevronRight size={15}/></summary>
-    {people.map(({ author, note }, i) => <div key={i}>
-      <small>{author}</small>
-      {note && <p className="request-note">{note}</p>}
-    </div>)}
+    {entries}
   </details>
 }
 
@@ -209,42 +210,54 @@ function RequestLinks({ links }: { links: string[] }) {
   </div>
 }
 
-export function RequestList({ admin, data, list, layoutSwitch }: {
-  admin: boolean; data: Library; list: boolean; layoutSwitch: ReactNode
+export function RequestList({ admin, data, list, compact, toolbar }: {
+  admin: boolean; data: Library; list: boolean; compact: boolean; toolbar?: (controls: LibraryControls) => ReactNode
 }) {
-  const [filters, set] = useState({ status: 'all', product: 'all', topic: 'all', q: '', sort: 'new', page: 0 })
-  const { status, product, topic, q, sort, page } = filters
+  const [filters, set] = useState({ status: 'all', product: 'all', q: '', sort: 'new', page: 0 })
+  const { status, product, q, sort, page } = filters
   function filter(values: Partial<typeof filters>) {
     set(current => ({ ...current, page: 0, ...values }))
   }
+  const { team, me } = useHub()
+  const teamId = admin ? '' : team?.id ?? ''
   const path = admin ? queue : base
-  const params = new URLSearchParams({ ...filters, page: String(page) })
+  const params = new URLSearchParams({ ...filters, teamId, page: String(page) })
   const rows = useQuery({
-    queryKey: [path, filters],
+    queryKey: [path, me.telegramId, teamId, filters],
     queryFn: ({ signal }) => api<{ items: RequestItem[]; more: boolean }>(path + '?' + params, { signal }),
     placeholderData: keepPreviousData, refetchInterval: 15000, staleTime: 3000,
   })
   const products = Object.fromEntries(data.products.map(p => [p.id, p.name]))
-  products.unassigned = 'Без привязки'
-  const topics = labels([...new Set(Object.values(data.topics).flat())])
-  const filtered = status !== 'all' || product !== 'all' || topic !== 'all' || !!q
+  products.unassigned = 'Подписка не определена'
+  const filtered = status !== 'all' || product !== 'all' || !!q
   const pageTo = (next: number) => {
     filter({ page: next })
-    document.querySelector('.request-filters')?.scrollIntoView({ block: 'center' })
+    if (admin) window.scrollTo({ top: 0, behavior: 'instant' })
+    else document.querySelector('.request-filters')?.scrollIntoView({ block: 'center' })
   }
+  const statusOptions: Record<string, string> = { all: 'Все статусы', ...statuses }
+  const StatusIcon = ({new: Inbox, working: Clock, done: Check, declined: X}[status] ?? ListFilter)
+  const SortIcon = sort === 'new' ? ArrowDownWideNarrow : ArrowUpWideNarrow
+  const search = <SearchBox label={admin ? compact ? 'Поиск' : 'Автор или ссылка' : 'Найти запрос'}
+    value={q} delay={320} change={value => filter({ q: value.trim() })}/>
+  const statusChoice = <Choice label={admin && compact ? 'Статус — ' + statusOptions[status] : 'Статус'}
+    trigger={admin && compact ? <><StatusIcon size={16}/><span className="library-value">{statusOptions[status]}</span></> : undefined}
+    options={statusOptions} value={status} change={status => filter({status})}/>
   return <>
-    <div className="pack-filters request-filters">
-      <div className="pack-search">
-        <SearchBox label={admin ? 'Автор или ссылка' : 'Найти запрос'} value={q} delay={320} change={value => filter({ q: value.trim() })}/>
-        {layoutSwitch}
-      </div>
+    {toolbar ? toolbar({
+      search, products, product, choose: product => filter({product}), secondary: statusChoice,
+      selected: status !== 'all', clear: () => filter({status: 'all', product: 'all'}),
+      sort: <Choice label="Сортировка запросов" value={sort} change={sort => filter({sort})}
+        options={{new: 'Сначала новые', old: 'Сначала старые'}}
+        trigger={<><SortIcon size={16}/><span className="library-value">{sort === 'new' ? 'Новые' : 'Старые'}</span></>}/>,
+    }) : <div className="pack-filters request-filters">
+      <div className="pack-search">{search}</div>
       <Choice label="Подписка" icon={packProductIcon} options={{all:'Все подписки',...products}} value={product} change={product => filter({product})}/>
-      <Choice label="Статус" options={{all:'Все статусы',...statuses}} value={status} change={status => filter({status})}/>
-      <Choice label="Тип материала" icon={packTopicIcon} options={{all:'Все типы',...topics}} value={topic} change={topic => filter({topic})}/>
+      {statusChoice}
       <button className="secondary-button request-sort" onClick={() => filter({sort: sort === 'new' ? 'old' : 'new'})}>
         <ArrowDownWideNarrow size={16}/>{sort === 'new' ? 'Сначала новые' : 'Сначала старые'}
       </button>
-    </div>
+    </div>}
     {rows.isLoading ? <PageSkeleton rows /> : !rows.data ? <ErrorState retry={() => rows.refetch()} message={rows.error?.message}/> :
       !rows.data.items.length ? <EmptyState title={filtered || page ? 'Запросов не найдено' : 'Запросов пока нет'}
         description={filtered ? 'Попробуй изменить фильтры.' : admin ? 'Новые запросы пользователей появятся здесь.' : 'Вставь ссылки на материалы через «Запрос на загрузку».'}/> :
@@ -252,19 +265,20 @@ export function RequestList({ admin, data, list, layoutSwitch }: {
         {rows.data.items.map(item => <article key={item.id} className="card request-item">
           <header><span>{packProductIcon(item.product)}{products[item.product] || item.product}</span>
             <span>{packTopicIcon(item.topic)}{item.topic}</span>
-            <strong data-status={item.status}>{statuses[item.status]}</strong>
+            {admin ? <RequestStatus item={item}/> : <strong data-status={item.status}>{statuses[item.status]}</strong>}
           </header>
-          <small>{new Date(item.createdAt).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})}</small>
+          <small className="request-date">{new Date(item.createdAt).toLocaleString('ru-RU',{dateStyle:'medium',timeStyle:'short'})}</small>
           <RequestPeople item={item}/>
+          {admin && !!item.participants?.length && <FormatTags
+            formats={item.available?.filter(v => !item.participants?.some(p => p.formats?.includes(v)))}
+            unavailable={item.unavailable?.filter(v => !item.participants?.some(p => p.formats?.includes(v)))}/>}
           <RequestLinks links={item.links}/>
           {item.reply && <div className="request-answer"><strong><Inbox size={16}/>Ответ администратора</strong><p className="request-note">{item.reply}</p></div>}
-          {!admin && item.status === 'done' && item.packId && <footer>
-            <Link className="accent-button" scroll={false} href={'/library?pack=' + item.packId}>Открыть пак</Link>
-          </footer>}
-          {(admin || item.status === 'new') && <footer>
-            <RequestForm data={data} item={item} admin={admin}/>
+          {(admin ? ['new','working'].includes(item.status) : item.editable || item.packId) && <footer>
+            {!admin && item.packId && <Link className="accent-button" scroll={false} href={'/library?pack=' + item.packId}>Открыть пак</Link>}
+            {!admin && item.editable && <RequestForm data={data} item={item}/>}
             {admin && item.links.length === 1 && ['new','working'].includes(item.status) &&
-              <PackForm data={data} pack={data.packs.find(pack => pack.id === item.packId)} source={{ product: data.groups.some(g => g.product === item.product) ? item.product : '',
+              <PackForm request={item} data={data} pack={data.packs.find(pack => pack.id === item.packId)} source={{ product: data.groups.some(g => g.product === item.product) ? item.product : '',
                 url: item.links[0], topic: item.topic }}/>}
           </footer>}
         </article>)}

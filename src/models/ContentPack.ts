@@ -2,6 +2,8 @@ import mongoose from 'mongoose'
 
 const pack = new mongoose.Schema({
   publicationKeys: { type: [String], default: undefined },
+  formats: { type: [String], default: undefined },
+  unavailable: { type: [String], default: [] },
   product: String,
   topic: String,
   thread: Number,

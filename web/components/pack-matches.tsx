@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CopyCheck } from 'lucide-react'
+import { ArrowLeft, CircleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useHub } from '@/lib/data'
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { PackDetails, type Library } from './content-library'
 
-type Match = { formats?: string[]; id: string; title: string; published: boolean; sameTitle: boolean; links: string[] }
+type Match = { unavailable?: string[]; formats?: string[]; id: string; title: string; published: boolean; sameTitle: boolean; links: string[] }
 
 export function usePackMatches(links: string[], title?: string, exclude?: string) {
   const { me } = useHub()
@@ -52,22 +52,21 @@ export function MatchNotice({ check, data, admin = false }: {
   if (check.failed) return <small role="status">Не удалось проверить совпадения. Проверим при отправке.</small>
   if (!check.matches.length) return null
   return <div className="pack-matches" aria-live="polite">
-    {check.matches.map(match => <MatchRow key={match.id} match={match} data={data} admin={admin}
-      positions={match.links.map(link => check.links.indexOf(link) + 1)}/>)}
+    {check.matches.map(match => <MatchRow key={match.id} match={match} data={data} admin={admin}/>)}
   </div>
 }
 
-function MatchRow({ match, data, admin, positions }: {
-  match: Match; data: Library; admin: boolean; positions: number[]
+function MatchRow({ match, data, admin }: {
+  match: Match; data: Library; admin: boolean
 }) {
   const [open, toggle] = useState(false)
   const reason = match.sameTitle && match.links.length ? 'Совпадают название и источник'
     : match.sameTitle ? 'Совпадает название' : 'Совпадает источник'
   const detail = admin ? reason + (match.published ? '' : ' · Скрыт')
-    : '№' + positions.join(', ') + ' · Уже в библиотеке'
+    : 'Пак уже загружен'
   return <Dialog open={open} onOpenChange={toggle}>
     <DialogTrigger className="pack-match" title={match.links.join('\n')}>
-      <CopyCheck size={18}/>
+      <CircleAlert size={18}/>
       <span><strong>{match.title}</strong><small>{detail}</small></span>
       <b>Открыть пак</b>
     </DialogTrigger>

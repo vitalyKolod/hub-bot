@@ -4,6 +4,7 @@ export const requestStatuses = ['new', 'working', 'done', 'declined'] as const
 const schema = new mongoose.Schema({
   packId: { type: String, index: true },
   owner: { type: Number, required: true },
+  teamId: { type: String, index: true },
   product: { type: String, required: true },
   topic: { type: String, required: true },
   links: { type: [String], required: true },

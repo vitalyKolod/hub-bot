@@ -460,7 +460,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
   if (channel === 'telegram') bot.on(['message', 'edited_message'], async (ctx, next) => {
     const message = ctx.message ?? ctx.editedMessage
     if (!message || !isLibrarySender(message)) return next()
-    await syncPack(message, ctx.update.update_id)
+    await syncPack(message, ctx.update.update_id, ctx.api)
   })
 
   bot.on('chat_join_request', async (ctx) => {

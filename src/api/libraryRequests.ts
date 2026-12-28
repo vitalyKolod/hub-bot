@@ -1,5 +1,5 @@
-import { allowedFormats, needsRequest } from '../../web/lib/request-formats.js'
-import { activeStatuses, sourceKey, variantsOf } from '../services/requestQueue.js'
+import { allowedFormats, needsRequest, requestedOnly } from '../../web/lib/request-formats.js'
+import { activeStatuses, notifyRequest, sourceKey, variantsOf } from '../services/requestQueue.js'
 import type { IncomingMessage } from 'node:http'
 import { LibraryRequest, requestStatuses } from '../models/LibraryRequest.js'
 import { packMatches } from './packMatches.js'
@@ -76,8 +76,8 @@ async function queuePage(filter: Record<string, unknown>, direction: 1 | -1, pag
 }
 
 export async function libraryRequests(request: IncomingMessage, admin: boolean, uid: number,
-  topics: Record<string, string[]>, id?: string) {
-  const scope = admin ? {} : { owner: uid }
+  topics: Record<string, string[]>, id?: string, teamId = '', telegram?: import('grammy').Api) {
+  const scope = admin ? {} : teamId ? { teamId } : { owner: uid, teamId: null }
   if (request.method === 'GET' && !id) {
     const params = new URL(request.url || '/', 'http://localhost').searchParams
     if (admin && params.has('summary')) {
@@ -116,15 +116,10 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
     // Search may match just one author. Count the whole group even in filtered results.
     const memberKey = (status: string, url: string) =>
       (status === 'new' || status === 'working' ? 'active' : status) + ':' + sourceKey(url)
-    const members = new Map<string, Map<number, string>>()
+    const members = new Map<string, Map<number, {note:string; formats:string[]}>>()
     const sources = rows.flatMap(r => r.links.length === 1 ? variantsOf(r.links[0]) : [])
-    const missing = rows.flatMap(row => row.status === 'done' && !row.packId && row.links.length === 1 ? row.links : [])
-    const recovered = new Map<string, string>()
-    if (missing.length) {
-      for (const pack of await packMatches(missing)) {
-        for (const url of pack.links) recovered.set(url, pack.id)
-      }
-    }
+    const packs = await packMatches([...new Set(sources)])
+    const matched = new Map(packs.flatMap(pack => pack.links.map(link => [sourceKey(link), pack] as const)))
     const people = admin && sources.length ? await LibraryRequest.find({
       links: { $in: sources, $size: 1 },
     }).select('links status owner note formats').lean() : []
@@ -132,22 +127,26 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
       const key = memberKey(person.status, person.links[0])
       if (!members.has(key)) members.set(key, new Map())
       const notes = members.get(key)!
-      notes.set(person.owner, [notes.get(person.owner), person.formats?.join(', '), person.note].filter(Boolean).join('\n'))
+      const prior = notes.get(person.owner)
+      notes.set(person.owner, { note: [prior?.note, person.note].filter(Boolean).join('\n'),
+        formats: [...new Set([...(prior?.formats ?? []), ...(person.formats ?? [])])] })
     }
-    const users = admin ? await UserModel.find({ telegramId: { $in: [...new Set([...rows, ...people].map(r => r.owner))] } })
+    const users = admin || teamId ? await UserModel.find({ telegramId: { $in: [...new Set([...rows, ...people].map(r => r.owner))] } })
       .select('telegramId fio username').lean() : []
     const names = new Map(users.map(user => [user.telegramId, user.username ? '@' + user.username : user.fio]))
     const nameOf = (owner: number) => names.get(owner) || String(owner)
     const items = rows.map(row => {
+      const pack = row.links.length === 1 ? matched.get(sourceKey(row.links[0])) : undefined
       const group = admin && row.links.length === 1 ? members.get(memberKey(row.status, row.links[0])) : undefined
       return {
         id: String(row._id),
         product: !admin && row.product === 'unassigned' && row.links.length === 1 ? sourceOf(row.links[0]) ?? row.product : row.product,
         topic: row.topic, links: row.links, note: row.note, formats: row.formats,
-        packId: row.status === 'done' ? row.packId ?? recovered.get(row.links[0]) : admin ? row.packId : undefined,
+        packId: pack?.id ?? row.packId, available: pack?.formats, unavailable: pack?.unavailable,
+        editable: row.owner === uid && row.status === 'new',
         status: row.status, reply: row.reply, version: row.updatedAt, createdAt: row.createdAt,
-        author: admin ? nameOf(row.owner) : undefined,
-        participants: group && Array.from(group, ([owner, note]) => ({ author: nameOf(owner), note })),
+        author: admin || teamId ? nameOf(row.owner) : undefined,
+        participants: group && Array.from(group, ([owner, details]) => ({ author: nameOf(owner), ...details })),
       }
     })
     return paged ? { items, more } : items
@@ -160,13 +159,14 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
     const choices = product === 'unassigned' ? Object.values(topics).flat()
       : typeof product === 'string' && Object.hasOwn(topics, product) ? topics[product] : []
     if (!choices.includes(topic)) throw new WebError('Выбери доступную тему')
-    if (!requestStatuses.includes(status)) throw new WebError('Выбери статус')
+    if (!requestStatuses.includes(status) || status === 'done') throw new WebError('Готовность определяется при отправке пака')
+    if (status === 'declined' && !comment(body.reply)) throw new WebError('Укажи причину отклонения')
   }
   const links = admin ? [] : requestLinks(body.links)
   function candidate(url: string) {
     const selected = topic || requestTopic(url, topics, product)
     const service = requestProduct([url], topics, selected, product)
-    const values: unknown = body.formats?.[sourceOf(url) ?? product ?? 'unassigned'] ?? []
+    const values: unknown = body.byLink?.[url] ?? body.formats?.[sourceOf(url) ?? product ?? 'unassigned'] ?? []
     const allowed = allowedFormats(service)
     if (!Array.isArray(values) || values.length > allowed.length || values.some(value => !allowed.includes(value)))
       throw new WebError('Проверь формат для этой подписки')
@@ -178,17 +178,21 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
     const variants = links.flatMap(variantsOf)
     const [existing, active] = await Promise.all([
       packMatches(links),
-      LibraryRequest.find({ status: { $in: activeStatuses }, links: { $in: variants } }).select('links owner status formats').lean(),
+      LibraryRequest.find({ status: { $in: activeStatuses }, links: { $in: variants } }).select('links owner teamId status formats').lean(),
     ])
     const availableByLink = new Map(existing.flatMap(pack => pack.links.map(url => [url, pack] as const)))
-    const needed = candidates.filter(row => needsRequest(row.formats, availableByLink.get(row.links[0])?.formats))
+    const needed = candidates.filter(row => {
+      const pack = availableByLink.get(row.links[0])
+      row.formats = requestedOnly(row.formats, pack)
+      return !pack || row.formats.length > 0
+    })
     const fresh = needed.filter(row => {
-      const own = active.filter(r => r.owner === uid && r.links.some(url => sourceKey(url) === sourceKey(row.links[0])))
+      const own = active.filter(r => (teamId ? r.teamId === teamId : !r.teamId && r.owner === uid) && r.links.some(url => sourceKey(url) === sourceKey(row.links[0])))
       return !own.length || needsRequest(row.formats, own.flatMap(r => r.formats ?? []))
     })
     const working = new Set(active.filter(r => r.status === 'working' && r.links.length === 1).map(r => sourceKey(r.links[0])))
     const created = fresh.length ? await LibraryRequest.insertMany(fresh.map(row => ({
-      ...row, owner: uid, note, packId: availableByLink.get(row.links[0])?.id,
+      ...row, owner: uid, teamId: teamId || undefined, note, packId: availableByLink.get(row.links[0])?.id,
       status: working.has(sourceKey(row.links[0])) ? 'working' : 'new',
     }))) : []
     const available = links.length - needed.length
@@ -201,11 +205,12 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
     if (links.length !== 1) throw new WebError('Для дополнительных ссылок создай новый запрос')
     const [existing] = await packMatches(links)
     packId = existing?.id ?? null
+    update.formats = requestedOnly(update.formats, existing)
     if (!needsRequest(update.formats, existing?.formats)) throw new WebError('Этот пак уже в библиотеке', 409)
     const others = await LibraryRequest.find({
       links: { $in: variantsOf(links[0]) }, status: { $in: activeStatuses }, _id: { $ne: id },
-    }).select('owner status links formats').lean()
-    const own = others.filter(row => row.owner === uid)
+    }).select('owner teamId status links formats').lean()
+    const own = others.filter(row => teamId ? row.teamId === teamId : !row.teamId && row.owner === uid)
     if (own.length && !needsRequest(update.formats, own.flatMap(row => row.formats ?? []))) throw new WebError('Эта ссылка уже есть в твоих запросах')
     joining = others.some(row => row.status === 'working' && row.links.length === 1)
   }
@@ -214,14 +219,21 @@ export async function libraryRequests(request: IncomingMessage, admin: boolean, 
     : { ...update, packId, note: comment(body.note), ...(joining ? { status: 'working' } : {}) }
   if (typeof version !== 'string' || !Number.isFinite(Date.parse(version))) throw new WebError('Обнови запрос')
   const previous = await LibraryRequest.findOneAndUpdate({
-    _id: id, updatedAt: new Date(version), ...scope, ...(admin ? { product } : { status: 'new' }),
+    _id: id, updatedAt: new Date(version), ...scope, ...(admin ? { product, status: { $in: activeStatuses } } : { owner: uid, status: 'new' }),
   }, { $set: fields })
   if (!previous) throw new WebError('Запрос уже изменился. Открой его заново', 409)
-  if (admin && previous.links.length === 1) {
-    await LibraryRequest.updateMany({
-      _id: { $ne: previous._id }, links: { $in: variantsOf(previous.links[0]), $size: 1 },
-      status: previous.status === 'new' || previous.status === 'working' ? { $in: activeStatuses } : previous.status,
-    }, { $set: { status, ...(previous.reply !== fields.reply ? { reply: fields.reply } : {}) } })
+  if (admin) {
+    const related = previous.links.length === 1 ? await LibraryRequest.find({
+      _id: { $ne: previous._id }, links: { $in: variantsOf(previous.links[0]), $size: 1 }, status: { $in: activeStatuses },
+    }).lean() : []
+    const affected = [previous.owner]
+    for (const row of related) {
+      const result = await LibraryRequest.updateOne({ _id: row._id, updatedAt: row.updatedAt },
+        { $set: { status, reply: fields.reply } })
+      if (result.modifiedCount) affected.push(row.owner)
+    }
+    if (status === 'declined') for (const owner of new Set(affected))
+      await notifyRequest(String(previous._id), owner, 'Запрос отклонён', previous.links[0] + '\n' + fields.reply, previous.packId ?? undefined, telegram)
   }
   return { id }
 }
