@@ -1,12 +1,12 @@
 import { api } from './api'
 import type { Library } from '@/components/content-library'
 
-type Filters = { product?: string; category?: string; theme?: string; q?: string; saved?: boolean; sort?: 'new' | 'popular' | 'recent' }
+type Filters = { product?: string; category?: string; theme?: string; quality?: string; q?: string; saved?: boolean; sort?: 'new' | 'popular' | 'recent' }
 
 export function libraryFeed(telegramId: number, teamId: string, filters: Filters = {}, path = '/api/library') {
-  const { product = 'all', category = 'all', theme = 'all', q = '', saved = false, sort = 'new' } = filters
+  const { product = 'all', category = 'all', theme = 'all', quality = 'all', q = '', saved = false, sort = 'new' } = filters
   const params = new URLSearchParams({
-    teamId, product, category, theme, q: q.trim().replace(/\s+/g, ' '), saved: String(saved), sort,
+    teamId, product, category, theme, quality, q: q.trim().replace(/\s+/g, ' '), saved: String(saved), sort,
   }).toString()
   return {
     queryKey: [path, sort === 'recent' ? 'recent' : 'feed', telegramId, teamId, params],

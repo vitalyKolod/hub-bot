@@ -46,3 +46,17 @@ export function packAvailability(pack: { formats?: string[] | null; unavailable?
   const formats = pack.formats ?? allowedFormats(pack.product ?? '').filter(value => labels.includes(value.toLowerCase()))
   return { formats, unavailable: pack.unavailable ?? [] }
 }
+
+// A resolution can be available in multiple codecs. Keep the exact variants in PackQualities.
+export function qualityLabel(format: string) {
+  const value = format.split(' · ').at(-1) ?? format
+  if (value === 'FullHD') return 'Full HD'
+  if (value === '4K JPEG') return '4K'
+  return value.replace(/ (?:\d+×\d+|90°)$/, '')
+}
+
+export function packQualities(formats: string[] = []) {
+  const labels = new Set(formats.map(qualityLabel))
+  const first = ['Full HD', '4K'].filter(label => labels.delete(label))
+  return [...first, ...labels]
+}
