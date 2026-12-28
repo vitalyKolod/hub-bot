@@ -783,16 +783,17 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     matches(p))
   if (admin && popular && view !== 'draft') items.sort((a,b) => b.saves - a.saves)
   const activeFilters = Number(product !== 'all') + Number(category !== 'all') + Number(popular && !recent)
+  const ranking = view !== 'draft' && !recent && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
+    <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
+    <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
+      <TrendingUp size={16}/>Популярные
+    </button>
+  </div>
   const filters = <>
     <Choice icon={packProductIcon} label="Подписка" options={{ all: 'Все подписки', ...products }} value={product} change={choose} />
     <Choice icon={packCategoryIcon} label="Категория" options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
       value={category} change={filter} />
-    {view !== 'draft' && !recent && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
-      <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
-      <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
-        <TrendingUp size={16}/>Популярные
-      </button>
-    </div>}
+    {(admin || compact) && ranking}
   </>
   const panel = <div className="library-options" id="library-options">
           {filters}
@@ -850,6 +851,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
             <SlidersHorizontal size={17}/><span>Фильтры</span>
             {!!activeFilters && <b>{activeFilters}</b>}
           </button>}
+          {!admin && !compact && ranking}
           {(!admin || compact) && layoutSwitch}
         </div>
         {admin ? filters : compact ? <Dialog open={filtersOpen} onOpenChange={toggleFilters}>
