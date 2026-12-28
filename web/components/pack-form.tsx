@@ -1,16 +1,18 @@
-import { libraryThemes, mergeThemes, themeKey, validTheme } from '@/lib/library-themes'
+import { cleanTheme, libraryThemes, mergeThemes, themeKey, validTheme } from '@/lib/library-themes'
 import { allowedFormats } from '@/lib/request-formats'
 import { PackFormats, RequestSummary } from './request-controls'
 import type { RequestItem } from './library-requests'
 import { MatchNotice, usePackMatches } from './pack-matches'
 import { useEffect, useRef, useState } from 'react'
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
+import { Check, Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
 import { api, HubError } from '@/lib/api'
 import { post } from '@/lib/data'
 import { packProductIcon, packCategoryIcon, packThemeIcon } from './pack-icons'
 import { Choice, Confirm } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from './ui/command'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Input } from './ui/input'
 import { parseRequestLinks } from '@/lib/request-links'
 import { orderedLinks } from '@/lib/pack-links'
@@ -184,34 +186,47 @@ export function PackForm(props: Props) {
 function ThemePicker({ options, value, change }: {
   options: string[]; value: string[]; change: (names: string[]) => void
 }) {
-  const [draft, setDraft] = useState<string>()
+  const [query, setQuery] = useState('')
   const choices = mergeThemes([...options, ...value])
-  const duplicate = draft && choices.find(name => themeKey(name) === themeKey(draft))
-  function add() {
-    if (!validTheme(draft) || duplicate) return
-    change(mergeThemes([...value, draft], choices))
-    setDraft(undefined)
+  const key = themeKey(query)
+  const selected = new Set(value.map(themeKey))
+  const matches = choices.filter(name => themeKey(name).includes(key))
+  const canCreate = validTheme(query) && !matches.some(name => themeKey(name) === key)
+  function toggle(name: string) {
+    const id = themeKey(name)
+    change(selected.has(id) ? value.filter(t => themeKey(t) !== id) : [...value, name])
+    setQuery('')
   }
-  return <fieldset className="pack-categories pack-themes">
-    <legend>Тематика</legend>
+  return <div className="pack-themes" role="group" aria-label="Тематика">
+    <span>Тематика</span>
     <div className="pack-chips">
-      {choices.map(name => <button type="button" key={name} aria-pressed={value.includes(name)}
-        onClick={() => change(value.includes(name) ? value.filter(t => t !== name) : [...value, name])}>
-        {packThemeIcon(name)}{name}
+      {value.map(name => <button key={name} type="button" aria-label={`Убрать тему «${name}»`} onClick={() => toggle(name)}>
+        {packThemeIcon(name)}<span>{name}</span><X/>
       </button>)}
-      {draft === undefined && <button type="button" onClick={() => setDraft('')}><Plus/>Новая тематика</button>}
+      <Popover onOpenChange={() => setQuery('')}>
+        <PopoverTrigger type="button" aria-label="Выбрать или добавить тему">
+          <Plus/>{value.length ? 'Ещё' : 'Выбрать'}
+        </PopoverTrigger>
+        <PopoverContent className="library-filter-menu pack-theme-menu" align="start" collisionPadding={12} aria-label="Тематика">
+          <Command shouldFilter={false} loop label="Тематика">
+            <div className="filter-lookup">
+              <CommandInput placeholder="Найти или создать тему" maxLength={40} value={query} onValueChange={setQuery}/>
+            </div>
+            <CommandList>
+              <CommandEmpty>Введи название с буквами или цифрами</CommandEmpty>
+              {matches.map(name => <CommandItem key={name} value={name} onSelect={() => toggle(name)}>
+                {packThemeIcon(name)}{name}
+                {selected.has(themeKey(name)) && <Check className="filter-check"/>}
+              </CommandItem>)}
+              {canCreate && <CommandItem value={cleanTheme(query)} onSelect={() => toggle(cleanTheme(query))}>
+                <Plus/>Создать «{cleanTheme(query)}»
+              </CommandItem>}
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
     </div>
-    {draft !== undefined && <div className="pack-theme-create">
-      <Input autoFocus aria-label="Название тематики" aria-invalid={!!duplicate} placeholder="Название тематики" maxLength={40}
-        value={draft} onChange={event => setDraft(event.target.value)}
-        onKeyDown={event => {
-          if (event.key === 'Enter') { event.preventDefault(); add() }
-        }}/>
-      <button type="button" className="textlink" disabled={!validTheme(draft) || !!duplicate} onClick={add}>Добавить</button>
-      <button type="button" aria-label="Отменить создание тематики" onClick={() => setDraft(undefined)}><X size={16}/></button>
-    </div>}
-    {duplicate && <p role="alert">Тематика «{duplicate}» уже есть. {value.includes(duplicate) ? 'Она уже выбрана.' : 'Выбери её в списке выше.'}</p>}
-  </fieldset>
+  </div>
 }
 
 function Editor({ data, pack, done, lock, close, previewUrl, source, request }: Props & { lock: (busy: boolean) => void; close: () => void }) {
