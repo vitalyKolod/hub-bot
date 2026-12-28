@@ -73,3 +73,36 @@ test('paste separates URLs, preserves query strings and reports invalid entries'
   assert.deepEqual(parsed, { links: ['https://example.org/a', 'https://example.org/b?x=1&y=2'], repeats: true, invalid: 0 })
   assert.equal(parseRequestLinks('https://example.org/ javascript:bad').invalid, 2)
 })
+
+test('additional requests keep the existing pack and recover missing links after publication', async t => {
+  const { Readable } = await import('node:stream')
+  const { libraryRequests } = await import('../src/api/libraryRequests.js')
+  const { LibraryRequest } = await import('../src/models/LibraryRequest.js')
+  const { ContentPack } = await import('../src/models/ContentPack.js')
+  const url = 'https://procontent.renewedvision.com/assets/1'
+  const topics = { procontent: ['Футажи'] }
+  const pack = { _id: 'published', product: 'procontent', published: true, links: [
+    { label: 'Источник', url: url + '/' }, { label: 'H.265 · FullHD', url: 'https://example.org/download' },
+  ] }
+  const rows: any[] = []
+  const query = (items: any[]) => ({ select() { return this }, sort() { return this }, lean: async () => items })
+  t.mock.method(ContentPack, 'find', () => query([pack]))
+  t.mock.method(LibraryRequest, 'find', () => query(rows))
+  t.mock.method(LibraryRequest, 'insertMany', (items: any[]) => { rows.push(...items); return items })
+  const send = (values: string[]) => {
+    const body = { topic: '', links: [url], note: '', formats: { procontent: values } }
+    const request = Object.assign(Readable.from([JSON.stringify(body)]), { method: 'POST' })
+    return libraryRequests(request as any, false, 1, topics) as Promise<any>
+  }
+  assert.equal((await send([])).available, 1)
+  assert.equal((await send(['H.265 · FullHD'])).available, 1)
+  await assert.rejects(send(['ProRes']), /формат/)
+  assert.equal((await send(['H.265 · 4K'])).created, 1)
+  assert.equal(rows[0].product, 'procontent')
+  assert.equal(rows[0].packId, 'published')
+  assert.equal((await send(['H.265 · 4K'])).pending, 1)
+  delete rows[0].packId
+  rows[0].status = 'done'
+  const result = await libraryRequests({ method: 'GET' } as any, false, 1, {}) as any[]
+  assert.equal(result[0].packId, 'published')
+})

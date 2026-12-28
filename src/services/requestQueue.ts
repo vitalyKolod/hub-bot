@@ -20,7 +20,11 @@ export async function completeRequests(packId: string, title: string, links: { l
     /^(источник|source)$/i.test(label?.trim() ?? '') && url && URL.canParse(url) ? variantsOf(url) : [])
   if (!sources.length) return
   // Older requests can contain unrelated links. A single publication cannot close the entire batch.
+  // An edit to a published pack may only change its cover. An additional request
+  // needs matching download labels or explicit confirmation by the administrator.
+  const labels = links.flatMap(link => link.url && link.label ? [link.label.trim()] : [])
   const result = await LibraryRequest.updateMany({
+    $or: [{ packId: null }, { $expr: { $setIsSubset: [{ $ifNull: ['$formats', []] }, { $literal: labels }] } }],
     links: { $in: sources, $size: 1 }, status: { $in: activeStatuses },
   }, { $set: { status: 'done', packId } })
   if (!result.modifiedCount || !await libraryVisible()) return

@@ -162,9 +162,9 @@ export function PackForm(props: Props) {
   })
   return <Dialog open={open} onOpenChange={v => { if (!busy) toggle(v) }}>
     <DialogTrigger disabled={!!pack?.draft && publishing}
-      className={pack ? 'pack-mark pack-edit' : 'accent-button'} data-draft={pack?.draft}
+      className={pack && !props.source ? 'pack-mark pack-edit' : 'accent-button'} data-draft={pack?.draft}
       aria-label={pack ? 'Изменить «' + (pack.title || 'Черновик') + '»' : props.source ? 'Создать пак' : 'Добавить пак'}>
-      {pack ? <Pencil size={17}/> : <><Plus size={17}/>{props.source ? 'Создать пак' : 'Добавить пак'}</>}
+      {pack ? <><Pencil size={17}/>{props.source && 'Дополнить пак'}</> : <><Plus size={17}/>{props.source ? 'Создать пак' : 'Добавить пак'}</>}
     </DialogTrigger>
     {pack?.draft && errors && <><Readiness errors={errors}/>
     <button className="accent-button draft-status" disabled={publishing || Object.values(errors).some(Boolean)}

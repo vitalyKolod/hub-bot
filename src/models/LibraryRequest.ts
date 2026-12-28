@@ -7,6 +7,7 @@ const schema = new mongoose.Schema({
   product: { type: String, required: true },
   topic: { type: String, required: true },
   links: { type: [String], required: true },
+  formats: { type: [String], default: [] },
   note: { type: String, default: '' },
   status: { type: String, enum: requestStatuses, default: 'new' },
   reply: { type: String, default: '' },
