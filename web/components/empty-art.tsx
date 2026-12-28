@@ -127,17 +127,29 @@ export function SectionArt({ kind }: { kind: 'news' | 'forum' | 'learning' }) {
         </g>
       </>}
       {kind === 'learning' && <>
-        <rect x="59" y="33" width="153" height="93" rx="10" fill="#111"/>
-        <path d="M65 72V45q0-6 7-6h36Z" fill={shade} stroke="none"/>
-        <rect x="73" y="44" width="125" height="66" rx="4" strokeOpacity=".46"/>
-        <path d="M47 126h177l-9 11H57Z" fill="#161616"/>
-        <path d="M119 126h32l-4 4h-24Z" fill={shade}/>
-        <circle cx="131" cy="76" r="21" stroke={accent} strokeWidth="2"/>
-        <path d="M125 66 141 76 125 86Z" fill={accent} stroke={accent}/>
-        <g transform="rotate(12 204 35)">
-          <path d="M178 30v19q25 16 51 0V30" fill="#161616"/>
-          <path d="M163 24 204 8 245 24 204 40Z" fill="#1e1915" stroke={accent} strokeWidth="2"/>
-          <path d="M205 24h34v27m-3 5 3-6 3 6" stroke={accent} strokeWidth="2"/>
+        <rect x="49" y="24" width="176" height="103" rx="9" fill="#101010"/>
+        <g strokeWidth="1">
+          <rect x="56" y="31" width="162" height="88" rx="3" fill="#191919" stroke="#707070"/>
+          <path d="M56 43H218M85 43v76m91-76v76" stroke="#696969"/>
+          {[63, 69, 75].map(x => <circle key={x} cx={x} cy="37" r="1.5" fill="#ccc" stroke="none"/>)}
+          <path d="M108 37h15m5 0h8m5 0h15" stroke="#888" strokeWidth="2"/>
+          <path d="M62 51h14m-14 7h17m-17 14h12m-12 7h15m-15 7h10" stroke="#999" strokeWidth="2"/>
+          <rect x="59" y="62" width="23" height="6" rx="2" fill={accent} stroke="none"/>
+          {[0, 1, 2, 3, 4, 5].map(i => (
+            <g key={i} transform={`translate(${91 + i % 2 * 41} ${51 + Math.floor(i / 2) * 22})`}>
+              <rect width="36" height="18" rx="2" fill="#0c0c0d" stroke={i === 1 ? accent : '#646464'} strokeWidth={i === 1 ? 2 : 1}/>
+              <path d="M8 7h20M12 11h12" stroke="#ddd" strokeWidth="1.4"/>
+            </g>
+          ))}
+          <rect x="181" y="50" width="32" height="22" rx="2" fill="#080808" stroke="#888"/>
+          <path d="M186 60h22m-18 4h14M182 79h18m-18 6h26" stroke="#ddd"/>
+          <path d="M183 108V98m5 10V92m5 16v-7" stroke={accent} strokeWidth="2"/>
+        </g>
+        <path d="M37 127h200l-10 10H47Z" fill="#161616"/>
+        <path d="M119 127h36l-4 5h-28Z" fill={shade}/>
+        <g transform="rotate(10 219 28)">
+          <rect x="191" y="1" width="56" height="56" rx="15" fill="#141414" stroke="none"/>
+          <image href="/icons/propresenter.svg" x="195" y="5" width="48" height="48"/>
         </g>
       </>}
     </svg>
