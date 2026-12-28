@@ -259,7 +259,7 @@ export function RequestList({ admin, data, list, compact, toolbar }: {
       </button>
     </div>}
     {rows.isLoading ? <PageSkeleton rows /> : !rows.data ? <ErrorState retry={() => rows.refetch()} message={rows.error?.message}/> :
-      !rows.data.items.length ? <EmptyState title={filtered || page ? 'Запросов не найдено' : 'Запросов пока нет'}
+      !rows.data.items.length ? <EmptyState art={filtered || page ? 'search' : 'requests'} title={filtered || page ? 'Запросов не найдено' : 'Запросов пока нет'}
         description={filtered ? 'Попробуй изменить фильтры.' : admin ? 'Новые запросы пользователей появятся здесь.' : 'Вставь ссылки на материалы через «Запрос на загрузку».'}/> :
       <div className="request-queue" data-layout={admin ? (list ? 'list' : 'grid') : undefined} aria-busy={rows.isPlaceholderData}>
         {rows.data.items.map(item => <article key={item.id} className="card request-item">

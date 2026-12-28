@@ -28,7 +28,7 @@ import { UserAvatar } from './user-avatar'
 import { useHub, useAction, post, date, useProducts } from '@/lib/data'
 import type { Conversation, SupportMessage } from '@/lib/types'
 import { Heading } from './dashboard'
-import { ErrorState, PageSkeleton } from './ui'
+import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { encodeFile } from './flow'
 import { Choice, Confirm, SearchBox } from './controls'
 import { Textarea } from './ui/textarea'
@@ -415,7 +415,9 @@ export function Tickets({ admin = false, consultation = false }: { admin?: boole
         {pagination}
         {tickets.error ? <ErrorState message={tickets.error.message} retry={tickets.refetch} /> :
           !tickets.data ? <PageSkeleton rows /> : !list.length ? (
-          <p className="muted mt-4">{q || category !== 'all' || status !== 'all' ? 'По этим фильтрам обращений нет.' : 'Обращений пока нет.'}</p>
+          q || category !== 'all' || status !== 'all'
+            ? <EmptyState inline art="search" title="По этим фильтрам обращений нет"/>
+            : <EmptyState inline art="forum" title="Обращений пока нет"/>
         ) : (
           <div className="rows ticket-list">
             {list.map((t) => (

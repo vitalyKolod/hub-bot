@@ -22,7 +22,7 @@ export default function Admin() {
         </div>
         <div className="crm-period" ref={setPeriodSlot} />
       </Heading>
-      {me.permissions.length ? <Metrics periodSlot={periodSlot} /> : <EmptyState title="Нет доступа" />}
+      {me.permissions.length ? <Metrics periodSlot={periodSlot} /> : <EmptyState art="access" title="Нет доступа" />}
     </main>
   )
 }

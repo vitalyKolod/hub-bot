@@ -73,6 +73,7 @@ export async function publish(uid: number, body: { audience?: Audience; content?
   if (!title || title.length > 90 || !text || text.length > 1500)
     throw new WebError('Проверь заголовок и текст')
   const kind = body.kind ?? 'update'
+  if (rich?.content.stories && kind !== 'update') throw new WebError('Истории доступны только в новостях')
   if (kind !== 'update' && kind !== 'broadcast') throw new WebError('Проверь тип публикации')
   if (kind === 'update' && (body.audience !== undefined || body.telegram)) throw new WebError('Новость доступна всем в ХАБе')
   const send = body.telegram === true

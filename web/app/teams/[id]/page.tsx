@@ -29,7 +29,7 @@ export default function TeamPage() {
   if (!teams.some((t) => t.id === id))
     return (
       <main className="page">
-        <EmptyState title="Команда недоступна" action={<Link href={back[0]}>{back[1]}</Link>} />
+        <EmptyState art="access" title="Команда недоступна" action={<Link href={back[0]}>{back[1]}</Link>} />
       </main>
     )
   if (!team || team.id !== id) return <PageSkeleton />
