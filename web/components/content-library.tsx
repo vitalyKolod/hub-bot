@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { authHeader } from '@/lib/telegram'
 import { ProductLogo } from './subscription-card'
 import { api } from '@/lib/api'
-import { useQuery, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useInfiniteQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { useToast } from './toast'
 import { BufferTools, GroupSettings, PackForm } from './pack-form'
 import './library.css'
@@ -537,13 +537,22 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
   const [previewUrl, setPreviewUrl] = useState<string | undefined>('')
   const client = useQueryClient()
   const toast = useToast()
+  const { me } = useHub()
+  const mutationKey = [path, admin ? 'publish' : 'favorite', me.telegramId, pack.id]
   const change = useMutation({
+    mutationKey,
+    scope: { id: mutationKey.join(':') },
     mutationFn: (value: boolean) => post<{ saves?: number }>(path + '/' + pack.id + (admin ? '/publish' : '/favorite'), { value }),
     onSuccess: async (result, value) => {
-      if (!admin) return client.invalidateQueries({ queryKey: [path] })
+      if (!admin) return
       client.setQueryData<Library>([path], old => old && ({ ...old, packs: old.packs.map(p =>
-        p.id === pack.id ? { ...p, [admin ? 'published' : 'favorite']: value, saves: result.saves ?? p.saves } : p) }))
-      if (admin) await Promise.all([path,'/api/library','/api/library/requests','/api/admin/library/requests','/api/admin/inbox'].map(key => client.invalidateQueries({queryKey:[key]})))
+        p.id === pack.id ? { ...p, published: value, saves: result.saves ?? p.saves } : p) }))
+      await Promise.all([path,'/api/library','/api/library/requests','/api/admin/library/requests','/api/admin/inbox'].map(key => client.invalidateQueries({queryKey:[key]})))
+    },
+    onSettled: (_, error) => {
+      if (admin || client.isMutating({ mutationKey }) !== 1) return
+      const refresh = client.invalidateQueries({ queryKey: [path] })
+      if (!error) return refresh
     },
     onError: error => toast(error.message),
   })
@@ -555,7 +564,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
   const Mark = admin ? active ? Eye : EyeOff : Bookmark
   const saves = count(pack.saves, ['сохранение', 'сохранения', 'сохранений'])
   const bookmark = !admin && <button className="pack-bookmark" aria-pressed={active} aria-label={label + ' «' + pack.title + '», ' + saves}
-      title={saves} disabled={change.isPending} onClick={() => change.mutate(!active)}>
+      title={saves} onClick={() => change.mutate(!active)}>
       <span>{pack.saves.toLocaleString('ru-RU')}</span>
       <Bookmark size={17} fill={active ? 'currentColor' : 'none'} />
     </button>
@@ -671,7 +680,18 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     queryFn: ({ signal }) => api<Library>('/api/library?pack=' + encodeURIComponent(focus!) + '&teamId=' + teamId, { signal }),
     retry: false,
   })
-  const selected = focused.data?.packs[0]
+  const pending = useMutationState({
+    filters: { mutationKey: ['/api/library', 'favorite', me.telegramId], status: 'pending' },
+    select: mutation => [mutation.options.mutationKey![3] as string, mutation.state.variables as boolean] as const,
+  })
+  const favorites = new Map(pending)
+  function withFavorite(pack: Pack) {
+    const favorite = favorites.get(pack.id)
+    if (favorite === undefined || favorite === pack.favorite) return pack
+    return { ...pack, favorite, saves: Math.max(0, pack.saves + (favorite ? 1 : -1)) }
+  }
+  const direct = focused.data?.packs[0]
+  const selected = direct && withFavorite(direct)
   const path = admin ? '/api/admin/library' : '/api/library'
   const studio = useData<Library>(path, 15000, admin)
   const [revision, reset] = useState(0)
@@ -734,7 +754,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     return () => observer.disconnect()
   }, [admin, view, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
   function show(view: string) {
-    if (compact && !admin) window.scrollTo({ top: 0, behavior: 'instant' })
+    if (!admin) window.scrollTo({ top: 0, behavior: 'instant' })
     toggleFilters(false)
     switchView(view); reset(n => n + 1); search(''); choose('all'); filter('all')
   }
@@ -751,26 +771,33 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
       .join(' ').toLowerCase().replace(/ё/g, 'е')
     return words.every(word => text.includes(word))
   }
-  const items = !admin ? [...new Map(feed.data?.pages.flatMap(page => page.packs.map(pack => [pack.id, pack] as const))).values()]
+  const packs = new Map(feed.data?.pages.flatMap(page => page.packs.map(pack => [pack.id, pack] as const)))
+  let favoriteCount = data.favoriteCount ?? 0
+  for (const [id, value] of favorites) {
+    const pack = packs.get(id) ?? (direct?.id === id ? direct : undefined)
+    if (pack) favoriteCount += Number(value) - Number(pack.favorite)
+  }
+  const items = !admin ? [...packs.values()].map(withFavorite).filter(pack => !only || pack.favorite || pack.id === opened)
     : data.packs.filter(p => (view === 'draft' ? p.draft : !p.draft && (only ? !p.published : p.published)) &&
     (product === 'all' || p.product === product) && (category === 'all' || p.categories.includes(category)) &&
     matches(p))
   if (admin && popular && view !== 'draft') items.sort((a,b) => b.saves - a.saves)
   const activeFilters = Number(product !== 'all') + Number(category !== 'all') + Number(popular && !recent)
+  const ranking = view !== 'draft' && !recent && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
+    <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
+    <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
+      <TrendingUp size={16}/>Популярные
+    </button>
+  </div>
   const filters = <>
     <Choice icon={packProductIcon} label="Подписка" options={{ all: 'Все подписки', ...products }} value={product} change={choose} />
     <Choice icon={packCategoryIcon} label="Категория" options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
       value={category} change={filter} />
-    {view !== 'draft' && !recent && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
-      <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
-      <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
-        <TrendingUp size={16}/>Популярные
-      </button>
-    </div>}
+    {(admin || compact) && ranking}
   </>
   const panel = <div className="library-options" id="library-options">
           {filters}
-          {!!activeFilters && <button className="textlink" onClick={() => {
+          {compact && !!activeFilters && <button className="textlink" onClick={() => {
             choose('all'); filter('all'); sortBySaves(false)
           }}>Сбросить фильтры</button>}
         </div>
@@ -800,7 +827,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
       {admin && <button aria-pressed={view === 'draft'} onClick={() => show('draft')}><Archive size={16}/>Буфер <span>{data.packs.filter(p => p.draft).length}</span></button>}
       <button aria-pressed={only} onClick={() => show('saved')}>
         {admin ? <EyeOff size={16}/> : <Bookmark size={16}/>}{admin ? 'Скрытые' : 'Избранное'}
-        <span>{data.favoriteCount ?? data.packs.filter(p => !p.draft && !p.published).length}</span>
+        <span>{admin ? data.packs.filter(p => !p.draft && !p.published).length : Math.max(0, favoriteCount)}</span>
       </button>
       {!admin && <button aria-pressed={recent} onClick={() => show('recent')}><History size={16}/>Недавние</button>}
       <button aria-pressed={view === 'requests'} onClick={() => show('requests')}><Inbox size={16}/>{admin || compact ? 'Запросы' : 'Мои запросы'}
@@ -824,6 +851,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
             <SlidersHorizontal size={17}/><span>Фильтры</span>
             {!!activeFilters && <b>{activeFilters}</b>}
           </button>}
+          {!admin && !compact && ranking}
           {(!admin || compact) && layoutSwitch}
         </div>
         {admin ? filters : compact ? <Dialog open={filtersOpen} onOpenChange={toggleFilters}>
