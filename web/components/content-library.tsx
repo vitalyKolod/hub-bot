@@ -671,13 +671,14 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
     {subscription}
     {controls.secondary}
   </div>
+  const category = compact && controls && <div className="library-category" data-active={controls.selected}>{controls.secondary}</div>
   const fields = controls && <div className="pack-filters catalog-filters">
     <div className="pack-search">
       {controls.search}
       {compact && <>
         {sort}
         <div className="library-product" data-active={product !== 'all'}>{subscription}</div>
-        <div className="library-category" data-active={controls.selected}>{controls.secondary}</div>
+        {view === 'requests' && category}
         {layout}
       </>}
     </div>
@@ -685,7 +686,7 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
   </div>
   return <div className="library-toolbar">
     {compact && fields}
-    <LibraryNavigation view={view}>
+    <LibraryNavigation view={view} category={view !== 'requests' && category}>
       {tabs}
       {controls && <div className="library-view-tools">
         {!compact && sort}
@@ -698,7 +699,7 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
   </div>
 }
 
-function LibraryNavigation({ children, view }: { children: ReactNode; view: string }) {
+function LibraryNavigation({ children, view, category }: { children: ReactNode; view: string; category: ReactNode }) {
   const track = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const row = track.current
@@ -756,6 +757,7 @@ function LibraryNavigation({ children, view }: { children: ReactNode; view: stri
       }}>
       {children}
     </div>
+    {category}
   </div>
 }
 
