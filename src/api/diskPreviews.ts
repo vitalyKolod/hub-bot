@@ -1,15 +1,29 @@
 import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { WebError } from './client.js'
 
 const endpoint = 'https://cloud-api.yandex.net/v1/disk/resources'
 const unavailable = () => new WebError('Не удалось получить доступ к превью на Яндекс Диске', 502)
 
-async function resource(key: string, operation: 'upload' | 'download' | 'remove') {
+function previewName(key: string) {
   // Existing bare UUIDs still belong to the original app folder.
   const shared = key.startsWith('hub/')
   const name = shared ? key.slice(4) : key
   if (!/^[a-f0-9-]{36}\.(gif|mp4|webm|png|jpeg|webp)$/.test(name)) throw unavailable()
+  return name
+}
+
+function localFile(key: string) {
+  const name = previewName(key)
+  const root = process.env.HUB_PREVIEW_DIR
+  return root && key.startsWith('hub/') ? join(root, 'hub', name) : undefined
+}
+
+async function resource(key: string, operation: 'upload' | 'download' | 'remove') {
+  const name = previewName(key)
+  const shared = key.startsWith('hub/')
   const token = shared ? process.env.HUB_PREVIEW_FOLDER_TOKEN : process.env.HUB_DISK_TOKEN
   const folder = shared ? 'disk:/Все файлы (HUBCommunityRU)/00_Превью/' : 'app:/'
   if (!token) throw new WebError('Подключи доступ к папке 00_Превью на Яндекс Диске', 503)
@@ -33,6 +47,23 @@ async function resource(key: string, operation: 'upload' | 'download' | 'remove'
 
 export async function uploadPreview(bytes: Buffer, mime: string) {
   const key = 'hub/' + randomUUID() + '.' + mime.split('/')[1]
+  const file = localFile(key)
+  if (!file) return uploadToDisk(key, bytes, mime)
+  const tmp = file + '.part'
+  try {
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 })
+    await writeFile(tmp, bytes, { flag: 'wx', mode: 0o600, flush: true })
+    await rename(tmp, file)
+  } catch {
+    await rm(tmp, { force: true }).catch(() => {})
+    throw new WebError('Не удалось сохранить превью на сервере', 503)
+  }
+  // Await the backup so a discarded upload cannot race an unfinished PUT.
+  await uploadToDisk(key, bytes, mime).catch(() => console.warn('Не удалось создать резервную копию превью', key))
+  return key
+}
+
+async function uploadToDisk(key: string, bytes: Buffer, mime: string) {
   // Retry only the request for a signed URL, never repeat a PUT with unknown outcome.
   const url = await resource(key, 'upload').catch(error => {
     if (error instanceof WebError && error.status === 502) return resource(key, 'upload')
@@ -55,6 +86,11 @@ export async function uploadPreview(bytes: Buffer, mime: string) {
 }
 
 export async function readPreview(key: string) {
+  const file = localFile(key)
+  if (file) {
+    const bytes = await readFile(file).catch(() => null)
+    if (bytes?.length) return Readable.from(bytes)
+  }
   try {
     return await openPreview(key, 3500)
   } catch (error) {
@@ -77,5 +113,7 @@ async function openPreview(key: string, initialTimeout = 10000) {
 
 // A cleanup failure must not make an already saved publication look unsuccessful.
 export async function discardPreview(key: string) {
+  const file = localFile(key)
+  if (file) await rm(file, { force: true }).catch(() => console.warn('Не удалось удалить локальное превью', key))
   await resource(key, 'remove').catch(() => console.warn('Не удалось убрать старое превью HUB с Диска', key))
 }

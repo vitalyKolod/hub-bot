@@ -96,3 +96,44 @@ test('temporary upload URL error retries without sending the cover twice', async
   await uploadPreview(Buffer.from('GIF89a'), 'image/gif')
   assert.deepEqual(methods, ['GET','GET','PUT'])
 })
+
+test('persistent covers survive remote outages and use backup on local miss', async t => {
+  const { mkdtemp, rm, readFile } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = await mkdtemp(join(tmpdir(), 'hub-preview-'))
+  const old = { ...process.env }
+  t.after(async () => {
+    for (const k of ['HUB_PREVIEW_DIR', 'HUB_PREVIEW_FOLDER_TOKEN']) {
+      if (old[k] === undefined) delete process.env[k]
+      else process.env[k] = old[k]
+    }
+    await rm(root, { recursive: true, force: true })
+  })
+  process.env.HUB_PREVIEW_DIR = root
+  process.env.HUB_PREVIEW_FOLDER_TOKEN = 'test'
+  const bytes = Buffer.from('GIF89a')
+  let calls = 0
+  let offline = true
+  t.mock.method(globalThis, 'fetch', async (input: string | URL, init: RequestInit) => {
+    calls++
+    if (offline) return new Response(null, { status: 503 })
+    if (init.method === 'DELETE') return new Response(null, { status: 204 })
+    if (init.method === 'PUT') return new Response(null, { status: 201 })
+    if (new URL(input).hostname === 'cloud-api.yandex.net') return Response.json({ href: 'https://storage.example/file' })
+    return new Response(bytes)
+  })
+  const key = await uploadPreview(bytes, 'image/gif')
+  assert.deepEqual(await readFile(join(root, key)), bytes)
+  calls = 0
+  assert.deepEqual(await buffer(await readPreview(key)), bytes)
+  await assert.rejects(readPreview('hub/../' + key))
+  assert.equal(calls, 0)
+  offline = false
+  const another = await uploadPreview(bytes, 'image/gif')
+  assert.equal(calls, 2)
+  await discardPreview(another)
+  await assert.rejects(readFile(join(root, another)), { code: 'ENOENT' })
+  await rm(join(root, key))
+  assert.deepEqual(await buffer(await readPreview(key)), bytes)
+})
