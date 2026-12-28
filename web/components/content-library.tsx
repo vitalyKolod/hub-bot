@@ -365,14 +365,40 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
   </div>
 }
 
+function PackAction({ url, children, ...props }: {
+  url: string; children: ReactNode; className: string; title?: string; 'aria-label'?: string
+}) {
+  const client = useQueryClient()
+  const toast = useToast()
+  const [pending, setPending] = useState(false)
+  if (!url.startsWith('/api/library/')) return <a {...props} href={url} target="_blank" rel="noopener noreferrer">{children}</a>
+  async function open() {
+    setPending(true)
+    const tab = window.open('about:blank', '_blank')
+    if (tab) tab.opener = null
+    try {
+      const result = await api<{ url: string }>(url)
+      if (tab) tab.location.replace(result.url)
+      else window.location.assign(result.url)
+    } catch (error) {
+      tab?.close()
+      toast(error instanceof Error ? error.message : 'Не удалось скачать пак')
+      void client.invalidateQueries({ queryKey: ['/api/library'] })
+    } finally {
+      setPending(false)
+    }
+  }
+  return <button {...props} type="button" disabled={pending} onClick={open}>{children}</button>
+}
+
 function PackLinks({ links, purchase }: { links: PackLink[]; purchase?: string }) {
   return <div className="pack-links">{orderedLinks(links).map(({ label, url }) => {
     if (label === 'Источник') return <a key={url} className="pack-origin muted hover:underline"
       target="_blank" rel="noopener noreferrer" href={url}>{label}</a>
     const download = /скачать|download/i.test(label)
-    return <a key={url} data-download={download} className={download ? 'accent-button' : 'secondary-button'} target="_blank" rel="noopener noreferrer" href={url}>
+    return <PackAction key={url} url={url} data-download={download} className={download ? 'accent-button' : 'secondary-button'}>
       {download ? <Download size={15} /> : <ExternalLink size={15} />}{label}
-    </a>
+    </PackAction>
   })}{purchase && <Link className="accent-button pack-buy" href={purchase}><Lock size={15}/>Купить</Link>}</div>
 }
 
@@ -385,8 +411,8 @@ function PackQuickDownload({ pack }: { pack: Pack }) {
     <Lock size={17} />
   </Link>
   const download = orderedLinks(pack.links).find(link => /скачать|download/i.test(link.label))
-  return download ? <a className="pack-quick" href={download.url} target="_blank" rel="noopener noreferrer"
-    aria-label={'Скачать «' + pack.title + '»'} title="Скачать"><Download size={19} /></a> : null
+  return download ? <PackAction className="pack-quick" url={download.url}
+    aria-label={'Скачать «' + pack.title + '»'} title="Скачать"><Download size={19} /></PackAction> : null
 }
 
 export function PackDetails({ pack, product, preview, previewUrl, admin, bookmark, back }: {
@@ -638,13 +664,13 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const router = useRouter()
   const [cache] = useState(() => new Map<string, Blob>())
   const closeFocus = () => router.replace('/library', { scroll: false })
+  const { me } = useHub()
   const focused = useQuery({
-    queryKey: ['/api/library', 'pack', focus], enabled: !!focus && !admin,
+    queryKey: ['/api/library', 'pack', me.telegramId, focus], refetchInterval: 60000, enabled: !!focus && !admin,
     queryFn: ({ signal }) => api<Library>('/api/library?pack=' + encodeURIComponent(focus!), { signal }),
     retry: false,
   })
   const selected = focused.data?.packs[0]
-  const { me } = useHub()
   const path = admin ? '/api/admin/library' : '/api/library'
   const studio = useData<Library>(path, 15000, admin)
   const [revision, reset] = useState(0)
@@ -670,12 +696,12 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const params = new URLSearchParams({ product, category, q: query.trim().replace(/\s+/g, ' '), saved: String(only), sort: recent ? 'recent' : popular ? 'popular' : 'new' })
   const feed = useInfiniteQuery({
     enabled: !admin,
-    queryKey: recent ? [path, 'recent', me.telegramId, params.toString()] : [path, params.toString()],
+    queryKey: recent ? [path, 'recent', me.telegramId, params.toString()] : [path, 'feed', me.telegramId, params.toString()],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => api<Library>(path + '?' + params + '&page=' + pageParam, { signal }),
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
-    placeholderData: (previous, source) => recent === (source?.queryKey[1] === 'recent') ? previous : undefined,
-    staleTime: 3000,
+    placeholderData: (previous, source) => source?.queryKey[2] === me.telegramId && recent === (source.queryKey[1] === 'recent') ? previous : undefined,
+    staleTime: 0,
     refetchInterval: 60000,
   })
   const { isLoading, error, refetch } = admin ? studio : feed
@@ -790,7 +816,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
       <div className="pack-filters catalog-filters" data-recent={recent}>
         <div className="pack-search">
           <SearchBox key={revision} delay={320} label="Название или ссылка" value={query} change={search} />
-          {!admin && <button type="button" className="library-filter-toggle" aria-label="Фильтры и сортировка"
+          {!admin && compact && <button type="button" className="library-filter-toggle" aria-label="Фильтры и сортировка"
             title="Фильтры и сортировка" aria-expanded={filtersOpen} aria-controls={filtersOpen ? 'library-options' : undefined}
             onClick={() => toggleFilters(open => !open)}>
             <SlidersHorizontal size={17}/><span>Фильтры</span>
@@ -804,7 +830,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
             {panel}
             <button className="accent-button" onClick={() => toggleFilters(false)}>Показать паки</button>
           </DialogContent>
-        </Dialog> : filtersOpen && panel}
+        </Dialog> : panel}
       </div>
       {!items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
         emptyHistory ? 'Здесь будут недавно просмотренные паки' :

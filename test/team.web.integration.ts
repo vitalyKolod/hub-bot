@@ -473,6 +473,54 @@ test('paid membership, targeted invitations, team access and support badges acro
   assert.equal(popular[0].id, olderPack.id)
   assert.equal(popular[0].locked, true)
   assert.equal(popular[0].links.length, 1)
+  const accessTeam = await TeamModel.create({
+    name: 'Библиотека', ownerId: owner,
+    members: [{ telegramId: other, status: 'active' }, { telegramId: member, status: 'pending' }],
+    subscriptions: { procontent: { status: 'active', expiresAt: expiry } },
+  })
+  const packPath = 'library?pack=' + olderPack.id
+  const access = (await call(other, packPath)).packs[0]
+  assert.equal(access.locked, false)
+  assert.equal((await call(owner, packPath)).packs[0].locked, false)
+  assert.equal((await call(member, packPath)).packs[0].locked, true)
+  assert.equal(access.links[0].url, 'https://procontent.com/pack0')
+  const download = access.links[1].url
+  assert.match(download, /^\/api\/library\/[^/]+\/download\?/)
+  assert.equal((await call(other, download.slice(5))).url, 'https://disk.yandex.ru/secret0')
+  await call(member, download.slice(5), undefined, 403)
+  await TeamModel.updateOne({ _id: accessTeam.id }, { $set: {
+    'subscriptions.procontent.expiresAt': new Date(Date.now() - 1),
+  } })
+  await call(other, download.slice(5), undefined, 403)
+  assert.equal((await call(other, packPath)).packs[0].locked, true)
+  assert.equal((await call(other, history)).packs[0].links.length, 1)
+  // Each subscription must unlock only its own packs, even with other expired products.
+  const services = ['procontent', 'cmg', 'storyloops', 'cgs', 'sunday_screens']
+  const samples = await ContentPack.create(services.map(product => ({
+    product, title: 'AccessMatrix ' + product, categories: ['Loops'], published: true,
+    links: [{ label: 'Скачать', url: 'https://example.org/' + product }],
+  })))
+  for (const active of services) {
+    await TeamModel.updateOne({ _id: accessTeam.id }, { $set: {
+      subscriptions: Object.fromEntries(services.map(id => [id, {
+        status: id === active ? 'active' : 'expired', expiresAt: expiry,
+      }])),
+    } })
+    for (const person of [owner, other]) {
+      const { packs } = await call(person, 'library?page=0&q=AccessMatrix')
+      assert.equal(packs.length, services.length)
+      for (const pack of packs) {
+        // The owner also has Story Loop and CMG through the first team.
+        const allowed = pack.product === active || (person === owner && ['storyloops', 'cmg'].includes(pack.product))
+        assert.equal(pack.locked, !allowed, [person, active, pack.product].join('/'))
+        assert.equal(pack.links.length, allowed ? 1 : 0)
+      }
+      const link = packs.find(pack => pack.product === active).links[0]
+      assert.equal((await call(person, link.url.slice(5))).url, 'https://example.org/' + active)
+    }
+  }
+  await ContentPack.deleteMany({ _id: { $in: samples.map(pack => pack._id) } })
+  await accessTeam.deleteOne()
   const many = Array.from({length: 21}, (_,i) => 'https://sundayscreens.com/test-' + i)
   const added = await call(other, 'library/requests', { ...request, links: many })
   assert.equal(added.created, 21)
