@@ -74,11 +74,35 @@ export function BackLink({ custom }: { custom?: [string, string] } = {}) {
     </Link>
   ) : null
 }
+// One static ribbon. Only the outer SVG moves, without recalculating the curves per frame.
+const teamWave = (
+  <svg className="wave" viewBox="0 0 640 240" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="team-wave" gradientUnits="userSpaceOnUse" x1="165" x2="645">
+        <stop stopColor="#f87424" stopOpacity="0" />
+        <stop offset=".37" stopColor="#ff8535" stopOpacity=".24" />
+        <stop offset=".64" stopColor="#ff9a42" stopOpacity=".68" />
+        <stop offset=".72" stopColor="#ffc279" />
+        <stop offset=".86" stopColor="#ff812d" />
+        <stop offset="1" stopColor="#ff681b" />
+      </linearGradient>
+    </defs>
+    <g fill="none" stroke="url(#team-wave)" strokeWidth=".8">
+      {Array.from({ length: 41 }, (_, i) => (
+        <path key={i} d={`M130 178 C220 178 262 ${54 + 4 * i} 358 ${54 + 4 * i}
+          C420 ${54 + 4 * i} 450 ${128 + i} 487 156
+          C520 ${181 - i} 545 ${178 - i} 572 144
+          C606 ${101 + 1.25 * i} 628 ${-36 + 4.8 * i} 694 ${-120 + 7 * i}`} />
+      ))}
+    </g>
+  </svg>
+)
+
 export function Hero() {
   const { team } = useHub()
   return (
     <section className="card hero">
-      <div className="wave" aria-hidden="true" />
+      {teamWave}
       <div className="hero-copy">
         <p className="over">
           <UsersRound size={17} />

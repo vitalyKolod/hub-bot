@@ -142,7 +142,7 @@
 .story-detail small,.story-summary:hover strong,.latest-story:hover strong {color:var(--hot)}
 .story-actions {display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-top:22px}
 .story-actions>button:last-child {color:#ff9797}
-.latest-news {align-self:start;min-width:0}
+.latest-news {align-self:stretch;min-width:0}
 .latest-news>.between {flex-wrap:wrap;gap:8px;margin-bottom:18px}
 .latest-news h2 {margin:0}
 .latest-news .textlink {font-size:12px}
@@ -159,7 +159,11 @@
   .audience-tabs button {font-size:11px;gap:4px}
   .audience-tabs svg {display:none}
 }
-.latest-news:has(> .dashboard-empty) { align-self: stretch; }
+@media (width > 730px) {
+  .latest-news:has(> .latest-story) {display:flex;flex-direction:column}
+  .latest-story {display:flex;flex-direction:column;flex:1}
+  .latest-story>.textlink {margin-top:auto;align-self:flex-start}
+}
 .latest-news:has(> .dashboard-empty) > .between { margin-bottom: 0; }
 .latest-news .section-art { --glow: var(--accent); width: min(94%, 224px); }
 
