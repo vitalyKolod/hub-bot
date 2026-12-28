@@ -350,7 +350,7 @@ export function Payments({ admin = false, initialFocus = '' }: { admin?: boolean
         list.map((p) => <PaymentRow key={p.id} p={p} admin={admin}
           remember={admin ? () => saveReturn(key, { id: p.id, filter, term, page }) : undefined} />)
       ) : (
-        <EmptyState title="Платежей нет" />
+        <EmptyState art="payments" title="Платежей нет" />
       )}
       {pagination}
     </section>

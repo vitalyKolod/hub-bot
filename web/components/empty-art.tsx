@@ -90,7 +90,10 @@ export function FilmArt() {
   )
 }
 
-export function SectionArt({ kind }: { kind: 'news' | 'forum' | 'learning' }) {
+export type ArtKind = 'news' | 'forum' | 'learning' | 'payments' | 'requests' | 'cart' | 'packs' |
+  'favorites' | 'recent' | 'search' | 'review' | 'events' | 'access'
+
+export function SectionArt({ kind }: { kind: ArtKind }) {
   const hatch = useId()
   const shade = `url(#${hatch})`
   const accent = 'var(--glow, var(--accent))'
@@ -102,6 +105,73 @@ export function SectionArt({ kind }: { kind: 'news' | 'forum' | 'learning' }) {
       <circle cx="7" cy="110" r="3" fill="#171717"/>
       <circle cx="253" cy="28" r="3" fill="#171717"/>
       <path d="M37 145 53 135H224L241 145Z" fill={shade} stroke="none"/>
+      {kind === 'payments' && <>
+        <g transform="rotate(10 169 77)">
+          <path d="M124 13l8 5 8-5 8 5 8-5 8 5 8-5 8 5 8-5 8 5 8-5 8 5v105h-88Z" fill="#141414"/>
+          <path d="M137 35h62m-62 11h29m15 0h18m-62 12h42m8 0h12" strokeWidth="2"/>
+          <path d="M137 69h62" strokeDasharray="2 4"/>
+          <path d="M173 82h26v29h-26z" fill={shade} stroke="none"/>
+        </g>
+        <g transform="rotate(-8 122 90)">
+          <rect x="49" y="52" width="145" height="81" rx="12" fill="#111"/>
+          <path d="M50 68h143v13H50z" fill={shade}/>
+          <rect x="64" y="93" width="24" height="17" rx="4" stroke={accent} strokeWidth="2"/>
+          <path d="M64 101h24m-12-8v17" stroke={accent}/>
+          <path d="M65 120h22m8 0h22m8 0h22m8 0h22" strokeWidth="3"/>
+          <circle cx="161" cy="100" r="8" stroke={accent}/><circle cx="171" cy="100" r="8" stroke={accent}/>
+        </g>
+      </>}
+      {kind === 'requests' && <>
+        <path d="M59 86 82 53h116l23 33v31q0 11-11 11H70q-11 0-11-11Z" fill="#111"/>
+        <path d="M68 81 86 59h108l18 22Z" fill={shade} stroke="none"/>
+        <path d="M59 86h46l10 15h50l10-15h46" strokeWidth="2"/>
+        <g transform="rotate(-8 139 58)">
+          <rect x="95" y="23" width="91" height="69" rx="8" fill="#141414"/>
+          <path d="M106 36h18m-18 9h11m41 35h17" opacity=".65"/>
+          <path d="M126 54l17-17 17 17m-17-16v37" stroke={accent} strokeWidth="4"/>
+        </g>
+        <path d="M203 20v16m-8-8h16m-137 6v10m-5-5h10" stroke={accent} strokeWidth="2"/>
+      </>}
+      {kind === 'cart' && <g transform="rotate(-5 140 77)">
+        <path d="M92 66V21h49v44Zm58-4V36h43v26Z" fill="#131313"/>
+        <path d="M108 22v18l8-5 8 5V22m40 15v20h12V37" fill={shade}/>
+        <path d="M42 25h23l25 85h102" strokeWidth="3"/>
+        <path d="M74 53h145l-20 45H87Z" fill="#181818" stroke={accent} strokeWidth="2.5"/>
+        <path d="M83 69h126m-121 14h115M104 54l8 43m18-43 3 43m23-43-3 43m30-43-8 43" stroke={accent}/>
+        {[106,181].map(x=><circle key={x} cx={x} cy="124" r="8" fill="#171717" strokeWidth="2.5"/>)}
+      </g>}
+      {['packs','favorites','recent','search'].includes(kind) && <>
+        <g transform="rotate(-10 129 75)">
+          <rect x="59" y="26" width="138" height="90" rx="10" fill="#141414"/>
+          <rect x="64" y="31" width="128" height="80" rx="7" fill={shade} stroke="none"/>
+        </g>
+        <rect x="74" y="39" width="138" height="90" rx="10" fill="#141414"/>
+        <path d="M75 112 112 76l25 24 18-17 45 45H83q-8 0-8-8Z" fill={shade}/>
+        <circle cx="141" cy="64" r="9" stroke={accent} strokeWidth="2"/>
+        <g stroke={accent} strokeWidth="3" fill="#151515">
+          {kind === 'favorites' && <path d="M169 25h31v54l-15-12-16 12Z"/>}
+          {kind === 'packs' && <path d="M166 25h26l8 8h26v42h-60Z"/>}
+          {kind === 'recent' && <><circle cx="193" cy="51" r="27"/><path d="M193 34v18l12 6"/></>}
+          {kind === 'search' && <><path d="m203 92 31 33" strokeWidth="6"/><circle cx="184" cy="72" r="29"/><path d="M169 69q3-10 14-12" strokeWidth="2"/></>}
+        </g>
+      </>}
+      {(kind === 'review' || kind === 'events') && <g transform="rotate(-6 140 80)">
+        <rect x="82" y="22" width="114" height="113" rx="10" fill="#141414"/>
+        <rect x="88" y="28" width="102" height="101" rx="6" fill={shade} stroke="none"/>
+        <rect x="95" y="32" width="88" height="91" rx="3" fill="#161616"/>
+        <rect x="116" y="14" width="46" height="24" rx="6" fill="#101010"/>
+        {[55,78,101].map(y=><g key={y}>
+          <path d={`M126 ${y}h45m-45 7h28`} opacity=".85"/>
+          {kind === 'review' ? <path d={`M104 ${y}l4 5 9-10`} stroke={accent} strokeWidth="2.5"/> :
+            <circle cx="111" cy={y+2} r="4" stroke={accent}/>}
+        </g>)}
+        {kind === 'events' && <path d="M111 61v15m0 8v15" stroke={accent}/>}
+      </g>}
+      {kind === 'access' && <>
+        <path d="M105 75V49a35 35 0 0 1 70 0v26h-12V49a23 23 0 0 0-46 0v26Z" fill={shade}/>
+        <rect x="80" y="61" width="120" height="70" rx="13" fill="#131313"/>
+        <path d="M135 96a10 10 0 1 1 10 0l3 17h-16Z" stroke={accent} strokeWidth="2"/>
+      </>}
       {kind === 'news' && <g transform="rotate(-6 140 80)">
         <path d="M83 47H55v69q0 12 13 12h15" fill="#121212"/>
         <path d="M61 54H75v61H61z" fill={shade} stroke="none"/>

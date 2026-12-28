@@ -1053,7 +1053,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
     {admin && view === 'draft' && <BufferTools data={data}/>}
     {view === 'requests' ? <RequestList key={teamId + ':' + revision} data={data} admin={admin}
       list={requestList} compact={compact} toolbar={admin ? toolbar : undefined}/>
-    : !data.products.length ? <EmptyState title="Нет коллекций"
+    : !data.products.length ? <EmptyState art="packs" title="Нет коллекций"
       description="Здесь появятся новые коллекции."
       action={<Link className="accent-button" href="/catalog">В каталог</Link>} /> : <>
       {!items.length && filtered ? <section className="card panel library-no-results">
@@ -1065,7 +1065,9 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
         <button className="secondary-button" onClick={() => show(view)}>
           <RotateCcw size={17}/> Сбросить фильтры
         </button>
-      </section> : !items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
+      </section> : !items.length ? <EmptyState
+        art={emptyHistory ? 'recent' : only && !admin ? 'favorites' : 'packs'}
+        title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
         emptyHistory ? 'Здесь будут недавно просмотренные паки' :
         view === 'draft' && !data.packs.some(p => p.draft) ? 'Буфер пуст' :
         only ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}

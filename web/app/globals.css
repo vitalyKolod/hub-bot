@@ -1238,8 +1238,13 @@ body:has(dialog[open]) {
   justify-content: center;
   padding-bottom: 60px;
 }
-.cart-empty svg {
-  color: var(--accent);
+.empty-panel > .section-art,
+.cart-empty > .section-art {
+  --glow: var(--accent);
+  width: min(80%, clamp(148px, 17vw, 186px));
+  height: auto;
+  flex: none;
+  color: #f5f5f5;
   margin-bottom: 16px;
 }
 .cart-empty h3 {

@@ -1,5 +1,6 @@
 import { ArrowLeft, CalendarDays, ChevronRight, Inbox, Mail, Plus, Settings, UserPlus, UsersRound } from 'lucide-react'
 import { useHub } from '@/lib/data'
+import { EmptyState } from './ui'
 import { ProductIcon } from './subscription-card'
 import { Input } from './ui/input'
 import type { Option } from './checkout'
@@ -94,7 +95,7 @@ export function YandexStreams({ data, buttons, busy, choose, create }: {
     </form>}
     {data.view === 'queue' && <section className="card panel stack">
       <h2>Заявки на поток</h2>
-      {!requests.length && <p className="muted">Нет заявок на проверку.</p>}
+      {!requests.length && <EmptyState inline art="review" title="Нет заявок на проверку"/>}
       {requests.map(b => <button key={b.index} className="ys-row" disabled={busy} onClick={() => choose(b)}>
         <Mail size={18} />{b.text}<ChevronRight size={17} />
       </button>)}

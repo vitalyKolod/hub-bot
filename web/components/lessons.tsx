@@ -65,7 +65,7 @@ export function Lessons({ preview, selected }: { preview?: boolean; selected?: s
       [back, editing ? 'К редактированию урока' : 'К урокам'] : current ? [program, 'К программе'] : undefined} title="Обучение"   tools={false} />
     {catalog.isLoading ? <div className="skeleton aspect-video" role="status" aria-label="Загружаем уроки" />
       : !catalog.data ? <ErrorState retry={catalog.refetch} message={catalog.error?.message} />
-      : !groups.length ? <EmptyState title="Уроков пока нет" description="Здесь появятся записи по работе с программами для медиаслужения." />
+      : !groups.length ? <EmptyState art="learning" title="Уроков пока нет" description="Здесь появятся записи по работе с программами для медиаслужения." />
       : !current || !topic ? <Program groups={groups} href={lessonHref} />
       : <div className="lesson-grid">
         <article ref={player} className="lesson-player">

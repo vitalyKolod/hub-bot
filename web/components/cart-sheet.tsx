@@ -4,7 +4,8 @@ import { RollingValue } from './hub-motion'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { RefObject } from 'react'
-import { ShoppingCart, Trash2, UsersRound } from 'lucide-react'
+import { SectionArt } from './empty-art'
+import { Trash2, UsersRound } from 'lucide-react'
 import { count, useHub, useProducts } from '@/lib/data'
 import type { Team } from '@/lib/types'
 import { FlowButton } from './flow'
@@ -68,7 +69,7 @@ function CartContents({ team }: { team: Team }) {
       <div className="cart-scroll">
         {!items.length ? (
           <div className="cart-empty">
-            <ShoppingCart size={34} strokeWidth={1.6} />
+            <SectionArt kind="cart"/>
             <h3>Корзина пока пуста</h3>
             <p>Добавь подписки из каталога, чтобы оплатить их вместе.</p>
             <SheetClose asChild>

@@ -209,8 +209,8 @@ export function Directory({ kind }: { kind: Kind }) {
           </div>
           {!data.items.length ? (
             kind === 'logs' && !q && group === 'all' && !actor && !slot && period === 'days=all'
-              ? <EmptyState title="Событий пока нет" description="Здесь появятся записи о действиях в ХАБе." />
-              : <EmptyState title="Ничего не найдено" />
+              ? <EmptyState art="events" title="Событий пока нет" description="Здесь появятся записи о действиях в ХАБе." />
+              : <EmptyState art="search" title="Ничего не найдено" />
           ) : (
             data.items.map((r) => {
               const id = String('telegramId' in r ? r.telegramId : 'ownerId' in r ? r.id : r._id)

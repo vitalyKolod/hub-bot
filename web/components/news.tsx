@@ -7,6 +7,7 @@ import { ChevronUp, Newspaper, Trash2 } from 'lucide-react'
 import { date, useAction, useData } from '@/lib/data'
 import { api } from '@/lib/api'
 import type { MessageNode, Publication } from '@/lib/announcement'
+import { EmptyState } from './ui'
 import { SkeletonRows } from './page-skeleton'
 import { SectionArt } from './empty-art'
 import { Heading } from './dashboard'
@@ -107,7 +108,9 @@ export function NewsFeed({admin=false}:{admin?:boolean}) {
     </section>}
     <section className="card news-feed" data-admin={admin}>
       {items?.map(item=><StoryCard key={item._id} item={item} admin={admin}/>)}
-      {feed.isLoading ? <SkeletonRows news /> : !items.length && <p className="muted">{feed.error?.message || 'Новостей пока нет'}</p>}
+      {feed.isLoading ? <SkeletonRows news /> : !items.length && (feed.error
+        ? <p className="muted">{feed.error.message}</p>
+        : <EmptyState inline art="news" title="Новостей пока нет"/>)}
       {feed.hasNextPage && <button className="secondary-button" disabled={feed.isFetching}
         onClick={()=>feed.fetchNextPage()}>{feed.isFetchingNextPage ? 'Загрузка…' : feed.isFetchNextPageError ? 'Повторить' : 'Показать ещё'}</button>}
     </section>

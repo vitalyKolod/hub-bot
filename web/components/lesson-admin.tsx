@@ -87,7 +87,7 @@ export function LessonAdmin({ initialEdit }: { initialEdit?: string }) {
     </div>
     {catalog.isLoading ? <div className="skeleton h-64" />
       : !catalog.data ? <ErrorState retry={catalog.refetch} message={catalog.error?.message} />
-      : !topics.length ? <EmptyState title="Тем пока нет" /> : <LessonOrder items={topics} editable={edit}>
+      : !topics.length ? <EmptyState art="learning" title="Тем пока нет" /> : <LessonOrder items={topics} editable={edit}>
       {(topic, topicGrip) =>
       <section className="course-block card" key={topic.id}>
         <header className="course-row">

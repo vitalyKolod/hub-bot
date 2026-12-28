@@ -79,7 +79,7 @@ function ReviewList() {
         {query.isLoading ? <PageSkeleton rows /> : !query.data ? (
           <ErrorState message={query.error?.message} retry={query.refetch} />
         ) : !query.data.items.length ? (
-          <EmptyState title="Заявок на проверку нет" />
+          <EmptyState art="review" title="Заявок на проверку нет" />
         ) : (
           query.data.items.map((item) => (
             <article key={item.kind + item.id} className="card panel stack wrap-anywhere">
