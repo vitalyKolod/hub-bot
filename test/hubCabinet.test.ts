@@ -13,7 +13,8 @@ import { TeamModel } from '../src/models/Team.js'
 import { UserModel } from '../src/models/User.js'
 import { PaymentModel } from '../src/models/Payment.js'
 import { SupportTicketModel } from '../src/models/SupportTicket.js'
-import { ProPresenterDeviceModel } from '../src/models/ProPresenterDevice.js'
+import { ProPresenterWaitlistModel } from '../src/models/ProPresenterWaitlist.js'
+import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../src/models/ProPresenterDevice.js'
 import { ProPresenterRenewalCampaignModel } from '../src/models/ProPresenterRenewal.js'
 import { ProPresenterStreamModel } from '../src/models/ProPresenterStream.js'
 import { teamProPresenterScreen } from '../src/screens/team.js'
@@ -80,17 +81,20 @@ test('only the author can reopen their closed ticket, preserving thread and cont
 
 test('stream list uses current membership, unexpired access and selected flow only', async t => {
   const id = 'a'.repeat(24)
+  const seats = [{ assignedFlowNumber: 10, deviceCount: 3 }]
+  t.mock.method(ProPresenterWaitlistModel, 'find', () => ({ then: resolve => resolve(seats), sort: async () => seats }))
+  t.mock.method(ProPresenterDeviceRequestModel, 'find', () => ({ sort: async () => [] }))
   const sub = { status: 'active', expiresAt: new Date(Date.now()+86400000), meta: { flowNumber: 10 } }
   t.mock.method(TeamModel, 'findById', async () => ({ ownerId: 42, members: [{ telegramId: 43, status: 'active' }],
     name: 'Команда', subscriptions: new Map([['propresenter', sub]]) }))
   t.mock.method(PaymentModel, 'find', () => ({ sort: async () => [] }))
   t.mock.method(ProPresenterRenewalCampaignModel, 'find', () => ({ select: () => ({ lean: async () => [{ flowNumber: 10, priceUsd: 38 }] }) }))
-  t.mock.method(ProPresenterStreamModel, 'find', async () => [{ flowNumber: 10, status: 'active', password: 'secret' }])
+  t.mock.method(ProPresenterStreamModel, 'find', async () => [{ flowNumber: 10, status: 'active', capacity: 20, password: 'secret' }])
   t.mock.method(ProPresenterDeviceModel, 'find', filter => ({ sort: async () => {
     assert.equal(filter.status, 'active')
     if (filter.teamId) return []
     assert.equal(filter.flowNumber, 10)
-    return Array.from({ length: 11 }, (_, i) => ({ name: 'Экран ' + i, teamId: 'hidden' }))
+    return Array.from({ length: 11 }, (_, i) => ({ name: 'Экран ' + i, teamId: i === 10 ? id : 'hidden' }))
   }}))
   const home = await teamProPresenterScreen(43, id)
   assert.match(home.caption, /продление 38 \$/)
@@ -111,8 +115,30 @@ test('stream list uses current membership, unexpired access and selected flow on
   const list = start.buttons.find(button => button.text.includes('Все устройства'))
   assert.ok(list)
   const web = await webFlow(api, actor, { token: start.token, action: list.index })
-  assert.match(web.text, /Экран 8/)
-  assert.doesNotMatch(web.text, /secret|hidden/)
+  assert.equal(web.devicePanel?.view, 'stream')
+  assert.equal(web.devicePanel.capacity, 20)
+  assert.equal(web.devicePanel.rows.length, 11)
+  assert.deepEqual(web.devicePanel.rows[0], { name: 'Экран 10', own: true })
+  assert.doesNotMatch(JSON.stringify(web), /secret|hidden/)
+  for (const user of [actor, { id: 42, first_name: 'Owner' }]) {
+    const home = await webFlow(api, user, { entry: 'team_propresenter', teamId: id })
+    assert.equal(home.devicePanel?.view, 'activation')
+    assert.equal(home.devicePanel.total, 3)
+    const manage = home.buttons.find(b => b.text === 'УСТРОЙСТВА')!
+    const screen = await webFlow(api, user, { token: home.token, action: manage.index })
+    assert.equal(screen.devicePanel?.view, 'devices')
+    const group = screen.devicePanel.flows[0]
+    assert.equal(group.total, 3)
+    assert.equal(group.devices.length, 0)
+    if (user === actor) assert.equal(group.add, undefined)
+    else {
+      assert.equal(group.add, 0)
+      const add = await webFlow(api, user, { token: screen.token, action: group.add })
+      assert.equal(add.mode, 'text')
+      assert.match(add.text, /Поток №10/)
+      assert.equal(add.devicePanel, undefined)
+    }
+  }
   sub.expiresAt = new Date(0)
   await assert.rejects(teamProPresenterScreen(43, input))
 })

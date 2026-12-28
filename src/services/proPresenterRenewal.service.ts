@@ -93,12 +93,19 @@ export async function reconcileRenewalDevices(campaign: any) {
     activeIds.add(teamId)
     let seat = seatsByTeam.get(teamId)
     if (!seat) seat = new ProPresenterRenewalSeatModel({ campaignId: campaign._id, teamId, teamName: team.name, ownerId: team.ownerId })
+    const decision = team.renewalDeclines?.get('propresenter')
+    const declined = decision && decision.toISOString().slice(0, 10) === campaign.cycleEndsAt.toISOString().slice(0, 10)
     const previous = new Map((seat.devices || []).map((state: any) => [state.deviceId, state]))
     const current = owned.map((device) => {
       const state: any = previous.get(device.id)
-      return state ? { ...(state.toObject?.() || state), name: device.name, active: true } : { deviceId: device.id, name: device.name, active: true, vote: 'none',
-        paymentStatus: device.paidThrough && device.paidThrough >= target ? 'paid' : 'none',
-        paidAt: device.paidThrough && device.paidThrough >= target ? new Date() : undefined }
+      if (state) return { ...(state.toObject?.() || state), name: device.name, active: true }
+      const paid = device.paidThrough && device.paidThrough >= target
+      return {
+        deviceId: device.id, name: device.name, active: true,
+        vote: declined && !paid ? 'no' : 'none',
+        voteBeforeDecline: declined && !paid ? 'none' : undefined,
+        paymentStatus: paid ? 'paid' : 'none', paidAt: paid ? new Date() : undefined,
+      }
     })
     seat.devices = [...current, ...(seat.devices || []).filter((state: any) => !owned.some((device) => device.id === state.deviceId)).map((state: any) => ({ ...(state.toObject?.() || state), active: false }))] as any
     const activeDevices = seat.devices.filter((device: any) => device.active !== false)
@@ -244,6 +251,7 @@ export async function voteForDevice(api: Api, campaignId: string, deviceId: stri
   if (device.paymentStatus !== 'none') throw new Error('По устройству уже есть чек или подтверждена оплата')
   const nextVote = vote === 'toggle' ? device.vote === 'yes' ? 'none' : 'yes' : vote
   if (device.vote !== nextVote) {
+    device.voteBeforeDecline = undefined
     device.vote = nextVote
     device.votedAt = new Date()
     if (nextVote === 'yes') {
@@ -254,6 +262,36 @@ export async function voteForDevice(api: Api, campaignId: string, deviceId: stri
     await syncRenewalSummary(api, campaignId).catch((error) => console.error('Renewal summary update failed:', error))
   }
   return seat
+}
+
+// A team may have several streams. Only change unpaid devices in the selected cycle.
+export async function updateDeviceRenewalDecision(api: Api, teamId: string, expires: Date, decline: boolean) {
+  const start = new Date(expires)
+  start.setUTCHours(0, 0, 0, 0)
+  const campaigns = await ProPresenterRenewalCampaignModel.find({
+    status: 'active', billingMode: 'device', cycleEndsAt: { $gte: start, $lt: new Date(+start + DAY_MS) },
+  })
+  for (const campaign of campaigns) {
+    const seat = await ProPresenterRenewalSeatModel.findOne({ campaignId: campaign._id, teamId })
+    if (!seat) continue
+    let changed = false
+    for (const device of seat.devices) {
+      if (device.active === false || device.paymentStatus !== 'none') continue
+      if (decline && device.vote !== 'no') {
+        device.voteBeforeDecline = device.vote
+        device.vote = 'no'
+      } else if (!decline && device.vote === 'no' && device.voteBeforeDecline) {
+        device.vote = device.voteBeforeDecline
+        device.voteBeforeDecline = undefined
+      } else continue
+      device.votedAt = new Date()
+      changed = true
+    }
+    if (changed) {
+      await seat.save()
+      await syncRenewalSummary(api, campaign.id).catch(error => console.error('Renewal summary update failed:', error))
+    }
+  }
 }
 
 export async function declineTeamDevices(api: Api, campaignId: string, teamId: string, telegramId: number) {

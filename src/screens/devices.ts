@@ -1,3 +1,5 @@
+import { deviceGroups, devicePanel } from './devicePanel.js'
+import { webNavigation } from '../state/ui.js'
 import { streamPrices } from '../services/productPrice.service.js'
 import { InlineKeyboard } from 'grammy'
 import type { ScreenView } from '../core/render.js'
@@ -68,6 +70,13 @@ export async function devicesScreen(
   const back = () => kb.text('‹ К устройствам', home)
   let caption = `Устройства ProPresenter · ${team.name}\n\n`
 
+  const web = webNavigation.getStore()
+  if (web && step === 'home') {
+    const groups = deviceGroups(devices, reservations, Number(team.subscriptions?.get('propresenter')?.meta?.flowNumber))
+    const { panel, keyboard } = devicePanel(params.teamId, team.name, isOwner, groups, pending, !!reservations.length)
+    web.devicePanel = panel
+    return { photo: './public/devices.png', caption, keyboard }
+  }
   if (step === 'home') {
     caption += devices.length
       ? devices

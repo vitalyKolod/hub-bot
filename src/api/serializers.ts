@@ -158,7 +158,12 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
   }
   return {
     ...view,
-    subscriptions: [...subs.values()].map(sub => {
+    subscriptions: [...subs.values()].map(item => {
+      const sub = {
+        ...item,
+        renewalDeclined: item.status === 'active' && !!item.expiresAt &&
+          team.renewalDeclines?.get(item.productId)?.toISOString() === item.expiresAt,
+      }
       if (sub.productId !== 'propresenter' || sub.status !== 'active') return sub
       const rates = flows.streams.filter(stream => {
         const expires = flows.expiryByFlow.get(stream.flowNumber)

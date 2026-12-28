@@ -32,6 +32,8 @@ const teamSchema = new mongoose.Schema(
     // Map<productId, subscription> — вместо жёстких полей.
     // Ключи = id из config/products.ts. Новый продукт = просто новый ключ,
     // без миграций и без правок схемы.
+    // The decision expires with this paid period, including device-based access.
+    renewalDeclines: { type: Map, of: Date, default: () => new Map() },
     subscriptions: {
       type: Map,
       of: subscriptionSchema,

@@ -1,3 +1,4 @@
+import { SubscriptionTerm, TermBar } from './subscription-term'
 import { SnowSwitch } from './winter'
 import { expandCard, RollingValue } from './hub-motion'
 import { UserAvatar } from './user-avatar'
@@ -15,7 +16,8 @@ import {
 } from 'lucide-react'
 import { useHub, date, count } from '@/lib/data'
 import type { Subscription } from '@/lib/types'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
+import { useId, useRef, useState } from 'react'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { StatusBadge } from './status-badge'
 import dynamic from 'next/dynamic'
 import { TeamSelect, CartLink } from './app-shell'
@@ -125,39 +127,62 @@ export function Hero() {
     </section>
   )
 }
-function SubscriptionCard({ subscription: s, label }: { subscription: Subscription; label?: string }) {
-  const { team } = useHub()
+// Keep the dialog mounted when switching to a team with a different subscription list.
+function useSubscriptionDialog() {
+  const [product, setProduct] = useState('')
+  const source = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  return {
+    trigger: (productId: string) => ({
+      'aria-haspopup': 'dialog' as const,
+      'aria-controls': product === productId ? id : undefined,
+      onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+        source.current = event.currentTarget
+        setProduct(productId)
+      },
+    }),
+    dialog: <Dialog open={!!product} onOpenChange={open => { if (!open) setProduct('') }}>
+      <DialogContent id={id} onOpenAutoFocus={expandCard} className="subscription-modal" aria-describedby={undefined}
+        onCloseAutoFocus={event => {
+          if (!source.current?.isConnected) return
+          event.preventDefault()
+          source.current.focus({ preventScroll: true })
+        }}>
+        <DialogTitle>Управление подпиской</DialogTitle>
+        {product && <SubscriptionInfo id={product} />}
+      </DialogContent>
+    </Dialog>,
+  }
+}
+
+function SubscriptionCard({ subscription: s, trigger, label }: {
+  subscription: Subscription; trigger: ReturnType<typeof useSubscriptionDialog>['trigger']; label?: string
+}) {
   return (
-    <Dialog key={team?.id}>
-      <DialogTrigger id={label ? undefined : 'subscription-' + s.productId} className={label ? 'secondary-button' : 'row subscription-row'}>
+      <button {...trigger(s.productId)} id={label ? undefined : 'subscription-' + s.productId}
+        className={label ? 'secondary-button' : 'row subscription-row'}>
         {label || (
           <>
             <ProductIcon id={s.productId} />
             <span className="grow">
               <strong>{s.productName}</strong>
+              {s.renewalDeclined && <small>Без продления</small>}
               {s.renewalPending && <small>Продление на проверке</small>}
-              {s.expiresAt ? (
-                <small>До {date(s.expiresAt)}</small>
-              ) : (
-                s.productId === 'propresenter' && <small>Потоки и устройства</small>
-              )}
+              {!s.expiresAt && s.productId === 'propresenter' && <small>Потоки и устройства</small>}
             </span>
             <StatusBadge subscription={s} />
             <ChevronRight className="end" size={18} />
+            <SubscriptionTerm subscription={s} />
           </>
         )}
-      </DialogTrigger>
-      <DialogContent onOpenAutoFocus={expandCard} className="subscription-modal" aria-describedby={undefined}>
-        <DialogTitle>{s.productName}</DialogTitle>
-        <SubscriptionInfo id={s.productId} />
-      </DialogContent>
-    </Dialog>
+      </button>
   )
 }
 export function Upcoming() {
   const { team } = useHub()
+  const { trigger, dialog } = useSubscriptionDialog()
   const next = team?.subscriptions
-    .filter((s) => s.status === 'active' && s.expiresAt)
+    .filter((s) => s.status === 'active' && !s.renewalDeclined && s.expiresAt)
     .sort((a, b) => a.daysLeft! - b.daysLeft!)[0]
   return (
     <section className="card panel upcoming">
@@ -174,25 +199,28 @@ export function Upcoming() {
           <div className="expires">
             <span>{count(next.daysLeft!, ['день', 'дня', 'дней'])}</span>
             <small>до {date(next.expiresAt)}</small>
+            <TermBar days={next.daysLeft!} />
           </div>
           <SubscriptionCard
-            subscription={next}
-            label={next.daysLeft! <= 14 && team?.viewerRole === 'owner' ? 'Продлить подписку' : 'Подробнее'}
+            trigger={trigger} subscription={next}
+            label={!next.renewalPending && next.daysLeft! <= 14 && team?.viewerRole === 'owner' ? 'Продлить подписку' : 'Подробнее'}
           />
         </>
       ) : (
         <>
-          <p className="muted">Пока нет подписок с датой продления</p>
+          <p className="muted">Нет предстоящих продлений</p>
           <Link className="secondary-button" href="/catalog">
             Открыть каталог
           </Link>
         </>
       )}
+      {dialog}
     </section>
   )
 }
 export function Subscriptions({ limit }: { limit?: number }) {
   const { team } = useHub()
+  const { trigger, dialog } = useSubscriptionDialog()
   const list = team?.subscriptions || []
   return (
     <section className="card panel">
@@ -209,7 +237,7 @@ export function Subscriptions({ limit }: { limit?: number }) {
       {list.length ? (
         <div className="rows">
           {list.slice(0, limit).map((s) => (
-            <SubscriptionCard key={s.productId} subscription={s} />
+            <SubscriptionCard trigger={trigger} key={s.productId} subscription={s} />
           ))}
         </div>
       ) : (
@@ -222,7 +250,7 @@ export function Subscriptions({ limit }: { limit?: number }) {
       )}
       {!limit && team && !list.some((s) => s.productId === 'propresenter') && (
         <SubscriptionCard
-          subscription={{
+          trigger={trigger} subscription={{
             productId: 'propresenter',
             productName: 'ProPresenter',
             status: 'none',
@@ -232,6 +260,7 @@ export function Subscriptions({ limit }: { limit?: number }) {
           }}
         />
       )}
+      {dialog}
     </section>
   )
 }

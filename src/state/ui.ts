@@ -82,6 +82,10 @@ export type YandexStreamSummary = {
 }
 
 export type UiState = {
+  devicePanel?: ReturnType<typeof import('../screens/devicePanel.js').devicePanel>['panel']
+    | { view: 'stream'; number: number; capacity: number; rows: { name: string; own: boolean }[] }
+    | { view: 'activation'; team: string; used: number; total: number
+        access: { number?: number; email?: string; password?: string; expires?: string }[] }
   picker?: { kind: 'team'; telegramId: number } | { kind: 'yandex'; streamId: string }
   teamCreator?: { fio: string; city: string; church: string }
   subscriptionTeams?: Record<string, Awaited<ReturnType<typeof import('../services/teamRows.js').teamRows>>[number]>

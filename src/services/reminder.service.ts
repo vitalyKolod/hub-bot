@@ -398,7 +398,8 @@ export async function runReminders(bot: Bot<any>) {
 
       // Если чек по команде уже отправлен, о неоплаченных устройствах администратору
       // напомнит отдельный сценарий сбора продления.
-      if (!(await alreadyContributed())) await notifyMembers(bot, team, text, productId)
+      if (team.renewalDeclines?.get(productId)?.getTime() !== expiresAt.getTime() && !(await alreadyContributed()))
+        await notifyMembers(bot, team, text, productId)
       team.reminders.push(reminderKey)
 
       if (productId === 'propresenter') {

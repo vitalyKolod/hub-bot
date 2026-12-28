@@ -1271,3 +1271,98 @@ button.view-check:hover {
   .notice-copy > span, .notice-device button { font-size: 12px; }
   .notice-stamp { font-size: 11px; gap: 4px; }
 }
+
+.subscription-modal[data-slot="dialog-content"], .hub-confirm.renewal-confirm[data-slot] {
+  width: min(510px, calc(100vw - 24px));
+  max-width: none;
+  padding: clamp(16px, 4vw, 26px);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  max-height: calc(100dvh - 32px);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  background: #161616;
+}
+.subscription-modal > h2 {
+  padding: 1px 32px 15px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: clamp(15px, 4vw, 19px);
+  text-wrap: balance;
+}
+.subscription-modal .subscription-team {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  min-height: 46px;
+  border: none;
+  box-shadow: none;
+  padding: 3px;
+  text-align: left;
+  white-space: normal;
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 1.4;
+}
+.subscription-team .team-mark { width: 40px; height: 40px; font-size: 14px; }
+.subscription-team > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
+.subscription-team small { display: block; font-size: 12px; font-weight: 500; margin-bottom: 2px; }
+.subscription-team:hover > span:nth-child(2) { color: var(--sky); }
+.subscription-teams[data-slot] { width: var(--radix-select-trigger-width); overflow-wrap: anywhere; }
+.subscription-summary {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #ffffff20;
+  background: #ffffff04;
+  border-radius: 15px;
+  margin-bottom: 3px;
+}
+.subscription-name { display: flex; align-items: center; gap: 11px; min-width: 0; overflow-wrap: anywhere; }
+.subscription-name strong { font-size: 16px; line-height: 1.3; }
+.subscription-summary .subscription-name .product-icon { width: 40px; height: 40px; flex-shrink: 0; }
+.subscription-modal .product-detail > h2 { font-size: 15px; }
+.subscription-modal .product-detail > small + h2 { margin-top: -6px; }
+.subscription-modal .panel :is(.accent-button, .secondary-button) { min-height: 46px; }
+.renewal-actions, .renewal-buttons { display: flex; gap: 10px; align-items: stretch; }
+.renewal-actions > :first-child, .renewal-buttons > button { flex: 1; min-width: 0; }
+.renewal-actions > small { align-content: center; font-size: 13px; line-height: 1.45; }
+.renewal-actions .product-pay button { height: 100%; }
+.renewal-actions .renewal-stop, .renewal-confirm .renewal-stop {
+  display: inline-flex;
+  background: #942d30;
+  color: #fff;
+  border: 1px solid #ce4649;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+}
+.renewal-actions .renewal-stop { min-width: 62px; min-height: 46px; }
+.renewal-actions button.renewal-stop:hover, .renewal-confirm button.renewal-stop:hover { background: #af3236; }
+.renewal-confirm h2 { display: flex; align-items: center; gap: 12px; }
+.renewal-confirm h2 > span { width: 42px; height: 42px; flex: none; }
+.renewal-confirm .renewal-close {
+  position: absolute;
+  top: 16px;
+  right: 12px;
+  width: 40px;
+  height: 40px;
+  color: #bbb;
+  background: transparent;
+  border: none;
+}
+.renewal-question { display: grid; gap: 10px; font-size: 14px; line-height: 1.55; color: #bfbfbf; overflow-wrap: anywhere; }
+.renewal-question strong { font-size: 16px; color: white; font-weight: 650; }
+.renewal-question > div { display: flex; gap: 10px; background: #84beff0c; padding: 12px; border-radius: 13px; color: #badbfa; font-size: 13px; }
+.renewal-question svg { flex: none; margin-top: 1px; }
+.renewal-buttons button { min-height: 46px; font-weight: 680; padding: 7px; white-space: normal; font-size: 13px; }
+.renewal-confirm [role=alert] { color: #ffa5a5; }
+@media (max-width: 400px) {
+  .subscription-summary { padding: 11px; }
+  .subscription-name strong { font-size: 14px; }
+  .subscription-summary .subscription-name .product-icon { width: 33px; height: 33px; }
+  .subscription-modal .subscription-team { font-size: 14px; }
+  .renewal-confirm h2 { font-size: 15px; }
+  .renewal-buttons button { font-size: 12px; }
+}
