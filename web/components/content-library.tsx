@@ -1,11 +1,14 @@
 'use client'
+import { RotateCcw } from 'lucide-react'
+import { FilmArt } from './empty-art'
 import { LibraryFilters } from './library-filters'
 import { libraryThemes } from '@/lib/library-themes'
 import { libraryFeed } from '@/lib/library-feed'
 import { expandCard, reduced, useGridMotion } from './hub-motion'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { orderedLinks } from '@/lib/pack-links'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { orderedLinks, packDetailLinks } from '@/lib/pack-links'
 import { ComingSoon } from "./coming-soon"
 import { memo, createContext, useCallback, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { PackQualities } from './request-controls'
@@ -416,14 +419,19 @@ function PackAction({ url, children, ...props }: {
 }
 
 function PackLinks({ links, purchase }: { links: PackLink[]; purchase?: string }) {
-  return <div className="pack-links">{orderedLinks(links).map(({ label, url }) => {
-    if (label === 'Источник') return <a key={url} className="pack-origin muted hover:underline"
-      target="_blank" rel="noopener noreferrer" href={url}>{label}</a>
-    const download = /скачать|download/i.test(label)
-    return <PackAction key={url} url={url} data-download={download} className={download ? 'accent-button' : 'secondary-button'}>
-      {download ? <Download size={15} /> : <ExternalLink size={15} />}{label}
-    </PackAction>
-  })}{purchase && <Link className="accent-button pack-buy" href={purchase}><Lock size={15}/>Купить подписку</Link>}</div>
+  const { source, files } = packDetailLinks(links)
+  const caption = <><Download size={15} />Скачать</>
+  return <div className="pack-links">
+    {source && <a className="pack-origin muted hover:underline" target="_blank" rel="noopener noreferrer" href={source.url}>Источник</a>}
+    {purchase ? <Link className="accent-button pack-buy" href={purchase}><Lock size={15}/>Купить подписку</Link>
+      : files.length === 1 ? <PackAction className="accent-button" url={files[0].url}>{caption}</PackAction>
+      : files.length > 1 && <Popover>
+        <PopoverTrigger className="accent-button">{caption}</PopoverTrigger>
+        <PopoverContent align="end" collisionPadding={12} aria-label="Выбери файл" className="pack-file-menu">
+          {files.map(({ label, url }) => <PackAction key={url} className="secondary-button" url={url}>{label}</PackAction>)}
+        </PopoverContent>
+      </Popover>}
+  </div>
 }
 
 function subscriptionPath(pack: Pack) {
@@ -948,7 +956,8 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
       .then(() => client.invalidateQueries({ queryKey: [path, 'recent', me.telegramId] }))
       .catch(() => toast('Не удалось сохранить просмотр'))
   }, [admin, client, opened, path, me.telegramId, toast])
-  const emptyHistory = recent && !query && product === 'all' && category === 'all' && theme === 'all' && quality === 'all'
+  const filtered = !!query.trim() || [product, category, theme, quality].some(value => value !== 'all')
+  const emptyHistory = recent && !filtered
   const modalOpen = !!focus || !!details && (admin || feed.data?.pages.some(page => page.packs.some(p => p.id === details)))
   // Filter and sort the full studio collection before mounting heavy preview cards.
   const [limit, setLimit] = useState(studioBatch)
@@ -1050,13 +1059,24 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
     {admin && view === 'draft' && <BufferTools data={data}/>}
     {view === 'requests' ? <RequestList key={teamId + ':' + revision} data={data} admin={admin}
       list={requestList} compact={compact} toolbar={admin ? toolbar : undefined}/>
-    : !data.products.length ? <EmptyState title="Нет коллекций"
+    : !data.products.length ? <EmptyState art="packs" title="Нет коллекций"
       description="Здесь появятся новые коллекции."
       action={<Link className="accent-button" href="/catalog">В каталог</Link>} /> : <>
-      {!items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
+      {!items.length && filtered ? <section className="card panel library-no-results">
+        <FilmArt />
+        <div role="status">
+          <h3>Ничего не найдено</h3>
+          <p>По этим фильтрам нет паков.</p>
+        </div>
+        <button className="secondary-button" onClick={() => show(view)}>
+          <RotateCcw size={17}/> Сбросить фильтры
+        </button>
+      </section> : !items.length ? <EmptyState
+        art={emptyHistory ? 'recent' : only && !admin ? 'favorites' : 'packs'}
+        title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
         emptyHistory ? 'Здесь будут недавно просмотренные паки' :
         view === 'draft' && !data.packs.some(p => p.draft) ? 'Буфер пуст' :
-        only && !query && product === 'all' && category === 'all' && theme === 'all' && quality === 'all' ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
+        only ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
         description={!(data.total ?? data.packs.length) ? 'Здесь появятся материалы из подключённых коллекций.' :
           emptyHistory ? 'Открой карточку в библиотеке. Здесь сохраняются последние 24 пака.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />

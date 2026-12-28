@@ -5,7 +5,7 @@ import type { RequestItem } from './library-requests'
 import { MatchNotice, usePackMatches } from './pack-matches'
 import { useEffect, useRef, useState } from 'react'
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
+import { Check, Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
 import { api, HubError } from '@/lib/api'
 import { post } from '@/lib/data'
 import { packProductIcon, packCategoryIcon, packThemeIcon } from './pack-icons'
@@ -199,17 +199,23 @@ function ThemePicker({ options, value, change }: {
         onClick={() => change(value.includes(name) ? value.filter(t => t !== name) : [...value, name])}>
         {packThemeIcon(name)}{name}
       </button>)}
-      {draft === undefined && <button type="button" onClick={() => setDraft('')}><Plus/>Новая тематика</button>}
+      {draft === undefined ? (
+        <button type="button" className="theme-add" aria-label="Добавить новую тему" onClick={() => setDraft('')}>
+          <Plus/>Новая
+        </button>
+      ) : (
+        <div className="pack-theme-create">
+          <input autoFocus aria-label="Название тематики" aria-invalid={!!duplicate} placeholder="Новая тема" maxLength={40}
+            value={draft} onChange={event => setDraft(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === 'Enter') { event.preventDefault(); add() }
+              if (event.key === 'Escape') { event.preventDefault(); setDraft(undefined) }
+            }}/>
+          <button type="button" aria-label="Добавить тему" disabled={!validTheme(draft) || !!duplicate} onClick={add}><Check/></button>
+          <button type="button" aria-label="Отменить создание тематики" onClick={() => setDraft(undefined)}><X/></button>
+        </div>
+      )}
     </div>
-    {draft !== undefined && <div className="pack-theme-create">
-      <Input autoFocus aria-label="Название тематики" aria-invalid={!!duplicate} placeholder="Название тематики" maxLength={40}
-        value={draft} onChange={event => setDraft(event.target.value)}
-        onKeyDown={event => {
-          if (event.key === 'Enter') { event.preventDefault(); add() }
-        }}/>
-      <button type="button" className="textlink" disabled={!validTheme(draft) || !!duplicate} onClick={add}>Добавить</button>
-      <button type="button" aria-label="Отменить создание тематики" onClick={() => setDraft(undefined)}><X size={16}/></button>
-    </div>}
     {duplicate && <p role="alert">Тематика «{duplicate}» уже есть. {value.includes(duplicate) ? 'Она уже выбрана.' : 'Выбери её в списке выше.'}</p>}
   </fieldset>
 }

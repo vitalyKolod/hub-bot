@@ -6,6 +6,7 @@ export function announcementLabel(update: boolean) {
   return update ? 'Что нового в ХАБе' : 'Важная информация'
 }
 export type Publication = {
+  stories?: StorySlide[]
   label?: string
   order: Part[]
   message: MessageNode[]
@@ -28,4 +29,12 @@ export type Audience =
 export type AudienceOptions = {
   products: { id: string; name: string; content: boolean }[]
   streams: Record<'propresenter' | 'yandex_360', { id: string; name: string }[]>
+}
+
+export type StorySlide = {
+  title: string
+  text: string
+  seconds: number
+  scene: 'filter' | 'preview' | 'save' | 'request' | 'photo' | 'video' | 'text'
+  src?: string
 }

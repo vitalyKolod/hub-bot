@@ -1,4 +1,5 @@
-import { AlertCircle, Inbox, RefreshCw } from 'lucide-react'
+import { AlertCircle, RefreshCw } from 'lucide-react'
+import { SectionArt, type ArtKind } from './empty-art'
 export function PageTitle({
   eyebrow,
   title,
@@ -19,19 +20,23 @@ export function PageTitle({
   )
 }
 export function EmptyState({
+  art,
+  inline,
   title,
   description,
   action,
 }: {
+  art: ArtKind
+  inline?: boolean
   title: string
   description?: string
   action?: React.ReactNode
 }) {
   return (
-    <div className="card flex flex-col items-center px-7 py-10 text-center">
-      <Inbox className="mb-4 text-[var(--accent)]" />
+    <div className={`${inline ? '' : 'card px-7 '}empty-panel flex flex-col items-center py-7 text-center`}>
+      <SectionArt kind={art}/>
       <h3 className="font-bold">{title}</h3>
-      <p className="muted mt-2 max-w-xs text-sm leading-6">{description}</p>
+      {description && <p className="muted mt-2 max-w-xs text-sm leading-6">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   )

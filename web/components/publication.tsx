@@ -1,3 +1,4 @@
+import { StoryReader } from './update-stories'
 import { Fragment, createElement, type ReactNode } from 'react'
 import Image from 'next/image'
 import { announcementLabel, linkAllowed, type MessageNode, type Photo, type Publication } from '@/lib/announcement'
@@ -29,6 +30,7 @@ export function MessageBody({ nodes, picture: PhotoView = Picture }: {
 }
 
 export function PublicationBody({ content, title, update }: { content: Publication; title: string; update: boolean }) {
+  if (update && content.stories?.length) return <StoryReader slides={content.stories} title={title}/>
   const blocks = {
     title: <div><small>{content.label || announcementLabel(update)}</small><h2>{title || 'Заголовок'}</h2></div>,
     message: <div className="news-text">{content.message.length ? <MessageBody nodes={content.message} /> : 'Текст сообщения'}</div>,

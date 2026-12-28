@@ -60,7 +60,7 @@ export default function Catalog() {
           ))}
         </div>
       ) : (
-        <EmptyState
+        <EmptyState art="search"
           title="Ничего не найдено"
           action={
             <button

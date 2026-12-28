@@ -78,8 +78,6 @@
 .notice-card ol { counter-reset: step; display: grid; gap: 12px; margin: 4px 0; }
 .notice-card li { display: flex; align-items: center; gap: 12px; font-size: 13px; }
 .notice-card li::before { counter-increment: step; content: counter(step); padding: 5px 10px; background: #232324; color: var(--glow); border-radius: 9px; font-weight: 700; }
-.notice-symbol:has(.product-icon) { background: transparent; }
-.notice-symbol .product-icon { width: 40px; height: 40px; }
 .notice-target { border-radius: 12px; }
 
 .push-examples { display: grid; gap: 6px; margin-top: 4px; }

@@ -43,3 +43,9 @@
 @media (max-height: 560px) {
   .coming-soon .notice-cover { height: 84px; }
 }
+.coming-soon .section-art {
+  justify-self: center;
+  width: min(94%, 256px);
+  height: clamp(90px, 20dvh, 142px);
+  margin: 18px 0 4px;
+}

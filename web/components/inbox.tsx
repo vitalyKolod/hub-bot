@@ -3,7 +3,7 @@ import dynamic from 'next/dynamic'
 import type { Invitation } from './team-invitations'
 import { DeviceNotices } from './device-notices'
 import Link from 'next/link'
-import { Headphones, FolderCheck, UsersRound, UserRoundPlus, PartyPopper, Bell, CheckCheck, Megaphone, ReceiptText } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ProductLogo } from './subscription-card'
 import { NoticeDialog, type CardNotice } from './notice-card'
@@ -13,7 +13,7 @@ import { useToast } from './toast'
 import { post, useData, useHub } from '@/lib/data'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { UserAvatar } from './user-avatar'
-import { paymentIcons } from './payment-status'
+import { InboxArt } from './empty-art'
 import { ErrorState } from './ui'
 const InvitationDialog = dynamic(() => import('./team-invitations').then(module => module.InvitationDialog))
 
@@ -237,28 +237,31 @@ function noticeDay(time: string) {
   })
 }
 
+function noticeType(item: Notice) {
+  if (item.paymentStatus) return { label: 'Платежи', tone: item.paymentStatus }
+  if (item.inviteCode) return { label: 'Приглашение', tone: 'team' }
+  if (item.href?.includes('/users/')) return { label: 'Регистрация', tone: 'team' }
+  if (item.href?.includes('/support/')) return { label: 'Поддержка', tone: 'support' }
+  if (item.href?.startsWith('/library')) return { label: 'Библиотека', tone: 'library' }
+  if (item.href?.startsWith('/teams/')) return { label: 'Команда', tone: 'team' }
+  if (item.kind === 'update') return { label: 'Обновление', tone: 'update' }
+  return { label: item.kind === 'broadcast' ? 'Объявление' : 'ХАБ', tone: 'general' }
+}
+
 function NoticeContent({ item }: { item: Notice }) {
-  const support = item.href?.includes('/support/')
-  const registration = item.href?.includes('/users/')
-  const Icon = item.paymentStatus ? item.admin ? ReceiptText : paymentIcons[item.paymentStatus]
-    : item.inviteCode ? PartyPopper : registration ? UserRoundPlus : support ? Headphones
-    : item.href?.startsWith('/library?pack=') ? FolderCheck : item.href?.startsWith('/teams/') ? UsersRound : item.href ? Bell : Megaphone
+  const { label, tone } = noticeType(item)
   return <>
-    {item.senderId ? <span className="notice-person">
-      <UserAvatar id={item.senderId} name={item.senderName || item.title}
-        scope={'/api' + item.href + '/avatars/' + item.senderId} />
-      <span><Headphones size={13} /></span>
-    </span> : <span className="notice-symbol" data-kind={registration ? 'user' : item.paymentStatus}>
-      <ProductLogo id={item.product} fallback={<Icon size={21} />} />
-    </span>}
+    <span className="notice-meta" data-tone={tone}>
+      {item.unread && <i aria-label="Не прочитано"/>}
+      <span>{label}</span>
+      <time dateTime={item.time}>{new Date(item.time).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</time>
+    </span>
     <span className="notice-copy">
       <strong>{item.senderName || item.title}</strong>
       <span>{item.text}</span>
     </span>
-    <span className="notice-stamp">
-      {item.unread && <i aria-label="Не прочитано" />}
-      <time dateTime={item.time}>{new Date(item.time).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</time>
-    </span>
+    {item.senderId ? <UserAvatar id={item.senderId} name={item.senderName || item.title}
+      scope={'/api' + item.href + '/avatars/' + item.senderId} /> : <ProductLogo id={item.product}/>}
   </>
 }
 
@@ -268,8 +271,10 @@ export function Inbox() {
   useEffect(() => {
     if (window.location.search === "?inbox=1") {
       const timer = window.setTimeout(() => {
+        // Mobile and desktop headers both mount an inbox. Consume the link once.
+        if (window.location.search !== '?inbox=1') return
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.hash)
         set(true)
-        window.history.replaceState(null, '', window.location.pathname)
       }, 0)
       return () => clearTimeout(timer)
     }
@@ -302,25 +307,29 @@ export function Inbox() {
         <Bell size={20} />
         {n > 0 && <b>{n}</b>}
       </DialogTrigger>
-      <DialogContent className="inbox" aria-describedby={undefined}>
+      <DialogContent className="inbox" aria-describedby={undefined}
+        onOpenAutoFocus={event => {
+          event.preventDefault()
+          if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
+        }}>
         <DialogTitle>
-          <span className="notice-icon">
-            <Bell />
-          </span>
           Уведомления{n > 0 && <span className="notice-count">{n}</span>}
         </DialogTitle>
         <div className="notice-tabs">
           <button aria-pressed={!unreadOnly} onClick={() => filter(false)}>Все</button>
           <button aria-pressed={unreadOnly} onClick={() => filter(true)}>Непрочитанные</button>
-          <button className="notice-read" aria-label="Прочитать все" disabled={!readable || seen.isPending}
-            onClick={() => seen.mutate(path)}>
-            <CheckCheck size={18} /><span>Прочитать все</span>
-          </button>
+          {readable && <button className="notice-read" disabled={seen.isPending}
+            onClick={() => seen.mutate(path)}>Прочитать все</button>}
         </div>
         {feed.error ? <ErrorState retry={feed.refetch} /> : !groups.size ? (
-          <p className="notice-empty"><CheckCheck />
-            {feed.isLoading ? 'Загрузка…' : unreadOnly ? 'Нет непрочитанных уведомлений' : 'Пока нет уведомлений'}
-          </p>
+          <div className="notice-empty" role="status">
+            {feed.isLoading ? 'Загрузка…' : <>
+              <InboxArt/>
+              <strong>{unreadOnly ? 'Всё прочитано' : 'Пока нет уведомлений'}</strong>
+              <p>{unreadOnly ? 'Предыдущие уведомления остались во вкладке «Все».' :
+                'Здесь появятся новости ХАБа, ответы поддержки и статусы платежей.'}</p>
+            </>}
+          </div>
         ) : (
           <div className="notice-list" key={String(unreadOnly)}>
             {Array.from(groups, ([day, items]) => <section key={day}>

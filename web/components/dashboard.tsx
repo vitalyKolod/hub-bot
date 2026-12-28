@@ -1,3 +1,4 @@
+import { RenewalArt, SubscriptionArt } from './empty-art'
 import { SubscriptionTerm, TermBar } from './subscription-term'
 import { SnowSwitch } from './winter'
 import { expandCard, RollingValue } from './hub-motion'
@@ -207,12 +208,11 @@ export function Upcoming() {
           />
         </>
       ) : (
-        <>
-          <p className="muted">Нет предстоящих продлений</p>
-          <Link className="secondary-button" href="/catalog">
-            Открыть каталог
-          </Link>
-        </>
+        <div className="dashboard-empty">
+          <RenewalArt />
+          <h3>Продлений пока нет</h3>
+          <p>Здесь появится дата следующего платежа.</p>
+        </div>
       )}
       {dialog}
     </section>
@@ -229,10 +229,10 @@ export function Subscriptions({ limit }: { limit?: number }) {
           <Layers3 />
           Подписки
         </h2>
-        <Link className="textlink" href={limit ? '/subscriptions' : '/catalog'}>
+        {!!list.length && <Link className="textlink" href={limit ? '/subscriptions' : '/catalog'}>
           {limit ? 'Все подписки' : 'Каталог'}
           <ChevronRight size={15} />
-        </Link>
+        </Link>}
       </div>
       {list.length ? (
         <div className="rows">
@@ -241,9 +241,11 @@ export function Subscriptions({ limit }: { limit?: number }) {
           ))}
         </div>
       ) : (
-        <div className="empty-subs">
-          <p>Подписок пока нет</p>
-          <Link className="secondary-button" href="/catalog">
+        <div className="dashboard-empty">
+          <SubscriptionArt />
+          <h3>Пока нет подписок</h3>
+          <p>Выбери подписку для своей команды.</p>
+          <Link className="accent-button" href="/catalog">
             Открыть каталог
           </Link>
         </div>

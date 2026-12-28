@@ -1,6 +1,7 @@
 'use client'
 import { FeaturePoll } from './feature-preview'
-import { GraduationCap, Layers, MessagesSquare } from 'lucide-react'
+import { SectionArt } from './empty-art'
+import { Layers } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { NoticeCover } from './notice-card'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
@@ -8,22 +9,22 @@ import './coming-soon.css'
 
 const previews = {
   library: {
-    Icon: Layers, title: 'Библиотека контента',
+    title: 'Библиотека контента',
     description: 'Скоро здесь можно будет скачивать фоны для песен, видео и шаблоны для служений. Любимые подборки можно будет сохранить в избранном.',
   },
   learning: {
-    Icon: GraduationCap, title: 'Обучение',
-    description: 'Скоро здесь появятся короткие видеоуроки о том, как создать команду, подключить подписку и настроить доступ для участников.',
+    title: 'Обучение',
+    description: 'Скоро здесь появится полноценный курс по ProPresenter. А в коротких видеоуроках покажем, как пользоваться ХАБом.',
   },
   forum: {
-    Icon: MessagesSquare, title: 'Форум',
+    title: 'Форум',
     description: 'Скоро здесь можно будет задавать вопросы, обсуждать служение и делиться опытом с другими командами.',
   },
 }
 
 export function ComingSoon({ section }: { section: 'learning' | 'library' | 'forum' }) {
   const router = useRouter()
-  const { Icon, title, description } = previews[section]
+  const { title, description } = previews[section]
   const home = () => router.replace('/')
   return (
     <Dialog open onOpenChange={open => { if (!open) home() }}>
@@ -32,7 +33,7 @@ export function ComingSoon({ section }: { section: 'learning' | 'library' | 'for
           event.preventDefault()
           if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
         }}>
-        <NoticeCover><Icon /></NoticeCover>
+        {section === 'library' ? <NoticeCover><Layers/></NoticeCover> : <SectionArt kind={section}/>}
         <small>Раздел в разработке</small>
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
