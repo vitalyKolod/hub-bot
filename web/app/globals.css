@@ -1546,6 +1546,7 @@ body:has(dialog[open]) {
 }
 .showcase .product .product-foot {
   padding-top: 14px;
+  gap: 8px;
   border-top: 1px solid #ffffff12;
 }
 
@@ -1587,6 +1588,19 @@ body:has(dialog[open]) {
   padding: 1px;
   stroke-width: 3;
 }
+.product-foot .product-pay {
+  flex: none;
+}
+.product-foot .product-pay > button,
+.product-foot > .accent-button {
+  white-space: nowrap;
+  padding-inline: 13px;
+}
+.product-foot:has(.product-pay, > .accent-button) .annual {
+  flex-direction: column;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+}
 .product-pay > button {
   width: 100%;
 }
@@ -1596,7 +1610,8 @@ body:has(dialog[open]) {
   flex-wrap: wrap;
   gap: 0 6px;
 }
-.annual > * {
+.annual > strong {
+  line-height: 24px;
   white-space: nowrap;
 }
 .product-foot :is(button, a, .owned) {

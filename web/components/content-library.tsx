@@ -1,10 +1,11 @@
 'use client'
+import { libraryFeed } from '@/lib/library-feed'
 import { expandCard, useGridMotion } from './hub-motion'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { orderedLinks } from '@/lib/pack-links'
 import { ComingSoon } from "./coming-soon"
-import { createContext, useCallback, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { memo, createContext, useCallback, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { PackQualities } from './request-controls'
 import { allowedFormats, requestedOnly } from '@/lib/request-formats'
 import { RequestForm, RequestList, useRequestSummary } from './library-requests'
@@ -539,7 +540,7 @@ function useVisiblePreview(enabled: boolean, pages: Library | Library[] | undefi
   return { grid, playing: enabled ? playing : '' }
 }
 
-function PackCard({ pack, product, admin, path, data, done, first, autoplay, onDetails, directClose }: {
+const PackCard = memo(function PackCard({ pack, product, admin, path, data, done, first, autoplay, onDetails, directClose }: {
   directClose?: () => void
   autoplay: boolean; onDetails: (id: string) => void; first: boolean; data: Library; done: (draft: boolean) => void; pack: Pack; product: string; admin: boolean; path: string }) {
   const [hovered, setHovered] = useState(false)
@@ -639,7 +640,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
       <PackDetails pack={pack} product={product} preview={preview} previewUrl={previewUrl} admin={admin} />
     </Dialog>
   </article>
-}
+})
 
 function watchWidth(notify: () => void) {
   const small = window.matchMedia('(max-width: 760px)')
@@ -801,6 +802,21 @@ export function ContentLibrary({ admin = false, focus, requests }: { admin?: boo
   return <AvailableLibrary admin={admin} focus={focus} requests={requests}/>
 }
 
+const studioBatch = 36
+
+function MoreStudioPacks({ load }: { load: () => void }) {
+  const end = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!end.current) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) load()
+    }, { rootMargin: '600px' })
+    observer.observe(end.current)
+    return () => observer.disconnect()
+  }, [load])
+  return <button className="secondary-button pack-more" ref={end} onClick={load}>Показать ещё</button>
+}
+
 function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: string; requests?: boolean }) {
   const router = useRouter()
   const [cache] = useState(() => new Map<string, Blob>())
@@ -845,16 +861,14 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   const recent = view === 'recent'
   const client = useQueryClient()
   const toast = useToast()
-  const params = new URLSearchParams({ teamId, product, category, q: query.trim().replace(/\s+/g, ' '), saved: String(only), sort: recent ? 'recent' : popular ? 'popular' : 'new' })
   const feed = useInfiniteQuery({
     enabled: !admin,
-    queryKey: [path, recent ? 'recent' : 'feed', me.telegramId, teamId, params.toString()],
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) => api<Library>(path + '?' + params + '&page=' + pageParam, { signal }),
+    ...libraryFeed(me.telegramId, teamId, {
+      product, category, q: query, saved: only, sort: recent ? 'recent' : popular ? 'popular' : 'new',
+    }, path),
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
     placeholderData: (previous, source) => source?.queryKey[2] === me.telegramId &&
       source.queryKey[3] === teamId ? previous : undefined,
-    staleTime: 0,
     refetchInterval: teamId ? 15000 : 60000,
   })
   const { isLoading, error, refetch } = admin ? studio : feed
@@ -872,7 +886,10 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   }, [admin, client, opened, path, me.telegramId, toast])
   const emptyHistory = recent && !query && product === 'all' && category === 'all'
   const modalOpen = !!focus || !!details && (admin || feed.data?.pages.some(page => page.packs.some(p => p.id === details)))
-  const { grid, playing } = useVisiblePreview(!modalOpen && view !== 'requests' && view !== 'draft', admin ? studio.data : feed.data?.pages, admin ? JSON.stringify([view, query, product, category, popular]) : '')
+  // Filter and sort the full studio collection before mounting heavy preview cards.
+  const [limit, setLimit] = useState(studioBatch)
+  const loadMore = useCallback(() => setLimit(size => size + studioBatch), [])
+  const { grid, playing } = useVisiblePreview(!modalOpen && view !== 'requests' && view !== 'draft', admin ? studio.data : feed.data?.pages, admin ? JSON.stringify([view, query, product, category, popular, limit]) : '')
   const animateGrid = useGridMotion(grid)
   const end = useRef<HTMLButtonElement>(null)
   const { hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = feed
@@ -884,13 +901,13 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
     observer.observe(end.current)
     return () => observer.disconnect()
   }, [admin, view, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
-  function show(view: string) {
+  const show = useCallback((view: string) => {
     if (view === 'requests' || window.scrollY > 0) {
       window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
     }
     switchView(view); reset(n => n + 1); search(''); choose('all'); filter('all')
-  }
-  function done(draft: boolean) { show(draft ? 'draft' : 'all') }
+  }, [])
+  const done = useCallback((draft: boolean) => show(draft ? 'draft' : 'all'), [show])
   if (isLoading) return <PageSkeleton />
   if (!data) return <main className="page"><ErrorState retry={refetch} message={error?.message} /></main>
   if (data.hidden) return <ComingSoon section="library"/>
@@ -914,6 +931,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
     (product === 'all' || p.product === product) && (category === 'all' || p.categories.includes(category)) &&
     matches(p))
   if (admin && popular && view !== 'draft') items.sort((a,b) => b.saves - a.saves)
+  const visibleItems = admin ? items.slice(0, limit) : items
   const categoryChoice = <Choice icon={packCategoryIcon} label={compact && category !== 'all' ? 'Категория — ' + category : 'Категория'}
       trigger={compact ? <>{packCategoryIcon(category)}<span className="library-value">{category === 'all' ? 'Категории' : category}</span></> : undefined}
       options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
@@ -962,7 +980,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
           </DialogContent>
         </Dialog>)}
     {view !== 'requests' ? toolbar({
-      search: <SearchBox key={revision} delay={320} label={compact ? 'Поиск' : 'Название или ссылка'} value={query} change={search}/>,
+      search: <SearchBox key={revision} delay={admin ? 0 : 210} label={compact ? 'Поиск' : 'Название или ссылка'} value={query} change={search}/>,
       sort: sortMenu, products, product, choose, secondary: categoryChoice, selected: category !== 'all',
       clear: () => { choose('all'); filter('all') },
     }) : !admin && toolbar()}
@@ -979,9 +997,10 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
         description={!(data.total ?? data.packs.length) ? 'Здесь появятся материалы из подключённых коллекций.' :
           emptyHistory ? 'Открой карточку в библиотеке. Здесь сохраняются последние 24 пака.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
-        : <div ref={animateGrid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{items.map((pack, index) =>
+        : <div ref={animateGrid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{visibleItems.map((pack, index) =>
           <PackCard autoplay={pack.id === playing} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
       {!!items.length && !modalOpen && <WarmPreviews grid={grid}/>}
+      {admin && items.length > limit && <MoreStudioPacks key={limit} load={loadMore}/>}
       {!admin && hasNextPage && <button className="secondary-button pack-more" ref={end} disabled={isFetching}
         onClick={() => void fetchNextPage({ cancelRefetch: false })}>
         {isFetchNextPageError ? 'Повторить загрузку' : isFetching ? 'Загрузка…' : 'Показать ещё'}

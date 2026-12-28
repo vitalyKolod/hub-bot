@@ -1,6 +1,7 @@
 'use client'
 import { useRef, useState, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { libraryFeed } from '@/lib/library-feed'
 import { productQuery, useHub } from '@/lib/data'
 import { api } from '@/lib/api'
 import { ListPagination } from './list-pagination'
@@ -17,7 +18,7 @@ function pageOptions<T>(path: string, filter: string, page: number) {
 
 export function useListIntent() {
   const client = useQueryClient()
-  const { me } = useHub()
+  const { me, team } = useHub()
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   return (href: string) => {
@@ -27,20 +28,21 @@ export function useListIntent() {
       if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return
       if (href === '/catalog' || href === '/subscriptions') {
         void client.prefetchQuery(productQuery)
-      } else if (href === '/news' || (href === '/library' && me.libraryVisible)) {
-        const path = '/api' + href
-        const params = 'product=all&category=all&q=&saved=false&sort=new'
-        const news = href === '/news'
+      } else if (href === '/library' && me.libraryVisible) {
+        void client.prefetchInfiniteQuery(libraryFeed(me.telegramId, team?.id ?? ''))
+      } else if (href === '/news') {
         void client.prefetchInfiniteQuery({
-          queryKey: news ? [path] : [path, params], initialPageParam: 0,
-          queryFn: ({ signal }) => api(news ? '/api/news?offset=0' : path + '?' + params + '&page=0', { signal }),
+          queryKey: ['/api/news'], initialPageParam: 0,
+          queryFn: ({ signal }) => api('/api/news?offset=0', { signal }),
           staleTime: 5000,
         })
       } else if (['/guide', '/learning', '/'].includes(href)) {
         const path = href === '/guide' ? '/api/guides' : href === '/learning' ? '/api/tutorials' : '/api/news?limit=1'
         void client.prefetchQuery({ queryKey: [path], queryFn: ({ signal }) => api(path, { signal }), staleTime: 3000 })
       } else if (href === '/admin/users' || href === '/admin/teams') {
-        const path = '/api/admin/directory?kind=' + href.slice(7) + '&page=0&q=&group='
+        const kind = href.slice(7)
+        if (client.getQueryData(['directory-filter', me.telegramId, kind])) return
+        const path = '/api/admin/directory?kind=' + kind + '&page=0&q=&group='
         void client.prefetchQuery({ queryKey: [path], queryFn: ({ signal }) => api(path, { signal }), staleTime: 15000 })
       } else if (href === '/payments' || href === '/admin/payments') {
         void client.prefetchQuery(pageOptions('/api' + href, 'status=&q=&focus=', 0))
