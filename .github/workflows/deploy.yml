@@ -101,7 +101,7 @@ jobs:
               -keyout "$certdir/key.pem" -out "$certdir/cert.pem"
           fi
           openssl x509 -in "$certdir/cert.pem" -checkend 86400 -noout
-          export HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=false
+          export HUB_WEB_ORIGIN=https://hub-team.ru MINI_APP_URL=https://hub-team.ru HUB_WEB_ADMINS_ONLY=false
           export API_PORT=8443 API_HOST=0.0.0.0 HUB_TLS_DIR="$certdir" ALLOW_DEV_AUTH=false
           export DOTENV_CONFIG_PATH=/opt/hub-bot/.env NODE_ENV=production
           # Exercise the report queries against the bot database without logging customer data.
@@ -161,7 +161,7 @@ jobs:
           if ! git diff --quiet "$previous" HEAD -- package.json package-lock.json; then npm ci; fi
           test -z "$(git status --porcelain --untracked-files=normal)"
           if test "$previous" != "$TARGET_SHA" || ! pm2 describe hub-bot | grep -q 'online'; then
-            HUB_WEB_ORIGIN=https://hab-cabinet.vercel.app HUB_WEB_ADMINS_ONLY=false pm2 restart hub-bot --update-env
+            HUB_WEB_ORIGIN=https://hub-team.ru MINI_APP_URL=https://hub-team.ru HUB_WEB_ADMINS_ONLY=false pm2 restart hub-bot --update-env
           fi
           sleep 6
           pm2 describe hub-bot | grep -q 'online'
