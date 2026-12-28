@@ -1,5 +1,5 @@
 import { libraryThemes, mergeThemes, validTheme } from '../../web/lib/library-themes.js'
-import { allowedFormats, packAvailability } from '../../web/lib/request-formats.js'
+import { allowedFormats, packAvailability, qualityLabel } from '../../web/lib/request-formats.js'
 import { TeamModel } from '../models/Team.js'
 import { completeRequests } from '../services/requestQueue.js'
 import { packPoster, removePoster } from './packPoster.js'
@@ -33,6 +33,18 @@ export function packPatterns(query: string) {
   const words = query.match(/[\p{L}\p{N}]+/gu)
   const terms = /[.:/]/.test(query) && !/\s/.test(query) || !words ? [query] : [...new Set(words)].slice(0, 16)
   return terms.map(term => new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/[ёе]/gi, '[её]'), 'i'))
+}
+
+// Older packs may only carry format names in link labels. An explicit empty formats array wins.
+export function qualityMatch(quality: string) {
+  const variants = packProducts.flatMap(({ id }) => {
+    const formats = allowedFormats(id).filter(format => qualityLabel(format) === quality)
+    if (!formats.length) return []
+    const labels = formats.map(format => new RegExp('^\\s*' + format.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$', 'i'))
+    return [{ product: id, $or: [{ formats: { $in: formats } }, { formats: null, 'links.label': { $in: labels } }] }]
+  })
+  if (!variants.length) throw new WebError('Проверь качество')
+  return { $or: variants }
 }
 
 function storage() {
@@ -270,6 +282,8 @@ export function libraryRoutes(telegram: Api) {
       if (paged) {
         if (selected && selected !== 'all') terms.push({ $match: { product: selected } })
         if (category && category !== 'all') terms.push({ $match: { categories: category } })
+        const quality = params.get('quality')
+        if (quality && quality !== 'all') terms.push({ $match: qualityMatch(quality) })
         const theme = params.get('theme')
         if (theme && theme !== 'all') {
           if (!validTheme(theme)) throw new WebError('Проверь тематику')

@@ -1,4 +1,5 @@
 'use client'
+import { LibraryFilters } from './library-filters'
 import { libraryThemes } from '@/lib/library-themes'
 import { libraryFeed } from '@/lib/library-feed'
 import { expandCard, reduced, useGridMotion } from './hub-motion'
@@ -8,7 +9,7 @@ import { orderedLinks } from '@/lib/pack-links'
 import { ComingSoon } from "./coming-soon"
 import { memo, createContext, useCallback, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { PackQualities } from './request-controls'
-import { allowedFormats, requestedOnly } from '@/lib/request-formats'
+import { allowedFormats, packQualities, requestedOnly } from '@/lib/request-formats'
 import { RequestForm, RequestList, useRequestSummary } from './library-requests'
 import { ArrowUp, TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
 import { Heading } from './dashboard'
@@ -457,6 +458,12 @@ export function PackDetails({ pack, product, preview, previewUrl, admin, bookmar
       {!!pack.categories.length && <ul className="pack-chips" aria-label={count(pack.categories.length, ['категория', 'категории', 'категорий'])}>
         {pack.categories.map(tag => <li key={tag}>{packCategoryIcon(tag)}{tag}</li>)}
       </ul>}
+      <section className="pack-detail-themes" aria-label="Тематика">
+        <h3>Тематика</h3>
+        {pack.themes?.length ? <ul className="pack-chips">
+          {pack.themes.map(theme => <li key={theme}>{packThemeIcon(theme)}{theme}</li>)}
+        </ul> : <span>Не указана</span>}
+      </section>
       {!admin && pack.locked && <p className="pack-access">Для скачивания нужна подписка{product ? ' на ' + product : ''}.</p>}
       {!admin && !pack.locked && <div className="pack-desktop-note"><Monitor size={17} aria-hidden="true" />
         <span>Скачать пак можно только на компьютере</span>
@@ -587,6 +594,7 @@ const PackCard = memo(function PackCard({ pack, product, admin, path, data, done
     onError: error => toast(error.message),
   })
   const preview = path + '/' + pack.id + '/preview?v=' + encodeURIComponent(pack.mediaKey)
+  const qualities = packQualities(pack.formats)
   const playable = /^(video\/|image\/(gif|webp))/.test(pack.mime)
   const hint = pack.poster && pack.mime.startsWith('video/') ? preview : undefined
   const active = admin ? pack.published : pack.favorite
@@ -613,7 +621,11 @@ const PackCard = memo(function PackCard({ pack, product, admin, path, data, done
     }}>
       <Media poster={pack.poster} path={preview} mime={pack.mime} first={first} onLoad={setPreviewUrl} playing={hovered || autoplay} />
       <DialogTrigger className="pack-details" aria-label={'Открыть «' + pack.title + '»'}>
-        {pack.product && <span className="pack-product"><ProductLogo id={pack.product} /></span>}
+        {pack.product && <span className="pack-product"><ProductLogo id={pack.product} />
+          {!!qualities.length && <span className="pack-hover-quality">
+            {qualities.slice(0, 2).join(' · ')}{qualities.length > 2 && ' +' + (qualities.length - 2)}
+          </span>}
+        </span>}
         <span className="pack-caption">{pack.title}</span>
         <span className="pack-meta">
           {product && <span>{product}</span>}
@@ -674,7 +686,7 @@ export type LibraryControls = {
   products: Record<string, string>
   product: string
   choose: (value: string) => void
-  theme?: ReactNode
+  filters?: ReactNode
   secondary: ReactNode
   selected: boolean
   clear: () => void
@@ -689,20 +701,16 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
     options={{ all: 'Все подписки', ...controls.products }} value={product} change={controls.choose}
     trigger={compact ? product === 'all' ? 'Все' : packProductIcon(product) : undefined}/>
   const sort = controls?.sort && <div className="library-sort-menu">{controls.sort}</div>
-  const panel = controls && !compact && <div className="library-options" data-product={product !== 'all'} data-category={controls.selected}>
-    {controls.theme}
+  const panel = controls && !controls.filters && !compact && <div className="library-options" data-product={product !== 'all'} data-category={controls.selected}>
     {subscription}
     {controls.secondary}
   </div>
   const category = compact && controls && <div className="library-category" data-active={controls.selected}>{controls.secondary}</div>
   const fields = controls && <div className="pack-filters catalog-filters">
-    {compact && controls.theme ? <LibraryTrack view={view} filters>
+    {controls.filters ? <LibraryTrack view={view} filters>
       {controls.search}
-      {controls.theme}
-      {controls.secondary}
-      {sort}
-      {subscription}
-      {layout}
+      {controls.filters}
+      {compact && <>{sort}{layout}</>}
     </LibraryTrack> : <div className="pack-search">
       {controls.search}
       {compact && <>
@@ -716,12 +724,12 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
   </div>
   return <div className="library-toolbar">
     {compact && fields}
-    <LibraryNavigation view={view} category={!controls?.theme && view !== 'requests' && category}>
+    <LibraryNavigation view={view} category={!controls?.filters && view !== 'requests' && category}>
       {tabs}
       {controls && <div className="library-view-tools">
         {!compact && sort}
         {panel}
-        {(product !== 'all' || controls.selected) && <button className="textlink" onClick={controls.clear}>Сбросить</button>}
+        {!controls.filters && (product !== 'all' || controls.selected) && <button className="textlink" onClick={controls.clear}>Сбросить</button>}
         {!compact && layout}
       </div>}
     </LibraryNavigation>
@@ -900,6 +908,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   const [revision, reset] = useState(0)
   const [query, search] = useState('')
   const [product, choose] = useState('all')
+  const [quality, setQuality] = useState('all')
   const [theme, setTheme] = useState('all')
   const [category, filter] = useState('all')
   const [view, switchView] = useState(requests ? 'requests' : 'all')
@@ -920,7 +929,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   const feed = useInfiniteQuery({
     enabled: !admin,
     ...libraryFeed(me.telegramId, teamId, {
-      product, category, theme, q: query, saved: only, sort: recent ? 'recent' : popular ? 'popular' : 'new',
+      product, category, theme, quality, q: query, saved: only, sort: recent ? 'recent' : popular ? 'popular' : 'new',
     }, path),
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
     placeholderData: (previous, source) => source?.queryKey[2] === me.telegramId &&
@@ -940,12 +949,12 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
       .then(() => client.invalidateQueries({ queryKey: [path, 'recent', me.telegramId] }))
       .catch(() => toast('Не удалось сохранить просмотр'))
   }, [admin, client, opened, path, me.telegramId, toast])
-  const emptyHistory = recent && !query && product === 'all' && category === 'all' && theme === 'all'
+  const emptyHistory = recent && !query && product === 'all' && category === 'all' && theme === 'all' && quality === 'all'
   const modalOpen = !!focus || !!details && (admin || feed.data?.pages.some(page => page.packs.some(p => p.id === details)))
   // Filter and sort the full studio collection before mounting heavy preview cards.
   const [limit, setLimit] = useState(studioBatch)
   const loadMore = useCallback(() => setLimit(size => size + studioBatch), [])
-  const { grid, playing } = useVisiblePreview(!modalOpen && view !== 'requests' && view !== 'draft', admin ? studio.data : feed.data?.pages, admin ? JSON.stringify([view, query, product, category, theme, popular, limit]) : '')
+  const { grid, playing } = useVisiblePreview(!modalOpen && view !== 'requests' && view !== 'draft', admin ? studio.data : feed.data?.pages, admin ? JSON.stringify([view, query, product, category, theme, quality, popular, limit]) : '')
   const animateGrid = useGridMotion(grid)
   const end = useRef<HTMLButtonElement>(null)
   const { hasNextPage, fetchNextPage, isFetching, isFetchNextPageError } = feed
@@ -961,7 +970,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
     if (view === 'requests' || window.scrollY > 0) {
       scrollToTop()
     }
-    switchView(view); reset(n => n + 1); search(''); choose('all'); filter('all'); setTheme('all')
+    switchView(view); reset(n => n + 1); search(''); choose('all'); filter('all'); setTheme('all'); setQuality('all')
   }, [])
   const done = useCallback((draft: boolean) => show(draft ? 'draft' : 'all'), [show])
   if (isLoading) return <PageSkeleton />
@@ -985,13 +994,13 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   const items = !admin ? [...packs.values()].map(withFavorite).filter(pack => !only || pack.favorite || pack.id === opened)
     : data.packs.filter(p => (view === 'draft' ? p.draft : !p.draft && (only ? !p.published : p.published)) &&
     (product === 'all' || p.product === product) && (category === 'all' || p.categories.includes(category)) &&
-    (theme === 'all' || p.themes?.includes(theme)) && matches(p))
+    (theme === 'all' || p.themes?.includes(theme)) && (quality === 'all' || packQualities(p.formats).includes(quality)) && matches(p))
   if (admin && popular && view !== 'draft') items.sort((a,b) => b.saves - a.saves)
   const visibleItems = admin ? items.slice(0, limit) : items
-  const categoryChoice = <Choice icon={packCategoryIcon} label={compact && category !== 'all' ? 'Категория — ' + category : 'Категория'}
-      trigger={compact ? <>{packCategoryIcon(category)}<span className="library-value">{category === 'all' ? 'Категории' : category}</span></> : undefined}
-      options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
-      value={category} change={filter} />
+  const clearFilters = () => { choose('all'); filter('all'); setTheme('all'); setQuality('all') }
+  const filters = <LibraryFilters themes={data.themes ?? libraryThemes} categories={data.categories} products={products}
+    qualities={packQualities(data.products.flatMap(p => allowedFormats(p.id)))}
+    product={[product, choose]} category={[category, filter]} theme={[theme, setTheme]} quality={[quality, setQuality]}/>
   const sortMenu = !recent && view !== 'draft' && (compact ? <Choice label="Сортировка паков" value={popular ? 'popular' : 'new'}
         trigger={<>{popular ? <TrendingUp size={16}/> : <Clock size={15}/>}<span className="library-value">{popular ? 'Популярные' : 'Новые'}</span></>}
         options={{new: 'Новые', popular: 'Популярные'}} change={value => sortBySaves(value === 'popular')}
@@ -1037,12 +1046,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
         </Dialog>)}
     {view !== 'requests' ? toolbar({
       search: <SearchBox key={revision} delay={admin ? 0 : 210} label={compact ? 'Поиск' : 'Название или ссылка'} value={query} change={search}/>,
-      sort: sortMenu, products, product, choose, secondary: categoryChoice, selected: category !== 'all' || theme !== 'all',
-      theme: <Choice icon={packThemeIcon} label={theme === 'all' ? 'Тематика' : 'Тематика — ' + theme}
-        trigger={<>{packThemeIcon(theme)}<span className="library-value" data-theme-active={theme !== 'all'}>{theme === 'all' ? 'Тематика' : theme}</span></>}
-        options={{ all: 'Все темы', ...Object.fromEntries((data.themes ?? libraryThemes).map(name => [name, name])) }}
-        value={theme} change={setTheme}/>,
-      clear: () => { choose('all'); filter('all'); setTheme('all') },
+      sort: sortMenu, filters, products, product, choose, secondary: null, selected: false, clear: clearFilters,
     }) : !admin && toolbar()}
     {admin && view === 'draft' && <BufferTools data={data}/>}
     {view === 'requests' ? <RequestList key={teamId + ':' + revision} data={data} admin={admin}
@@ -1053,7 +1057,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
       {!items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
         emptyHistory ? 'Здесь будут недавно просмотренные паки' :
         view === 'draft' && !data.packs.some(p => p.draft) ? 'Буфер пуст' :
-        only && !query && product === 'all' && category === 'all' && theme === 'all' ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
+        only && !query && product === 'all' && category === 'all' && theme === 'all' && quality === 'all' ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
         description={!(data.total ?? data.packs.length) ? 'Здесь появятся материалы из подключённых коллекций.' :
           emptyHistory ? 'Открой карточку в библиотеке. Здесь сохраняются последние 24 пака.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
