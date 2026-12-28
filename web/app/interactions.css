@@ -244,3 +244,9 @@ html[data-background] body::before {
   from { transform: translate(-4%, -3%); }
   to { transform: translate(4%, 4%) scale(1.09); }
 }
+
+/* Only pause decoration. Hover previews, progress and controls stay live. */
+html[data-effects-paused] :is(.snowfall span, .hero .wave),
+html[data-effects-paused][data-background=aurora][data-motion=full] body::before {
+  animation-play-state: paused;
+}
