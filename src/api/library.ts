@@ -51,7 +51,7 @@ export async function allowedProducts(uid: number) {
   const teams = await getUserTeams(uid)
   return packProducts.filter(({ id }) => teams.some(team => {
     const sub = team.subscriptions.get(id)
-    return isTeamMember(team, uid) && sub?.status === 'active' && sub.expiresAt && sub.expiresAt.getTime() > Date.now()
+    return (team.ownerId === uid || isTeamMember(team, uid)) && sub?.status === 'active' && sub.expiresAt && sub.expiresAt.getTime() > Date.now()
   }))
 }
 
@@ -287,15 +287,28 @@ export function libraryRoutes(telegram: Api) {
         id: String(pack._id), title: pack.title || '', product: pack.product || '', mime: pack.mime || '',
         topic: pack.topic ?? (pack.categories.includes('Photoshop') ? 'Шаблоны PSD' : 'Футажи'),
         draft: !!pack.draft, poster: !!pack.diskPreview, mediaKey: String(pack.diskPreview ?? pack.preview ?? (pack.telegramRevision || 0)),
-        categories: pack.categories.filter(c => packCategories.includes(c)), links: pack.links, locked: !!pack.locked, published: pack.published,
+        categories: pack.categories.filter(c => packCategories.includes(c)), links: admin ? pack.links : pack.links.map((link, index) =>
+          /^(источник|source)$/i.test(link.label?.trim() ?? '') ? link : {
+            label: link.label, url: `/api/library/${pack._id}/download?index=${index}&version=${pack.updatedAt.getTime()}`,
+          }), locked: !!pack.locked, published: pack.published,
         saves: pack.saves ?? counts?.get(String(pack._id)) ?? 0, favorite: favorites.includes(String(pack._id)), telegram: !!pack.telegramKey && !pack.manual, version: pack.updatedAt,
       })) })
     }
-    const match = route.match(/^\/([a-f0-9]{24})\/(preview|poster|intro|view|favorite|publish)$/)
+    const match = route.match(/^\/([a-f0-9]{24})\/(preview|poster|intro|download|view|favorite|publish)$/)
     if (!match) throw new WebError('Не найдено', 404)
     const [, id, action] = match
     const pack = await ContentPack.findOne({ ...filter, _id: id }).lean()
     if (!pack || (pack.draft && !['preview', 'poster', 'intro'].includes(action))) throw new WebError('Пак недоступен', 404)
+    if (!admin && action === 'download' && request.method === 'GET') {
+      const params = new URL(request.url!, 'http://localhost').searchParams
+      const index = params.get('index')
+      const link = index && /^\d+$/.test(index) ? pack.links[Number(index)] : undefined
+      if (!link || !safeLink(link.url) || params.get('version') !== String(pack.updatedAt.getTime()))
+        throw new WebError('Пак изменился. Открой его заново', 409)
+      if (!(await allowedProducts(uid)).some(product => product.id === pack.product))
+        throw new WebError('Для скачивания нужна действующая подписка', 403)
+      return ok({ url: link.url })
+    }
     if (!admin && post && action === 'view') {
       // Move the pack to the front atomically, including concurrent opens on other devices.
       await UserModel.updateOne({ telegramId: uid }, [
