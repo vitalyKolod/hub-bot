@@ -3121,8 +3121,8 @@ button.approve:hover {
   gap: 8px;
 }
 .dashboard-empty svg { margin-bottom: 6px; }
-.subscription-art { width: min(100%, 370px); }
-.renewal-art { width: min(82%, 194px); }
+.subscription-art { width: min(88%, 324px); }
+.renewal-art { width: min(72%, 170px); }
 .dashboard-empty h3, .library-no-results h3 {
   font: 400 clamp(18px, 3.8cqi, 24px)/1.2 Days, sans-serif;
   text-wrap: balance;
@@ -3135,8 +3135,8 @@ button.approve:hover {
 }
 .dashboard-empty .accent-button { margin-top: 9px; min-height: 44px; padding-inline: 24px; }
 @media (max-width: 760px) {
-  .renewal-art { width: 154px; }
-  .subscription-art { max-width: 305px; }
+  .renewal-art { max-width: 136px; }
+  .subscription-art { max-width: 268px; }
 }
 .team-controls > .between,
 .team-controls > p {
