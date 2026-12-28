@@ -114,7 +114,7 @@ function WarmPreviews({ grid }: { grid: React.RefObject<HTMLDivElement | null> }
         setPaths(next ? [current.path, next.path] : [current.path])
       } else {
         // Limit candidates before checking the cache so a stationary grid cannot cycle through every clip.
-        const paths = tiles.slice(0, 2).filter(tile => Math.abs(tile.y) <= innerHeight / 2 + 60).map(tile => tile.path)
+        const paths = tiles.filter(tile => Math.abs(tile.y) <= innerHeight / 2 + 60).slice(0, 12).map(tile => tile.path)
         setPaths(paths.filter(path => !cache?.has(path) && !cache?.has(path.replace('/preview?', '/intro?'))))
       }
     }
@@ -159,7 +159,7 @@ function WarmPreviews({ grid }: { grid: React.RefObject<HTMLDivElement | null> }
       reduced.removeEventListener('change', schedule)
     }
   }, [grid, cache])
-  return paths.map(path => <WarmIntro key={path} path={path} done={done}/>)
+  return paths.slice(0, 2).map(path => <WarmIntro key={path} path={path} done={done}/>)
 }
 
 async function fetchPreview(path: string, signal: AbortSignal) {
@@ -220,7 +220,8 @@ function MotionPlayer({ path, mime }: { path: string; mime: string }) {
     queryFn: ({ signal }) => loadBlob(cache, path, signal),
     refetchInterval: false, refetchOnWindowFocus: false, gcTime: 0, retry: 1,
   })
-  const intro = useIntro(path, !motion.data).data
+  // Play animated images directly so their first frames and loop count stay intact.
+  const intro = useIntro(path, mime.startsWith('video/') && !motion.data).data
   const clip = !shown && intro?.size ? intro : undefined
   useEffect(() => {
     const video = start.current
@@ -239,7 +240,7 @@ function MotionPlayer({ path, mime }: { path: string; mime: string }) {
     return () => releaseMotion(element, url)
   }, [motion.data])
   return <>
-    {clip && <video ref={start} className="pack-motion" muted playsInline loop
+    {clip && <video ref={start} className="pack-motion" muted playsInline
       style={{opacity: 0}} onPlaying={e => { e.currentTarget.style.opacity = '1' }}/>}
     {motion.data ? mime.startsWith('video/')
       ? <video className="pack-motion" style={{opacity: shown ? 1 : 0}} ref={player} muted playsInline loop
@@ -271,7 +272,7 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
   const ready = poster ? undefined : shared
   const onLoad = poster ? undefined : notify
   const [previewActive, setPreviewActive] = useState(() =>
-    autoPlay && typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    autoPlay && typeof window !== 'undefined' && window.matchMedia(mobileFeed).matches && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const play = playing ?? previewActive
   const tile = playing !== undefined
   const box = useRef<HTMLDivElement>(null)
@@ -368,10 +369,12 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
   }, [src, error, play])
   if (!mime) return <div className="pack-media"><span>Нет обложки</span></div>
   return <div ref={box} className="pack-media"
-    onMouseEnter={() => {
-      if (!autoPlay && playing == null && window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) setPreviewActive(true)
+    onPointerMove={event => {
+      // Opening the dialog beneath a stationary pointer is not a hover gesture.
+      if (playing == null && !previewActive && event.pointerType !== 'touch' &&
+          window.matchMedia('(prefers-reduced-motion: no-preference)').matches) setPreviewActive(true)
     }}
-    onMouseLeave={() => { if (!autoPlay && playing == null) setPreviewActive(false) }}
+    onPointerLeave={event => { if (playing == null && event.pointerType !== 'touch') setPreviewActive(false) }}
     onPointerUp={event => { if (playing == null && event.pointerType === 'touch') setPreviewActive(value => !value) }}>
     {still && play && /^(video\/|image\/(gif|webp))/.test(originalMime) && <MotionLayer key={fullPath} path={fullPath} mime={originalMime}/>}
     {error ? <span><ImageOff size={17} /> Нет превью</span>
@@ -584,7 +587,7 @@ const PackCard = memo(function PackCard({ pack, product, admin, path, data, done
   })
   const preview = path + '/' + pack.id + '/preview?v=' + encodeURIComponent(pack.mediaKey)
   const playable = /^(video\/|image\/(gif|webp))/.test(pack.mime)
-  const hint = pack.poster && playable ? preview : undefined
+  const hint = pack.poster && pack.mime.startsWith('video/') ? preview : undefined
   const active = admin ? pack.published : pack.favorite
   const label = admin ? active ? 'Скрыть' : 'Опубликовать' : active ? 'Убрать из избранного' : 'В избранное'
   const Mark = admin ? active ? Eye : EyeOff : Bookmark
@@ -599,8 +602,9 @@ const PackCard = memo(function PackCard({ pack, product, admin, path, data, done
   </Dialog>
   const source = admin && orderedLinks(pack.links).find(link => link.label === 'Источник')
   if (!pack.draft) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-motion-path={hint} data-playable={playable || undefined}
-    onMouseEnter={() => setHovered(
-      window.matchMedia('(min-width: 761px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)').matches)}
+    onPointerEnter={event => {
+      if (playable && event.pointerType !== 'touch' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) setHovered(true)
+    }}
     onMouseLeave={() => setHovered(false)}>
     <Dialog onOpenChange={open => {
       setHovered(false)
