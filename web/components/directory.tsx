@@ -92,7 +92,7 @@ function Details({ row: r }: { row: Row }) {
       <div className="identity">
         <UserAvatar id={r.telegramId} name={r.fio || r.username} />
         <div>
-          <Link className="person-name" href={'/admin/users/' + r.telegramId}><strong>{r.fio || r.username || 'Пользователь'}</strong>{' '}
+          <Link className="person-name" title={r.fio || r.username} href={'/admin/users/' + r.telegramId}><strong>{r.fio || r.username || 'Пользователь'}</strong>
             <WebVisitIcon visited={!!(r.hasWebVisit || r.firstWebVisitAt)} />
           </Link>
           <small>ID {r.telegramId}</small>

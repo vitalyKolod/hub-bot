@@ -2391,6 +2391,17 @@ body:has(dialog[open]) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.directory[data-kind="users"] .identity .person-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.directory[data-kind="users"] .person-name strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.directory[data-kind="users"] .person-name svg { flex: none; }
 .directory .mini-mark {
   flex-wrap: wrap;
   gap: 3px;

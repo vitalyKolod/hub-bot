@@ -3,6 +3,7 @@ import {
   Mountain, TreePine, Snowflake, Wine, PartyPopper, Tags, Camera, Boxes, Clock, Flag, GalleryHorizontal, Palette, Repeat, Scissors, Captions, Clapperboard, Film, Folder, Image, Images,
   Layers3, LayoutGrid, PanelsTopLeft, Timer, Type, Video, WandSparkles,
 } from 'lucide-react'
+import { themeKey } from '@/lib/library-themes'
 import { ProductLogo } from './subscription-card'
 
 const categories: Record<string, typeof Film> = {
@@ -27,20 +28,21 @@ export function packTopicIcon(name: string) {
   return <Icon aria-hidden size={16}/>
 }
 
-const themes: Record<string, typeof Film> = {
+const themes = new Map(Object.entries({
   'Природа': Mountain, 'Рождество': TreePine, 'Зима': Snowflake,
   'Причастие': Wine, 'Весёлые': PartyPopper, 'Абстракция': Blend,
   'Геометрия': Shapes, 'Драматичные': Drama, 'Космос': Orbit,
   'Объявления': Megaphone, 'Пасха': Sunrise, 'Спокойные': Feather,
   'Цветы': Flower2,
-}
+}).map(([name, icon]) => [themeKey(name), icon] as const))
 
 export function packThemeIcon(name: string) {
-  if (name === 'Христианские символы') return (
+  const key = themeKey(name)
+  if (key === 'христианские символы') return (
     <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
       <path d="M10 2h4v5h6v4h-6v11h-4V11H4V7h6z"/>
     </svg>
   )
-  const Icon = Object.hasOwn(themes, name) ? themes[name] : Tags
+  const Icon = themes.get(key) ?? Tags
   return <Icon aria-hidden size={16}/>
 }
