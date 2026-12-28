@@ -696,7 +696,14 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
   </div>
   const category = compact && controls && <div className="library-category" data-active={controls.selected}>{controls.secondary}</div>
   const fields = controls && <div className="pack-filters catalog-filters">
-    <div className="pack-search">
+    {compact && controls.theme ? <LibraryTrack view={view} filters>
+      {controls.search}
+      {controls.theme}
+      {controls.secondary}
+      {sort}
+      {subscription}
+      {layout}
+    </LibraryTrack> : <div className="pack-search">
       {controls.search}
       {compact && <>
         {sort}
@@ -704,8 +711,7 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
         {view === 'requests' && category}
         {layout}
       </>}
-    </div>
-    {compact && controls.theme && <div className="library-mobile-filters">{controls.theme}{category}</div>}
+    </div>}
     {panel}
   </div>
   return <div className="library-toolbar">
@@ -724,6 +730,13 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
 }
 
 function LibraryNavigation({ children, view, category }: { children: ReactNode; view: string; category: ReactNode }) {
+  return <div className="library-navigation">
+    <LibraryTrack view={view}>{children}</LibraryTrack>
+    {category}
+  </div>
+}
+
+function LibraryTrack({ children, view, filters }: { children: ReactNode; view: string; filters?: boolean }) {
   const track = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const row = track.current
@@ -752,12 +765,11 @@ function LibraryNavigation({ children, view, category }: { children: ReactNode; 
     }
   }, [view])
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null)
-  return <div className="library-navigation">
-    <div className="library-track" ref={track}
+  return <div className={filters ? 'library-track library-filter-track' : 'library-track'} ref={track}
       onPointerDownCapture={e => {
         drag.current = null
         const row = e.currentTarget
-        if (e.pointerType !== 'mouse' || e.button !== 0 || !row.contains(e.target as Node)) return
+        if (e.pointerType !== 'mouse' || e.button !== 0 || !row.contains(e.target as Node) || e.target instanceof HTMLInputElement) return
         if (row.scrollWidth > row.clientWidth) drag.current = { x: e.clientX, left: row.scrollLeft, moved: false }
         // Defer opening a select until click so a drag can start on its trigger.
         if ((e.target as Element).closest('[role=combobox]')) e.preventDefault()
@@ -781,8 +793,6 @@ function LibraryNavigation({ children, view, category }: { children: ReactNode; 
       }}>
       {children}
     </div>
-    {category}
-  </div>
 }
 
 function reveal(row: HTMLElement, target: HTMLElement) {

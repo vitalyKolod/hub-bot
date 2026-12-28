@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { packPatterns } from '../src/api/library.js'
-import { libraryThemes, mergeThemes, validTheme } from '../web/lib/library-themes.js'
+import { libraryThemes, mergeThemes, themeKey, validTheme } from '../web/lib/library-themes.js'
 
 test('library search keeps title words and literal source URLs independent of themes', () => {
   assert.ok(packPatterns('snow woods').every(pattern => pattern.test('Snow Woods')))
@@ -18,4 +18,10 @@ test('new themes reuse existing labels and reject invalid filter values', () => 
   assert.deepEqual(mergeThemes(['НЕБО'], ['Небо']), ['Небо'])
   for (const name of ['', ' all ', '☁', 'а'.repeat(41), null, {}]) assert.equal(validTheme(name), false)
   assert.ok(validTheme('Небо'))
+})
+
+test('theme comparisons ignore whitespace, case and decomposed ё', () => {
+  assert.equal(themeKey('  ВЕСЁЛЫЕ   Дни '), themeKey('Веселые дни'))
+  assert.equal(mergeThemes(['Зима', ' зИМА ']).length, 1)
+  assert.notEqual(themeKey('Зима'), themeKey('Зимний лес'))
 })

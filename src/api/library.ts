@@ -173,6 +173,7 @@ export function libraryRoutes(telegram: Api) {
         throw new WebError('Проверь тематики')
       const themes = body.themes === undefined ? previous?.themes :
         mergeThemes(body.themes, await ContentPack.distinct('themes'))
+      if (body.themes && themes?.length !== body.themes.length) throw new WebError('Тематики не должны повторяться')
       if (!Array.isArray(links) || (!draft && !links.length) || links.length > 8 ||
           !links.every(l => typeof l?.label === 'string' && l.label.length <= 60 &&
             typeof l.url === 'string' && l.url.length <= 2048 && (draft || (l.label.trim() && safeLink(l.url)))) ||

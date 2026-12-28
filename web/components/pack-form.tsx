@@ -1,4 +1,4 @@
-import { libraryThemes, mergeThemes, validTheme } from '@/lib/library-themes'
+import { libraryThemes, mergeThemes, themeKey, validTheme } from '@/lib/library-themes'
 import { allowedFormats } from '@/lib/request-formats'
 import { PackFormats, RequestSummary } from './request-controls'
 import type { RequestItem } from './library-requests'
@@ -186,8 +186,9 @@ function ThemePicker({ options, value, change }: {
 }) {
   const [draft, setDraft] = useState<string>()
   const choices = mergeThemes([...options, ...value])
+  const duplicate = draft && choices.find(name => themeKey(name) === themeKey(draft))
   function add() {
-    if (!validTheme(draft)) return
+    if (!validTheme(draft) || duplicate) return
     change(mergeThemes([...value, draft], choices))
     setDraft(undefined)
   }
@@ -201,14 +202,15 @@ function ThemePicker({ options, value, change }: {
       {draft === undefined && <button type="button" onClick={() => setDraft('')}><Plus/>Новая тематика</button>}
     </div>
     {draft !== undefined && <div className="pack-theme-create">
-      <Input autoFocus aria-label="Название тематики" placeholder="Название тематики" maxLength={40}
+      <Input autoFocus aria-label="Название тематики" aria-invalid={!!duplicate} placeholder="Название тематики" maxLength={40}
         value={draft} onChange={event => setDraft(event.target.value)}
         onKeyDown={event => {
           if (event.key === 'Enter') { event.preventDefault(); add() }
         }}/>
-      <button type="button" className="textlink" disabled={!validTheme(draft)} onClick={add}>Добавить</button>
+      <button type="button" className="textlink" disabled={!validTheme(draft) || !!duplicate} onClick={add}>Добавить</button>
       <button type="button" aria-label="Отменить создание тематики" onClick={() => setDraft(undefined)}><X size={16}/></button>
     </div>}
+    {duplicate && <p role="alert">Тематика «{duplicate}» уже есть. {value.includes(duplicate) ? 'Она уже выбрана.' : 'Выбери её в списке выше.'}</p>}
   </fieldset>
 }
 
