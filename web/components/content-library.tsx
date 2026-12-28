@@ -1000,8 +1000,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   const clearFilters = () => { choose('all'); filter('all'); setTheme('all'); setQuality('all') }
   const filters = <LibraryFilters themes={data.themes ?? libraryThemes} categories={data.categories} products={products}
     qualities={packQualities(data.products.flatMap(p => allowedFormats(p.id)))}
-    product={[product, choose]} category={[category, filter]} theme={[theme, setTheme]} quality={[quality, setQuality]}
-    clear={clearFilters}/>
+    product={[product, choose]} category={[category, filter]} theme={[theme, setTheme]} quality={[quality, setQuality]}/>
   const sortMenu = !recent && view !== 'draft' && (compact ? <Choice label="Сортировка паков" value={popular ? 'popular' : 'new'}
         trigger={<>{popular ? <TrendingUp size={16}/> : <Clock size={15}/>}<span className="library-value">{popular ? 'Популярные' : 'Новые'}</span></>}
         options={{new: 'Новые', popular: 'Популярные'}} change={value => sortBySaves(value === 'popular')}

@@ -1021,8 +1021,10 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
   background: #191919; border: 1px solid #393939; border-radius: 14px;
 }
 .library-funnel:is([data-active=true],[data-state=open]),.library-applied svg:last-child { color: var(--accent); }
-.library-applied span { overflow: hidden; text-overflow: ellipsis; max-width: 152px; }
-.library-applied .product-icon,.library-filter-menu .product-icon { width: 18px; height: 18px; border-radius: 5px; }
+.library-funnel > svg { width: 16px; height: 16px; flex: none; }
+.library-funnel > svg:last-child { width: 14px; opacity: .65; }
+.library-funnel span,.library-applied span { overflow: hidden; text-overflow: ellipsis; max-width: 152px; }
+.library-funnel .product-icon,.library-applied .product-icon,.library-filter-menu .product-icon { width: 18px; height: 18px; border-radius: 5px; }
 .library-filter-menu[data-slot] {
   width: min(335px,calc(100vw - 20px)); padding: 0; overflow: hidden;
   color: #eee; background: #191919; border: 1px solid #393939; border-radius: 16px;
