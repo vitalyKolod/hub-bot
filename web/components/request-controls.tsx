@@ -71,10 +71,8 @@ export function FormatTags({ formats = [], unavailable = [], requested = [] }: A
 }
 
 export function PackQualities({ product, formats = [], unavailable = [] }: Availability & { product: string }) {
-  const unknown = !formats.length && !unavailable.length
   return <section className="pack-qualities" aria-label="Качество">
     <strong>Качество</strong>
-    {unknown && <small>Качество не указано. Ниже все варианты подписки.</small>}
     {formatGroups(product).map(([group, values]) => <div key={group} className="pack-quality-row">
       {group && <small>{group}</small>}
       {values.map(value => {
@@ -88,7 +86,6 @@ export function PackQualities({ product, formats = [], unavailable = [] }: Avail
         </span>
       })}
     </div>)}
-    {!unknown && <small>✓ Загружено · × Нет у автора · Серым отмечены непроверенные форматы</small>}
   </section>
 }
 

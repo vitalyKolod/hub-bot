@@ -918,10 +918,14 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
       trigger={compact ? <>{packCategoryIcon(category)}<span className="library-value">{category === 'all' ? 'Категории' : category}</span></> : undefined}
       options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
       value={category} change={filter} />
-  const sortMenu = !recent && view !== 'draft' && <Choice label="Сортировка паков" value={popular ? 'popular' : 'new'}
+  const sortMenu = !recent && view !== 'draft' && (compact ? <Choice label="Сортировка паков" value={popular ? 'popular' : 'new'}
         trigger={<>{popular ? <TrendingUp size={16}/> : <Clock size={15}/>}<span className="library-value">{popular ? 'Популярные' : 'Новые'}</span></>}
         options={{new: 'Новые', popular: 'Популярные'}} change={value => sortBySaves(value === 'popular')}
         icon={value => value === 'popular' ? <TrendingUp size={16}/> : <Clock size={15}/>}/>
+    : <div className="pack-ranking" role="group" aria-label="Сортировка паков">
+        <button aria-pressed={!popular} onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
+        <button aria-pressed={popular} onClick={() => sortBySaves(true)}><TrendingUp size={16}/>Популярные</button>
+      </div>)
   const tabs = <div className="library-tabs" role="group" aria-label="Разделы библиотеки">
       <button aria-pressed={view === 'all'} onClick={() => show('all')}><LayoutGrid size={16}/>{admin ? 'Опубликовано' : 'Все паки'} <span>{data.total ?? data.packs.filter(p => p.published).length}</span></button>
       {admin && <button aria-pressed={view === 'draft'} onClick={() => show('draft')}><Archive size={16}/>Буфер <span>{data.packs.filter(p => p.draft).length}</span></button>}
