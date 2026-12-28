@@ -478,7 +478,13 @@ test('paid membership, targeted invitations, team access and support badges acro
     members: [{ telegramId: other, status: 'active' }, { telegramId: member, status: 'pending' }],
     subscriptions: { procontent: { status: 'active', expiresAt: expiry } },
   })
-  const packPath = 'library?pack=' + olderPack.id
+  const directPack = 'library?pack=' + olderPack.id
+  const packPath = directPack + '&teamId=' + accessTeam.id
+  for (const suffix of ['', '&teamId=invalid', '&teamId=' + secondTeam.id, '&teamId=' + team.id]) {
+    const lockedPack = (await call(owner, directPack + suffix)).packs[0]
+    assert.equal(lockedPack.locked, true)
+    assert.equal(lockedPack.links.length, 1)
+  }
   const access = (await call(other, packPath)).packs[0]
   assert.equal(access.locked, false)
   assert.equal((await call(owner, packPath)).packs[0].locked, false)
@@ -488,6 +494,10 @@ test('paid membership, targeted invitations, team access and support badges acro
   assert.match(download, /^\/api\/library\/[^/]+\/download\?/)
   assert.equal((await call(other, download.slice(5))).url, 'https://disk.yandex.ru/secret0')
   await call(member, download.slice(5), undefined, 403)
+  await call(other, download.slice(5).replace(accessTeam.id, secondTeam.id), undefined, 403)
+  await call(other, download.slice(5).split('&teamId=')[0], undefined, 403)
+  assert.equal((await call(other, history + '&teamId=' + accessTeam.id)).packs[0].locked, false)
+  assert.equal((await call(other, history + '&teamId=' + secondTeam.id)).packs[0].locked, true)
   await TeamModel.updateOne({ _id: accessTeam.id }, { $set: {
     'subscriptions.procontent.expiresAt': new Date(Date.now() - 1),
   } })
@@ -507,11 +517,11 @@ test('paid membership, targeted invitations, team access and support badges acro
       }])),
     } })
     for (const person of [owner, other]) {
-      const { packs } = await call(person, 'library?page=0&q=AccessMatrix')
+      const { packs } = await call(person, 'library?page=0&q=AccessMatrix&teamId=' + accessTeam.id)
       assert.equal(packs.length, services.length)
       for (const pack of packs) {
-        // The owner also has Story Loop and CMG through the first team.
-        const allowed = pack.product === active || (person === owner && ['storyloops', 'cmg'].includes(pack.product))
+        // Story Loop and CMG in the owner's other team must not grant access here.
+        const allowed = pack.product === active
         assert.equal(pack.locked, !allowed, [person, active, pack.product].join('/'))
         assert.equal(pack.links.length, allowed ? 1 : 0)
       }

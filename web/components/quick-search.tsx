@@ -43,7 +43,7 @@ const titles: Record<Kind, string> = { 'Раздел': 'Разделы', 'Пак
   'Инструкция': 'Инструкции', 'Документ': 'Документы', 'Команда': 'Команды', CRM: 'Админка' }
 
 export default function QuickSearch({ close }: { close: () => void }) {
-  const { me } = useHub()
+  const { me, team } = useHub()
   const teams = useData<Team[]>('/api/teams', 10000)
   const products = useProducts()
   const guides = useData<Summary[]>('/api/guides', 60000)
@@ -59,9 +59,9 @@ export default function QuickSearch({ close }: { close: () => void }) {
   }, [text])
   const searchPacks = !!me.libraryVisible && text.length >= 2
   const packs = useQuery({
-    queryKey: ['quick-packs', me.telegramId, term],
+    queryKey: ['quick-packs', me.telegramId, team?.id, term],
     enabled: searchPacks && term === text,
-    queryFn: ({ signal }) => api<Library>('/api/library?page=0&q=' + encodeURIComponent(term), { signal }),
+    queryFn: ({ signal }) => api<Library>('/api/library?page=0&q=' + encodeURIComponent(term) + '&teamId=' + (team?.id ?? ''), { signal }),
     staleTime: 0, gcTime: 0, retry: false, refetchInterval: false,
   })
   const results: { title: string; href: string; type: Kind }[] = []

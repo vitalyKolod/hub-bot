@@ -18,7 +18,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Api } from 'grammy'
 import { ContentPack } from '../models/ContentPack.js'
 import { UserModel } from '../models/User.js'
-import { getUserTeams } from '../services/team.service.js'
+import { getTeamById } from '../services/team.service.js'
 import { packCategories, packProducts, safeLink } from '../services/contentLibrary.service.js'
 import { isTeamMember } from './auth/teamAccess.js'
 import { WebError } from './client.js'
@@ -47,12 +47,15 @@ function detect(bytes: Buffer) {
   throw new WebError('Выбери GIF, JPG, PNG или MP4')
 }
 
-export async function allowedProducts(uid: number) {
-  const teams = await getUserTeams(uid)
-  return packProducts.filter(({ id }) => teams.some(team => {
+async function allowedProducts(uid: number, teamId: string | null) {
+  if (!teamId || !/^[a-f0-9]{24}$/i.test(teamId)) return []
+  const team = await getTeamById(teamId)
+  if (!team || (team.ownerId !== uid && !isTeamMember(team, uid))) return []
+  const now = Date.now()
+  return packProducts.filter(({ id }) => {
     const sub = team.subscriptions.get(id)
-    return (team.ownerId === uid || isTeamMember(team, uid)) && sub?.status === 'active' && sub.expiresAt && sub.expiresAt.getTime() > Date.now()
-  }))
+    return sub?.status === 'active' && sub.expiresAt && sub.expiresAt.getTime() > now
+  })
 }
 
 async function saveCounts(ids: string[]) {
@@ -214,13 +217,14 @@ export function libraryRoutes(telegram: Api) {
     const inbox = route.match(/^\/requests(?:\/([a-f0-9]{24}))?$/)
     if (inbox || (!route && request.method === 'GET')) {
       if (inbox && request.method === 'GET') return ok(await libraryRequests(request, admin, uid, {}, inbox[1]))
-      const [groups, subscribed] = await Promise.all([libraryGroups(), admin || inbox ? products : allowedProducts(uid)])
+      const params = new URL(request.url!, 'http://localhost').searchParams
+      const teamId = params.get('teamId')
+      const [groups, subscribed] = await Promise.all([libraryGroups(), admin || inbox ? products : allowedProducts(uid, teamId)])
       const topics = Object.fromEntries(products.map(p => {
         const choices = groups.find(g => g.product === p.id)?.topics.map(t => t.name) ?? []
         return [p.id, [...new Set([...(choices.length ? choices : ['Футажи']), 'Шаблоны PSD'])]]
       }))
       if (inbox) return ok(await libraryRequests(request, admin, uid, topics, inbox[1]))
-      const params = new URL(request.url!, 'http://localhost').searchParams
       const paged = !admin && params.has('page')
       const limit = 24
       const page = Number(params.get('page'))
@@ -289,7 +293,7 @@ export function libraryRoutes(telegram: Api) {
         draft: !!pack.draft, poster: !!pack.diskPreview, mediaKey: String(pack.diskPreview ?? pack.preview ?? (pack.telegramRevision || 0)),
         categories: pack.categories.filter(c => packCategories.includes(c)), links: admin ? pack.links : pack.links.map((link, index) =>
           /^(источник|source)$/i.test(link.label?.trim() ?? '') ? link : {
-            label: link.label, url: `/api/library/${pack._id}/download?index=${index}&version=${pack.updatedAt.getTime()}`,
+            label: link.label, url: `/api/library/${pack._id}/download?index=${index}&version=${pack.updatedAt.getTime()}&teamId=${teamId}`,
           }), locked: !!pack.locked, published: pack.published,
         saves: pack.saves ?? counts?.get(String(pack._id)) ?? 0, favorite: favorites.includes(String(pack._id)), telegram: !!pack.telegramKey && !pack.manual, version: pack.updatedAt,
       })) })
@@ -305,8 +309,8 @@ export function libraryRoutes(telegram: Api) {
       const link = index && /^\d+$/.test(index) ? pack.links[Number(index)] : undefined
       if (!link || !safeLink(link.url) || params.get('version') !== String(pack.updatedAt.getTime()))
         throw new WebError('Пак изменился. Открой его заново', 409)
-      if (!(await allowedProducts(uid)).some(product => product.id === pack.product))
-        throw new WebError('Для скачивания нужна действующая подписка', 403)
+      if (!(await allowedProducts(uid, params.get('teamId'))).some(product => product.id === pack.product))
+        throw new WebError('В выбранной команде нет действующей подписки на этот сервис', 403)
       return ok({ url: link.url })
     }
     if (!admin && post && action === 'view') {
