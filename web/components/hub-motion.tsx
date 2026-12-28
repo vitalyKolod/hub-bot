@@ -14,10 +14,19 @@ export function useGridMotion(gridRef: RefObject<HTMLDivElement | null>) {
     gridRef.current = root
     if (!root || reduced()) return
     let previous = new Map<HTMLElement, { x: number; y: number }>()
+    const running = new Map<HTMLElement, Animation>()
     let width = 0
     function measure() {
       if (!root) return
       const next = new Map<HTMLElement, { x: number; y: number }>()
+      // Measure settled positions, preserving the current visual offset on rapid filter changes.
+      const offsets = new Map<HTMLElement, DOMMatrix>()
+      for (const [node, animation] of running) {
+        const transform = node.isConnected ? getComputedStyle(node).transform : 'none'
+        if (transform !== 'none') offsets.set(node, new DOMMatrix(transform))
+        animation.cancel()
+      }
+      running.clear()
       const bounds = root.getBoundingClientRect()
       for (const child of root.children) {
         if (!(child instanceof HTMLElement)) continue
@@ -27,9 +36,15 @@ export function useGridMotion(gridRef: RefObject<HTMLDivElement | null>) {
       }
       if (width === bounds.width && !reduced()) next.forEach(({ x, y }, node) => {
         const old = previous.get(node)
-        if (!old || (old.x === x && old.y === y)) return
-        node.animate([{ transform: `translate(${old.x - x}px,${old.y - y}px)` }, { transform: 'none' }],
-          { duration: 280, easing: ease })
+        if (!old) return
+        const offset = offsets.get(node)
+        const dx = old.x - x + (offset?.m41 ?? 0)
+        const dy = old.y - y + (offset?.m42 ?? 0)
+        if (!dx && !dy) return
+        const animation = node.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }],
+          { duration: 240, easing: ease })
+        running.set(node, animation)
+        animation.onfinish = () => { if (running.get(node) === animation) running.delete(node) }
       })
       width = bounds.width
       previous = next
@@ -39,6 +54,7 @@ export function useGridMotion(gridRef: RefObject<HTMLDivElement | null>) {
     observer.observe(root, { childList: true, attributeFilter: ['data-layout'] })
     return () => {
       observer.disconnect()
+      for (const animation of running.values()) animation.cancel()
       gridRef.current = null
     }
   }, [gridRef])

@@ -1,7 +1,10 @@
 type Group = [string, string[]]
 const video = ['FullHD', '4K', 'Double Wide', 'Triple Wide']
 const screens = ['FullHD', '4K', 'Ultrawide']
+export const unavailableReason = 'Запрошенное вами качество недоступно для скачивания в оригинальной подписке на этот пак.'
+
 const options: Record<string, Group[]> = {
+  '': [['', ['FullHD', '4K', 'ProRes']]],
   storyloops: [['', ['FullHD', '4K', 'ProRes']]],
   sunday_screens: [['H.264', screens], ['ProRes', screens], ['Кадры', ['4K JPEG']]],
   procontent: [['H.265', video], ['H.264', video]],
@@ -25,4 +28,21 @@ export function allowedFormats(product: string) {
 
 export function needsRequest(selected: string[], available?: string[]) {
   return !available || selected.some(value => !available.includes(value))
+}
+
+export type Availability = { formats?: string[]; unavailable?: string[] }
+
+export function requestedOnly(values: string[], pack?: Availability) {
+  return values.filter(value => !pack?.formats?.includes(value) && !pack?.unavailable?.includes(value))
+}
+
+export function resolution(values: string[], pack: Availability) {
+  if (requestedOnly(values, pack).length) return 'working'
+  return values.length && values.every(value => pack.unavailable?.includes(value)) ? 'declined' : 'done'
+}
+
+export function packAvailability(pack: { formats?: string[] | null; unavailable?: string[]; product?: string | null; links: { label?: string | null }[] }) {
+  const labels = pack.links.map(link => link.label?.trim().toLowerCase())
+  const formats = pack.formats ?? allowedFormats(pack.product ?? '').filter(value => labels.includes(value.toLowerCase()))
+  return { formats, unavailable: pack.unavailable ?? [] }
 }

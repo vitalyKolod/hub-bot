@@ -23,7 +23,7 @@ const metrics = [
   ['checks', 'Заявки на проверку', 'review', ClipboardCheck],
 ] as const
 type Overview = Record<(typeof metrics)[number][0], number | null>
-export function Metrics() {
+export function Metrics({ periodSlot }: { periodSlot: HTMLDivElement | null }) {
   const query = useData<Overview>('/api/admin/overview?summary=1', 30000)
   const { me } = useHub()
   const charts = me.permissions.includes('users.view') || me.permissions.includes('payments.view')
@@ -53,7 +53,7 @@ export function Metrics() {
           ),
         )}
       </div> : <div className="skeleton h-24" />}
-      {charts && <Suspense fallback={<div className="skeleton h-64" />}><CrmReport /></Suspense>}
+      {charts && <Suspense fallback={<div className="skeleton h-64" />}><CrmReport periodSlot={periodSlot} /></Suspense>}
     </div>
   )
 }

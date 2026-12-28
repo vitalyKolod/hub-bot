@@ -7,6 +7,7 @@ import { CountUp } from './count-up'
 import { useReducedMotion } from 'motion/react'
 import { UserAvatar } from './user-avatar'
 
+import { createPortal } from 'react-dom'
 import { useId, useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Area, AreaChart, CartesianGrid, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -121,6 +122,7 @@ function DateRange({ report, change }: { report: Dates & { today: string }; chan
 }
 
 type PeriodProps = {
+  common?: boolean
   title: string
   report: Dates & { today: string }
   params: string
@@ -128,21 +130,25 @@ type PeriodProps = {
   reset?: () => void
 }
 
-export function Period({ title, report, params, change, reset }: PeriodProps) {
+export function Period({ title, report, params, change, reset, common }: PeriodProps) {
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState(false)
   const days = new URLSearchParams(params).get('days')
-  const label = days ? presets[days] : fullDate(report.from) + ' – ' + fullDate(report.to)
+  const range = fullDate(report.from) + ' – ' + fullDate(report.to)
+  const label = days ? presets[days] : range
   function apply(value: string) {
     setOpen(false)
     change(value)
   }
   return (
     <Popover open={open} onOpenChange={(value) => { setOpen(value); setManual(false) }}>
-      <PopoverTrigger className="period-trigger" data-local={!!reset} aria-label={title + ', ' + label}>
-        <CalendarDays size={16} />{label}<ChevronDown size={15} />
+      <PopoverTrigger className="period-trigger" data-local={!!reset} aria-label={title + ', ' + label + (common ? (days ? ', ' + range : '') + ' МСК' : '')}>
+        <CalendarDays size={16} />
+        {common ? <span>{days ? label : 'Свой период'}<small>{range} · МСК</small></span> : label}
+        <ChevronDown size={15} />
       </PopoverTrigger>
       <PopoverContent align="end" className="period-options" aria-label={title}>
+        {common && <strong className="period-heading">Общий период · МСК</strong>}
         {!manual && reset && (
           <button className="period-reset" onClick={() => { setOpen(false); reset() }}>Вернуть общий период</button>
         )}
@@ -418,7 +424,7 @@ function Panel({ kind, common, revision }: { kind: 'audience' | 'payments'; comm
   )
 }
 
-export function CrmReport() {
+export function CrmReport({ periodSlot }: { periodSlot: HTMLDivElement | null }) {
   const [common, setCommon] = useState({ params: 'days=all', revision: 0 })
   const { params } = common
   const report = useReport(params)
@@ -428,12 +434,11 @@ export function CrmReport() {
     : <div className="skeleton h-64" />
   return (
     <div className="crm-report">
-      <div className="report-common">
-        <strong>Общий период</strong>
-        <span>{fullDate(data.from)} – {fullDate(data.to)} · МСК</span>
-        <Period title="Общий период" report={data} params={params}
-          change={(value) => setCommon({ params: value, revision: common.revision + 1 })} />
-      </div>
+      {periodSlot && createPortal(
+        <Period common title="Общий период" report={data} params={params}
+          change={(value) => setCommon({ params: value, revision: common.revision + 1 })} />,
+        periodSlot,
+      )}
       <div className="report-panels">
         {data.audience && <Panel kind="audience" common={params} revision={common.revision} />}
         {data.payments && <Panel kind="payments" common={params} revision={common.revision} />}

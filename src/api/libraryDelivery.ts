@@ -43,5 +43,5 @@ export async function deliverPack(api: Api, id: string, version: string) {
   }
   await ContentPack.updateOne({ _id: id }, { $set: { draft: false, published: true, sending: false,
     telegramKey: chat + ':' + message.message_id, thread: Number(thread) } })
-  await completeRequests(id, pack.title, pack.links)
+  await completeRequests(id, pack.title, pack, api)
 }

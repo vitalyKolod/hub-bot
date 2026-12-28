@@ -79,7 +79,7 @@ body > .hub-loading { margin-left: var(--rail); }
   .page-heading, .signin-copy, .signin-form {
     animation: hub-rise .48s var(--hub-settle) backwards;
   }
-  .workspace .page > :where(section, article, form, div, footer, ul):not(.dashboard, .catalog, .pack-grid, .grid2, .hub-loading),
+  .workspace .page > :where(section, article, form, div, footer, ul):not(.dashboard, .catalog, .pack-grid, .grid2, .hub-loading, .library-toolbar),
   .dashboard > .card, .grid2 > .card, .catalog > .product:nth-child(-n+6) {
     animation: hub-rise .56s var(--hub-settle) 25ms backwards;
   }

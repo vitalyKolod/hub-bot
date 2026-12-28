@@ -4,7 +4,6 @@
   min-width: 0;
   container-type: inline-size;
 }
-.report-common,
 .report-card > header,
 .period-trigger,
 .period-options > button {
@@ -12,15 +11,56 @@
   align-items: center;
   gap: 10px;
 }
-.report-common,
 .report-card > header {
   flex-wrap: wrap;
   justify-content: space-between;
 }
-.report-common span {
-  margin-right: auto;
-  font-size: 13px;
-  color: var(--muted);
+.crm-overview .page-heading { container: overview / inline-size; }
+.crm-overview .heading { justify-content: flex-start; gap: 12px; }
+.crm-period:empty { display: none; }
+.crm-period .period-trigger {
+  width: 100%; min-height: 42px; padding: 4px 12px; gap: 9px;
+  justify-content: space-between; text-align: left; line-height: 1.25;
+}
+.crm-period span { flex: 1; }
+.crm-period small {
+  display: block; margin-top: 2px; font-size: 11px; font-weight: 500;
+  color: #bcbcbc; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.period-heading { display: block; padding: 8px 12px; font-size: 13px; color: var(--muted); }
+@container overview (1020px <= width < 1130px) {
+  .crm-overview .heading h1 { font-size: 30px; }
+  .crm-overview .crm-actions .secondary-button { padding-inline: 9px; font-size: 12px; }
+  .crm-period .period-trigger { padding-inline: 9px; gap: 6px; }
+}
+@container overview (width < 1020px) {
+  .crm-overview .crm-actions { order: 5; width: 100%; }
+  .crm-period { margin-left: auto; }
+  .crm-overview .heading .tools { margin-left: 0; }
+}
+@container overview (width < 840px) {
+  .crm-overview .heading { gap: 10px; margin-bottom: 18px; }
+  .crm-overview .crm-actions { display: grid; grid-template-columns: 1fr 2.2fr 1fr; }
+  .crm-overview .crm-actions .secondary-button {
+    padding-inline: 5px; font-size: 12px; gap: 5px; min-height: 44px; line-height: 1.25;
+  }
+  .crm-period .period-trigger { padding-inline: 9px; gap: 6px; min-height: 44px; }
+}
+@container overview (width < 490px) {
+  .crm-overview .heading h1 { font-size: clamp(18px, 6vw, 23px); }
+  .crm-overview .crm-actions { gap: 6px; grid-template-columns: 1fr 1.9fr 1fr; }
+  .crm-overview .crm-actions .secondary-button svg,.crm-period .period-trigger > svg:first-child { display: none; }
+  .crm-period small { font-size: 10px; }
+}
+@container overview (width < 370px) {
+  .crm-period .period-trigger { padding-inline: 7px; }
+  .crm-overview .crm-actions .secondary-button { font-size: 11px; padding-inline: 2px; }
+}
+@container overview (width < 330px) {
+  .crm-overview .heading { column-gap: 6px; }
+  .crm-overview .heading h1 { font-size: 17px; }
+  .crm-period .period-trigger > svg { display: none; }
+  .crm-overview .crm-actions { grid-template-columns: 1fr 2.25fr 1fr; }
 }
 .period-trigger {
   min-height: 44px;
@@ -372,10 +412,6 @@
   }
 }
 @container (max-width: 540px) {
-  .report-common span {
-    order: 1;
-    width: 100%;
-  }
   .period-trigger {
     font-size: 12px;
     padding-inline: 10px;

@@ -1,3 +1,6 @@
+import { allowedFormats } from '@/lib/request-formats'
+import { PackFormats, RequestSummary } from './request-controls'
+import type { RequestItem } from './library-requests'
 import { MatchNotice, usePackMatches } from './pack-matches'
 import { useEffect, useRef, useState } from 'react'
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -8,6 +11,7 @@ import { packProductIcon, packCategoryIcon } from './pack-icons'
 import { Choice, Confirm } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Input } from './ui/input'
+import { parseRequestLinks } from '@/lib/request-links'
 import { orderedLinks } from '@/lib/pack-links'
 import { useToast } from './toast'
 import { Media, type Library, type Pack, type PackLink } from './content-library'
@@ -21,7 +25,7 @@ function categoryOrder(tags: string[]) {
 
 const base = '/api/admin/library'
 type RecordId = { id: string; version: string }
-type Props = { source?: { product: string; url: string; topic: string }; previewUrl?: string; data: Library; pack?: Pack; done?: (draft: boolean) => void }
+type Props = { request?: RequestItem; source?: { product: string; url: string; topic: string }; previewUrl?: string; data: Library; pack?: Pack; done?: (draft: boolean) => void }
 function valid(link: PackLink) {
   if (!link.label.trim() || !URL.canParse(link.url)) return false
   const url = new URL(link.url)
@@ -163,7 +167,7 @@ export function PackForm(props: Props) {
   return <Dialog open={open} onOpenChange={v => { if (!busy) toggle(v) }}>
     <DialogTrigger disabled={!!pack?.draft && publishing}
       className={pack && !props.source ? 'pack-mark pack-edit' : 'accent-button'} data-draft={pack?.draft}
-      aria-label={pack ? 'Изменить «' + (pack.title || 'Черновик') + '»' : props.source ? 'Создать пак' : 'Добавить пак'}>
+      aria-label={pack && props.source ? 'Дополнить пак' : pack ? 'Изменить «' + (pack.title || 'Черновик') + '»' : props.source ? 'Создать пак' : 'Добавить пак'}>
       {pack ? <><Pencil size={17}/>{props.source && 'Дополнить пак'}</> : <><Plus size={17}/>{props.source ? 'Создать пак' : 'Добавить пак'}</>}
     </DialogTrigger>
     {pack?.draft && errors && <><Readiness errors={errors}/>
@@ -176,8 +180,9 @@ export function PackForm(props: Props) {
   </Dialog>
 }
 
-function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & { lock: (busy: boolean) => void; close: () => void }) {
+function Editor({ data, pack, done, lock, close, previewUrl, source, request }: Props & { lock: (busy: boolean) => void; close: () => void }) {
   const [original] = useState(pack)
+  const [quality, setQuality] = useState({formats: pack?.formats ?? [], unavailable: pack?.unavailable ?? []})
   const [title, name] = useState(pack?.title ?? '')
   const [product, choose] = useState(pack?.product ?? source?.product ?? '')
   const [tags, setTags] = useState(pack?.categories ?? (source?.topic === 'Шаблоны PSD' ? ['Photoshop'] : []))
@@ -198,6 +203,10 @@ function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & {
   const editing = original && !original.draft
   const used = links.filter(l => l.url.trim())
   const errors = issues(!!group, title, hasCover, tags, links, warning)
+  if (!errors.links && (request || quality.formats.length) && !used.some(l => !/^(источник|source)$/i.test(l.label.trim())))
+    errors.links = 'ссылка для скачивания'
+  if (source && !used.some(l => /^(источник|source)$/i.test(l.label.trim()) && parseRequestLinks(l.url).links[0]?.replace(/\/$/,'') === source.url.replace(/\/$/,'')))
+    errors.links = 'исходная ссылка запроса'
   const check = usePackMatches(used.filter(l => /^(источник|source)$/i.test(l.label.trim()) && valid(l)).map(l => l.url.trim()), title, original?.id)
   const canPublish = !Object.values(errors).some(Boolean) && !check.matches.length && !check.checking
   const refresh = useRefresh()
@@ -221,7 +230,7 @@ function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & {
       if (action === 'discard' && original) return post(base + '/' + original.id + '/discard', { version: original.version })
       const path = original ? base + '/' + original.id + '/edit' : base
       const fields = {
-        title, product, topic, categories: tags, links: action === 'save' && !editing ? links.filter(l => l.url || (l.label && !['Источник','Скачать'].includes(l.label))) : used,
+        ...quality, title, product, topic, categories: tags, links: action === 'save' && !editing ? links.filter(l => l.url || (l.label && !['Источник','Скачать'].includes(l.label))) : used,
         webOnly: action === 'web', version: original?.version,
       }
       if (!file) return savePack(path, fields, update)
@@ -256,10 +265,20 @@ function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & {
     <div className="pack-fields" inert={save.isPending}>
       <div className="pack-controls">
         <fieldset><legend data-needed={!!errors.group}>Группа</legend><div className="pack-chips">{data.groups.map(g =>
-          <button key={g.product} aria-pressed={product === g.product} onClick={() => choose(g.product)}>{packProductIcon(g.product)}{g.name}</button>)}</div></fieldset>
+          <button key={g.product} aria-pressed={product === g.product} onClick={() => {
+            if (product === g.product) return
+            const allowed = new Set(allowedFormats(g.product))
+            const formats = quality.formats.filter(v => allowed.has(v))
+            const unavailable = quality.unavailable.filter(v => allowed.has(v))
+            if (formats.length !== quality.formats.length || unavailable.length !== quality.unavailable.length)
+              toast('У этой группы другие форматы. Проверь качество заново.')
+            choose(g.product)
+            setQuality({formats, unavailable})
+          }}>{packProductIcon(g.product)}{g.name}</button>)}</div></fieldset>
         <label data-needed={!!errors.title}>Название<Input aria-invalid={!!errors.title} value={title} onChange={e => name(e.target.value)} placeholder="Название пака" maxLength={100}/></label>
         <fieldset className="pack-categories"><legend data-needed={!!errors.tags}>Категории</legend><div className="pack-chips">{categoryOrder(data.categories).map(tag =>
           <button key={tag} aria-pressed={tags.includes(tag)} onClick={() => setTags(tags.includes(tag) ? tags.filter(t => t !== tag) : [...tags,tag])}>{packCategoryIcon(tag)}{tag}</button>)}</div></fieldset>
+        <PackFormats request={request} product={product} value={quality} change={setQuality}/>
         <fieldset><legend data-needed={!!errors.links}>Ссылки</legend>
           <div className="pack-default-links">{links.slice(0,2).map((link,i) =>
             <label key={link.label}>{link.label}
@@ -294,6 +313,7 @@ function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & {
         </div>
         {warning && <p role="alert">{warning}</p>}
         <small>JPG, PNG, GIF, MP4, WebP или WebM до 50 МБ</small>
+        {request && <RequestSummary request={request}/>}
 
       </div>
     </div>
@@ -310,7 +330,7 @@ function Editor({ data, pack, done, lock, close, previewUrl, source }: Props & {
       <button className="secondary-button" disabled={save.isPending} onClick={close}>Отмена</button>
       {!editing && <button className="secondary-button" disabled={save.isPending || !!warning} onClick={() => save.mutate('save')}><Archive size={16}/>В буфер</button>}
       <button className="accent-button" disabled={!canPublish || save.isPending} onClick={() => save.mutate(editing ? 'save' : 'web')}>
-        {editing ? 'Сохранить' : 'Отправить'}</button>
+        {request ? 'Отправить пак' : editing ? 'Сохранить' : 'Отправить'}</button>
       </>}
     </div>
   </>

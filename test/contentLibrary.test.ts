@@ -97,7 +97,8 @@ test('additional requests keep the existing pack and recover missing links after
   assert.equal((await send([])).available, 1)
   assert.equal((await send(['H.265 · FullHD'])).available, 1)
   await assert.rejects(send(['ProRes']), /формат/)
-  assert.equal((await send(['H.265 · 4K'])).created, 1)
+  assert.equal((await send(['H.265 · FullHD', 'H.265 · 4K'])).created, 1)
+  assert.deepEqual(rows[0].formats, ['H.265 · 4K'])
   assert.equal(rows[0].product, 'procontent')
   assert.equal(rows[0].packId, 'published')
   assert.equal((await send(['H.265 · 4K'])).pending, 1)
@@ -105,4 +106,18 @@ test('additional requests keep the existing pack and recover missing links after
   rows[0].status = 'done'
   const result = await libraryRequests({ method: 'GET' } as any, false, 1, {}) as any[]
   assert.equal(result[0].packId, 'published')
+})
+
+test('quality decisions resolve each participant independently and preserve unknown legacy formats', async () => {
+  const { allowedFormats, packAvailability, requestedOnly, resolution } = await import('../web/lib/request-formats.js')
+  assert.deepEqual(allowedFormats(''), ['FullHD', '4K', 'ProRes'])
+  const legacy = packAvailability({ product: 'storyloops', links: [{ label: 'Скачать' }] })
+  assert.deepEqual(legacy.formats, [])
+  assert.equal(resolution(['4K'], legacy), 'working')
+  const pack = { formats: ['FullHD'], unavailable: ['ProRes'] }
+  assert.deepEqual(requestedOnly(['FullHD','4K','ProRes'], pack), ['4K'])
+  assert.equal(resolution(['FullHD'], pack), 'done')
+  assert.equal(resolution(['FullHD','4K'], pack), 'working')
+  assert.equal(resolution(['ProRes'], pack), 'declined')
+  assert.equal(resolution(['FullHD','ProRes'], pack), 'done')
 })

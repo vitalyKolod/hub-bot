@@ -5,8 +5,10 @@ import { useRouter } from 'next/navigation'
 import { orderedLinks } from '@/lib/pack-links'
 import { ComingSoon } from "./coming-soon"
 import { createContext, useCallback, useContext, useState, useRef, useEffect, useSyncExternalStore, type ReactNode } from 'react'
+import { PackQualities } from './request-controls'
+import { allowedFormats, requestedOnly } from '@/lib/request-formats'
 import { RequestForm, RequestList, useRequestSummary } from './library-requests'
-import { SlidersHorizontal, TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
+import { TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
 import { Heading } from './dashboard'
 import { count, post, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
@@ -23,6 +25,7 @@ import './library.css'
 
 export type PackLink = { label: string; url: string }
 export type Pack = {
+  formats?: string[]; unavailable?: string[]
   locked?: boolean; draft: boolean; poster?: boolean; topic: string; mediaKey: string
   id: string; product: string; title: string; categories: string[]; links: PackLink[]
   published: boolean; favorite: boolean; saves: number; mime: string; telegram: boolean; version: string
@@ -399,7 +402,7 @@ function PackLinks({ links, purchase }: { links: PackLink[]; purchase?: string }
     return <PackAction key={url} url={url} data-download={download} className={download ? 'accent-button' : 'secondary-button'}>
       {download ? <Download size={15} /> : <ExternalLink size={15} />}{label}
     </PackAction>
-  })}{purchase && <Link className="accent-button pack-buy" href={purchase}><Lock size={15}/>Купить</Link>}</div>
+  })}{purchase && <Link className="accent-button pack-buy" href={purchase}><Lock size={15}/>Купить подписку</Link>}</div>
 }
 
 function subscriptionPath(pack: Pack) {
@@ -415,11 +418,13 @@ function PackQuickDownload({ pack }: { pack: Pack }) {
     aria-label={'Скачать «' + pack.title + '»'} title="Скачать"><Download size={19} /></PackAction> : null
 }
 
-export function PackDetails({ pack, product, preview, previewUrl, admin, bookmark, back }: {
+export function PackDetails({ pack, product, preview, previewUrl, admin, bookmark, back, data }: {
+  data?: Library
   back?: ReactNode
   bookmark?: ReactNode
   pack: Pack; product: string; preview: string; previewUrl?: string; admin: boolean
 }) {
+  const source = !admin && !back && orderedLinks(pack.links).find(link => link.label === 'Источник')?.url
   return <DialogContent onOpenAutoFocus={expandCard} className="pack-dialog pack-info" data-match={!!back} data-admin={admin} aria-describedby={undefined}>
     <div className="pack-detail-cover">
       <Media poster={pack.poster} path={preview} mime={pack.mime} ready={previewUrl} first />
@@ -432,10 +437,14 @@ export function PackDetails({ pack, product, preview, previewUrl, admin, bookmar
       {!!pack.categories.length && <ul className="pack-chips" aria-label={count(pack.categories.length, ['категория', 'категории', 'категорий'])}>
         {pack.categories.map(tag => <li key={tag}>{packCategoryIcon(tag)}{tag}</li>)}
       </ul>}
-      {!admin && <div className="pack-desktop-note"><Monitor size={17} aria-hidden="true" />
+      {!admin && pack.locked && <p className="pack-access">Для скачивания нужна подписка{product ? ' на ' + product : ''}.</p>}
+      {!admin && !pack.locked && <div className="pack-desktop-note"><Monitor size={17} aria-hidden="true" />
         <span>Скачать пак можно только на компьютере</span>
       </div>}
+      <PackQualities product={pack.product} formats={pack.formats} unavailable={pack.unavailable}/>
       <PackLinks links={pack.links} purchase={pack.locked ? subscriptionPath(pack) : undefined} />
+      {data && source && requestedOnly(allowedFormats(pack.product), pack).length > 0 &&
+        <RequestForm data={data} product={pack.product} source={source}/>}
       {back}
     </div>
   </DialogContent>
@@ -453,13 +462,13 @@ function useVisiblePreview(enabled: boolean, pages: Library | Library[] | undefi
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
     const visible = new Set<Element>()
     const header = document.querySelector('.mobile-header')
-    const tabs = root.closest('.library')?.querySelector('.library-tabs')
+    const navigation = root.closest('.library')?.querySelector('.library-navigation')
     const dock = document.querySelector('.dock')
     let timer: number
     let lastY = window.scrollY
     let down = false
     function choose() {
-      const top = Math.max(0, header?.getBoundingClientRect().bottom ?? 0, tabs?.getBoundingClientRect().bottom ?? 0)
+      const top = Math.max(0, header?.getBoundingClientRect().bottom ?? 0, navigation?.getBoundingClientRect().bottom ?? 0)
       const bottom = dock?.getBoundingClientRect().top || window.innerHeight
       if (window.scrollY !== lastY) down = window.scrollY > lastY
       lastY = window.scrollY
@@ -537,12 +546,13 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
   const [previewUrl, setPreviewUrl] = useState<string | undefined>('')
   const client = useQueryClient()
   const toast = useToast()
-  const { me } = useHub()
-  const mutationKey = [path, admin ? 'publish' : 'favorite', me.telegramId, pack.id]
+  const { me, team } = useHub()
+  const teamId = team?.id ?? ''
+  const mutationKey = [path, admin ? 'publish' : 'favorite', me.telegramId, teamId, pack.id]
   const change = useMutation({
     mutationKey,
     scope: { id: mutationKey.join(':') },
-    mutationFn: (value: boolean) => post<{ saves?: number }>(path + '/' + pack.id + (admin ? '/publish' : '/favorite'), { value }),
+    mutationFn: (value: boolean) => post<{ saves?: number }>(path + '/' + pack.id + (admin ? '/publish' : '/favorite?teamId=' + teamId), { value }),
     onSuccess: async (result, value) => {
       if (!admin) return
       client.setQueryData<Library>([path], old => old && ({ ...old, packs: old.packs.map(p =>
@@ -569,7 +579,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
       <Bookmark size={17} fill={active ? 'currentColor' : 'none'} />
     </button>
   if (directClose) return <Dialog open onOpenChange={open => { if (!open) directClose() }}>
-    <PackDetails bookmark={bookmark} pack={pack} product={product} preview={preview} admin={false}/>
+    <PackDetails data={data} bookmark={bookmark} pack={pack} product={product} preview={preview} admin={false}/>
   </Dialog>
   const source = admin && orderedLinks(pack.links).find(link => link.label === 'Источник')
   if (!pack.draft) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-motion-path={hint} data-playable={playable || undefined}
@@ -591,7 +601,7 @@ function PackCard({ pack, product, admin, path, data, done, first, autoplay, onD
           </span>}
         </span>
       </DialogTrigger>
-      <PackDetails bookmark={bookmark} pack={pack} product={product} preview={preview} previewUrl={previewUrl} admin={admin} />
+      <PackDetails data={data} bookmark={bookmark} pack={pack} product={product} preview={preview} previewUrl={previewUrl} admin={admin} />
     </Dialog>
     <PackQuickDownload pack={pack} />
     {bookmark}
@@ -637,6 +647,126 @@ function watchWidth(notify: () => void) {
   return () => small.removeEventListener('change', notify)
 }
 
+export type LibraryControls = {
+  search: ReactNode
+  sort: ReactNode
+  products: Record<string, string>
+  product: string
+  choose: (value: string) => void
+  secondary: ReactNode
+  selected: boolean
+  clear: () => void
+}
+
+function LibraryToolbar({ tabs, layout, compact, view, controls }: {
+  tabs: ReactNode; layout: ReactNode; compact: boolean; view: string; controls?: LibraryControls
+}) {
+  const product = controls?.product ?? 'all'
+  const subscription = controls && <Choice icon={packProductIcon}
+    label={compact ? product === 'all' ? 'Все подписки' : 'Подписка — ' + controls.products[product] : 'Подписка'}
+    options={{ all: 'Все подписки', ...controls.products }} value={product} change={controls.choose}
+    trigger={compact ? product === 'all' ? 'Все' : packProductIcon(product) : undefined}/>
+  const sort = controls?.sort && <div className="library-sort-menu">{controls.sort}</div>
+  const panel = controls && !compact && <div className="library-options" data-product={product !== 'all'} data-category={controls.selected}>
+    {subscription}
+    {controls.secondary}
+  </div>
+  const fields = controls && <div className="pack-filters catalog-filters">
+    <div className="pack-search">
+      {controls.search}
+      {compact && <>
+        {sort}
+        <div className="library-product" data-active={product !== 'all'}>{subscription}</div>
+        <div className="library-category" data-active={controls.selected}>{controls.secondary}</div>
+        {layout}
+      </>}
+    </div>
+    {panel}
+  </div>
+  return <div className="library-toolbar">
+    {compact && fields}
+    <LibraryNavigation view={view}>
+      {tabs}
+      {controls && <div className="library-view-tools">
+        {!compact && sort}
+        {panel}
+        {(product !== 'all' || controls.selected) && <button className="textlink" onClick={controls.clear}>Сбросить</button>}
+        {!compact && layout}
+      </div>}
+    </LibraryNavigation>
+    {!compact && fields}
+  </div>
+}
+
+function LibraryNavigation({ children, view }: { children: ReactNode; view: string }) {
+  const track = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const row = track.current
+    if (!row) return
+    const updateEdges = () => {
+      row.toggleAttribute('data-left', row.scrollLeft > 1)
+      row.toggleAttribute('data-right', row.scrollLeft + row.clientWidth < row.scrollWidth - 1)
+    }
+    const observer = new ResizeObserver(updateEdges)
+    observer.observe(row)
+    for (const child of row.children) observer.observe(child)
+    row.addEventListener('scroll', updateEdges)
+    function wheel(event: WheelEvent) {
+      if (!row || event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return
+      const before = row.scrollLeft
+      row.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : 1)
+      if (row.scrollLeft !== before) event.preventDefault()
+    }
+    row.addEventListener('wheel', wheel, { passive: false })
+    const active = row.querySelector<HTMLElement>('.library-tabs [aria-pressed=true]')
+    if (active) reveal(row, active)
+    return () => {
+      observer.disconnect()
+      row.removeEventListener('scroll', updateEdges)
+      row.removeEventListener('wheel', wheel)
+    }
+  }, [view])
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null)
+  return <div className="library-navigation">
+    <div className="library-track" ref={track}
+      onPointerDownCapture={e => {
+        drag.current = null
+        const row = e.currentTarget
+        if (e.pointerType !== 'mouse' || e.button !== 0 || !row.contains(e.target as Node)) return
+        if (row.scrollWidth > row.clientWidth) drag.current = { x: e.clientX, left: row.scrollLeft, moved: false }
+        // Defer opening a select until click so a drag can start on its trigger.
+        if ((e.target as Element).closest('[role=combobox]')) e.preventDefault()
+      }}
+      onPointerMove={e => {
+        const start = drag.current
+        if (!start || !(e.buttons & 1)) return
+        const dx = e.clientX - start.x
+        if (!start.moved && Math.abs(dx) < 5) return
+        start.moved = true
+        e.currentTarget.setPointerCapture(e.pointerId)
+        e.currentTarget.scrollLeft = start.left - dx
+      }}
+      onPointerCancel={() => { drag.current = null }}
+      onClickCapture={e => {
+        if (drag.current?.moved && e.detail) { e.preventDefault(); e.stopPropagation() }
+        drag.current = null
+      }}
+      onFocus={e => {
+        if (e.currentTarget.contains(e.target) && e.target.matches(':focus-visible')) reveal(e.currentTarget, e.target)
+      }}>
+      {children}
+    </div>
+  </div>
+}
+
+function reveal(row: HTMLElement, target: HTMLElement) {
+  if (row.scrollWidth <= row.clientWidth) return
+  const bounds = row.getBoundingClientRect()
+  const item = target.getBoundingClientRect()
+  const dx = Math.min(0, item.left - bounds.left - 24) || Math.max(0, item.right - bounds.right + 24)
+  if (dx) row.scrollBy({ left: dx, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+}
+
 function LayoutSwitch({ list, change }: { list: boolean; change: (value: boolean) => void }) {
   return <div className="pack-layout" role="group" aria-label="Вид библиотеки">
     <button aria-pressed={list} aria-label="Список" title="Список" onClick={() => change(true)}><List size={18}/></button>
@@ -663,13 +793,13 @@ function LibraryVisibility({ enabled }: { enabled: boolean }) {
   </button>
 }
 
-export function ContentLibrary({ admin = false, focus }: { admin?: boolean; focus?: string }) {
+export function ContentLibrary({ admin = false, focus, requests }: { admin?: boolean; focus?: string; requests?: boolean }) {
   const { me } = useHub()
   if (!admin && !me.libraryVisible) return <ComingSoon section="library"/>
-  return <AvailableLibrary admin={admin} focus={focus}/>
+  return <AvailableLibrary admin={admin} focus={focus} requests={requests}/>
 }
 
-function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) {
+function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: string; requests?: boolean }) {
   const router = useRouter()
   const [cache] = useState(() => new Map<string, Blob>())
   const closeFocus = () => router.replace('/library', { scroll: false })
@@ -681,8 +811,8 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     retry: false,
   })
   const pending = useMutationState({
-    filters: { mutationKey: ['/api/library', 'favorite', me.telegramId], status: 'pending' },
-    select: mutation => [mutation.options.mutationKey![3] as string, mutation.state.variables as boolean] as const,
+    filters: { mutationKey: ['/api/library', 'favorite', me.telegramId, teamId], status: 'pending' },
+    select: mutation => [mutation.options.mutationKey![4] as string, mutation.state.variables as boolean] as const,
   })
   const favorites = new Map(pending)
   function withFavorite(pack: Pack) {
@@ -698,7 +828,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const [query, search] = useState('')
   const [product, choose] = useState('all')
   const [category, filter] = useState('all')
-  const [view, switchView] = useState('all')
+  const [view, switchView] = useState(requests ? 'requests' : 'all')
   const compact = useSyncExternalStore(watchWidth, () => window.innerWidth <= 760, () => false)
   const [layout, setLayout] = useState<boolean>()
   const list = layout ?? compact
@@ -708,7 +838,6 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     ? admin && <LayoutSwitch list={requestList} change={setRequestLayout}/>
     : <LayoutSwitch list={list} change={setLayout}/>
   const summary = useRequestSummary(admin)
-  const [filtersOpen, toggleFilters] = useState(false)
   const [popular, sortBySaves] = useState(false)
   const only = view === 'saved'
   const recent = view === 'recent'
@@ -722,9 +851,9 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     queryFn: ({ pageParam, signal }) => api<Library>(path + '?' + params + '&page=' + pageParam, { signal }),
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
     placeholderData: (previous, source) => source?.queryKey[2] === me.telegramId &&
-      source.queryKey[3] === teamId && recent === (source.queryKey[1] === 'recent') ? previous : undefined,
+      source.queryKey[3] === teamId ? previous : undefined,
     staleTime: 0,
-    refetchInterval: 60000,
+    refetchInterval: teamId ? 15000 : 60000,
   })
   const { isLoading, error, refetch } = admin ? studio : feed
   const data = admin ? studio.data : feed.data?.pages[0]
@@ -754,8 +883,9 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     return () => observer.disconnect()
   }, [admin, view, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
   function show(view: string) {
-    if (!admin) window.scrollTo({ top: 0, behavior: 'instant' })
-    toggleFilters(false)
+    if (view === 'requests' || window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+    }
     switchView(view); reset(n => n + 1); search(''); choose('all'); filter('all')
   }
   function done(draft: boolean) { show(draft ? 'draft' : 'all') }
@@ -782,36 +912,40 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
     (product === 'all' || p.product === product) && (category === 'all' || p.categories.includes(category)) &&
     matches(p))
   if (admin && popular && view !== 'draft') items.sort((a,b) => b.saves - a.saves)
-  const activeFilters = Number(product !== 'all') + Number(category !== 'all') + Number(popular && !recent)
-  const ranking = view !== 'draft' && !recent && <div className="pack-ranking" role="group" aria-label="Сортировка паков">
-    <button aria-pressed={!popular} title="Сначала недавно добавленные" onClick={() => sortBySaves(false)}><Clock size={15}/>Новые</button>
-    <button aria-pressed={popular} title="По количеству сохранений" onClick={() => sortBySaves(true)}>
-      <TrendingUp size={16}/>Популярные
-    </button>
-  </div>
-  const filters = <>
-    <Choice icon={packProductIcon} label="Подписка" options={{ all: 'Все подписки', ...products }} value={product} change={choose} />
-    <Choice icon={packCategoryIcon} label="Категория" options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
+  const categoryChoice = <Choice icon={packCategoryIcon} label={compact && category !== 'all' ? 'Категория — ' + category : 'Категория'}
+      trigger={compact ? <>{packCategoryIcon(category)}<span className="library-value">{category === 'all' ? 'Категории' : category}</span></> : undefined}
+      options={{ all: 'Все категории', ...Object.fromEntries(data.categories.map(c => [c,c])) }}
       value={category} change={filter} />
-    {(admin || compact) && ranking}
-  </>
-  const panel = <div className="library-options" id="library-options">
-          {filters}
-          {compact && !!activeFilters && <button className="textlink" onClick={() => {
-            choose('all'); filter('all'); sortBySaves(false)
-          }}>Сбросить фильтры</button>}
-        </div>
-  const requestButton = !admin && <RequestForm data={data} product={product} topic={category === 'Photoshop' ? 'Шаблоны PSD' : undefined} onCreated={() => show('requests')}/>
+  const sortMenu = !recent && view !== 'draft' && <Choice label="Сортировка паков" value={popular ? 'popular' : 'new'}
+        trigger={<>{popular ? <TrendingUp size={16}/> : <Clock size={15}/>}<span className="library-value">{popular ? 'Популярные' : 'Новые'}</span></>}
+        options={{new: 'Новые', popular: 'Популярные'}} change={value => sortBySaves(value === 'popular')}
+        icon={value => value === 'popular' ? <TrendingUp size={16}/> : <Clock size={15}/>}/>
+  const tabs = <div className="library-tabs" role="group" aria-label="Разделы библиотеки">
+      <button aria-pressed={view === 'all'} onClick={() => show('all')}><LayoutGrid size={16}/>{admin ? 'Опубликовано' : 'Все паки'} <span>{data.total ?? data.packs.filter(p => p.published).length}</span></button>
+      {admin && <button aria-pressed={view === 'draft'} onClick={() => show('draft')}><Archive size={16}/>Буфер <span>{data.packs.filter(p => p.draft).length}</span></button>}
+      <button aria-pressed={only} onClick={() => show('saved')}>
+        {admin ? <EyeOff size={16}/> : <Bookmark size={16}/>}{admin ? 'Скрытые' : 'Избранное'}
+        <span>{admin ? data.packs.filter(p => !p.draft && !p.published).length : Math.max(0, favoriteCount)}</span>
+      </button>
+      {!admin && <button aria-pressed={recent} onClick={() => show('recent')}><History size={16}/>Недавние</button>}
+      <button aria-pressed={view === 'requests'} onClick={() => show('requests')}><Inbox size={16}/>{admin || compact ? 'Запросы' : <>
+        <b className="library-request-full">{team ? 'Запросы команды' : 'Мои запросы'}</b>
+        <b className="library-request-short">Запросы</b>
+      </>}
+        {admin && !!summary.data?.fresh && <span>{summary.data.fresh}</span>}
+      </button>
+    </div>
+  const toolbar = (controls?: LibraryControls) =>
+    <LibraryToolbar view={view} compact={compact} tabs={tabs} layout={layoutSwitch} controls={controls}/>
+  const requestButton = !admin && <RequestForm key={teamId} data={data} product={product} topic={category === 'Photoshop' ? 'Шаблоны PSD' : undefined} onCreated={() => show('requests')}/>
   return <PreviewCache.Provider value={cache}><main className="page library" data-admin={admin}>
     <Heading title={admin ? <div className="library-title"><h1>Библиотека контента</h1>
       <LibraryVisibility enabled={!!data.visible}/></div> : <h1>Библиотека<span> контента</span></h1>} tools={!admin}>
-      {requestButton}
+      {admin ? <div className="library-admin">
+        <GroupSettings data={data}/>
+        <PackForm data={data} done={done}/>
+      </div> : requestButton}
     </Heading>
-    {admin && <div className="library-admin">
-      {data.visible && <Link href="/library" className="textlink">Моя библиотека</Link>}
-      <GroupSettings data={data}/>
-      <PackForm data={data} done={done}/>
-    </div>}
     {focus && (selected
       ? <PackCard key={selected.id} pack={selected} product={products[selected.product]} data={data} path={path}
           admin={false} first autoplay={false} done={done} onDetails={setDetails} directClose={closeFocus}/>
@@ -821,47 +955,17 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
             {focused.isError && <button className="secondary-button" onClick={() => focused.refetch()}>Повторить</button>}
           </DialogContent>
         </Dialog>)}
-    <div className="library-navigation">
-    <div className="library-tabs" role="group" aria-label="Разделы библиотеки">
-      <button aria-pressed={view === 'all'} onClick={() => show('all')}><LayoutGrid size={16}/>{admin ? 'Опубликовано' : 'Все паки'} <span>{data.total ?? data.packs.filter(p => p.published).length}</span></button>
-      {admin && <button aria-pressed={view === 'draft'} onClick={() => show('draft')}><Archive size={16}/>Буфер <span>{data.packs.filter(p => p.draft).length}</span></button>}
-      <button aria-pressed={only} onClick={() => show('saved')}>
-        {admin ? <EyeOff size={16}/> : <Bookmark size={16}/>}{admin ? 'Скрытые' : 'Избранное'}
-        <span>{admin ? data.packs.filter(p => !p.draft && !p.published).length : Math.max(0, favoriteCount)}</span>
-      </button>
-      {!admin && <button aria-pressed={recent} onClick={() => show('recent')}><History size={16}/>Недавние</button>}
-      <button aria-pressed={view === 'requests'} onClick={() => show('requests')}><Inbox size={16}/>{admin || compact ? 'Запросы' : 'Мои запросы'}
-        {admin && !!summary.data?.fresh && <span>{summary.data.fresh}</span>}
-      </button>
-    </div>
-    {admin && !compact && layoutSwitch}
-    </div>
+    {view !== 'requests' ? toolbar({
+      search: <SearchBox key={revision} delay={320} label={compact ? 'Поиск' : 'Название или ссылка'} value={query} change={search}/>,
+      sort: sortMenu, products, product, choose, secondary: categoryChoice, selected: category !== 'all',
+      clear: () => { choose('all'); filter('all') },
+    }) : !admin && toolbar()}
     {admin && view === 'draft' && <BufferTools data={data}/>}
-    {view === 'requests' ? <RequestList key={revision} data={data} admin={admin}
-      list={requestList} layoutSwitch={compact && layoutSwitch}/>
+    {view === 'requests' ? <RequestList key={teamId + ':' + revision} data={data} admin={admin}
+      list={requestList} compact={compact} toolbar={admin ? toolbar : undefined}/>
     : !data.products.length ? <EmptyState title="Нет коллекций"
       description="Здесь появятся новые коллекции."
       action={<Link className="accent-button" href="/catalog">В каталог</Link>} /> : <>
-      <div className="pack-filters catalog-filters" data-recent={recent}>
-        <div className="pack-search">
-          <SearchBox key={revision} delay={320} label="Название или ссылка" value={query} change={search} />
-          {!admin && compact && <button type="button" className="library-filter-toggle" aria-label="Фильтры и сортировка"
-            title="Фильтры и сортировка" aria-expanded={filtersOpen} aria-controls={filtersOpen ? 'library-options' : undefined}
-            onClick={() => toggleFilters(open => !open)}>
-            <SlidersHorizontal size={17}/><span>Фильтры</span>
-            {!!activeFilters && <b>{activeFilters}</b>}
-          </button>}
-          {!admin && !compact && ranking}
-          {(!admin || compact) && layoutSwitch}
-        </div>
-        {admin ? filters : compact ? <Dialog open={filtersOpen} onOpenChange={toggleFilters}>
-          <DialogContent className="pack-dialog library-filter-dialog" aria-describedby={undefined}>
-            <DialogTitle>Фильтры и сортировка</DialogTitle>
-            {panel}
-            <button className="accent-button" onClick={() => toggleFilters(false)}>Показать паки</button>
-          </DialogContent>
-        </Dialog> : panel}
-      </div>
       {!items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
         emptyHistory ? 'Здесь будут недавно просмотренные паки' :
         view === 'draft' && !data.packs.some(p => p.draft) ? 'Буфер пуст' :
