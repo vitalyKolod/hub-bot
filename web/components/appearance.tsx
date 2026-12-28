@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { useAppearancePreference } from './appearance-storage'
 import { Check, Palette, RotateCcw } from 'lucide-react'
 import { SnowSwitch, seasons, seasonNames, useSeason } from './winter'
@@ -38,6 +38,38 @@ function useSettings() {
 
 export function ApplyAppearance() {
   const { settings: { color, density, motion, background, tint }, ready } = useSettings()
+  useEffect(() => {
+    const root = document.documentElement
+    const events = ['pointermove', 'pointerdown', 'keydown', 'scroll', 'visibilitychange']
+    const idleMs = 15000
+    let deadline = 0
+    let timer: number | undefined
+    function pause() {
+      window.clearTimeout(timer)
+      timer = undefined
+      root.toggleAttribute('data-effects-paused', true)
+    }
+    function check() {
+      const remaining = deadline - performance.now()
+      if (remaining > 0) timer = window.setTimeout(check, remaining)
+      else pause()
+    }
+    function activity() {
+      if (document.hidden) return pause()
+      deadline = performance.now() + idleMs
+      // Frequent pointer events only move the deadline, without re-rendering the app.
+      if (timer !== undefined) return
+      root.removeAttribute('data-effects-paused')
+      timer = window.setTimeout(check, idleMs)
+    }
+    activity()
+    for (const event of events) document.addEventListener(event, activity, { passive: true, capture: true })
+    return () => {
+      window.clearTimeout(timer)
+      for (const event of events) document.removeEventListener(event, activity, true)
+      root.removeAttribute('data-effects-paused')
+    }
+  }, [])
   useLayoutEffect(() => {
     if (!ready) return
     const { dataset: root, style } = document.documentElement

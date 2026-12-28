@@ -113,7 +113,8 @@ function WarmPreviews({ grid }: { grid: React.RefObject<HTMLDivElement | null> }
         const next = tiles.find(tile => (tile.y - current.y) * direction > 0) ?? tiles[1]
         setPaths(next ? [current.path, next.path] : [current.path])
       } else {
-        const paths = tiles.filter(tile => Math.abs(tile.y) <= innerHeight / 2 + 60).map(tile => tile.path)
+        // Limit candidates before checking the cache so a stationary grid cannot cycle through every clip.
+        const paths = tiles.slice(0, 2).filter(tile => Math.abs(tile.y) <= innerHeight / 2 + 60).map(tile => tile.path)
         setPaths(paths.filter(path => !cache?.has(path) && !cache?.has(path.replace('/preview?', '/intro?'))))
       }
     }
@@ -158,7 +159,7 @@ function WarmPreviews({ grid }: { grid: React.RefObject<HTMLDivElement | null> }
       reduced.removeEventListener('change', schedule)
     }
   }, [grid, cache])
-  return paths.slice(0, 3).map(path => <WarmIntro key={path} path={path} done={done}/>)
+  return paths.map(path => <WarmIntro key={path} path={path} done={done}/>)
 }
 
 async function fetchPreview(path: string, signal: AbortSignal) {
@@ -189,7 +190,17 @@ async function loadBlob(cache: LibraryCache | null, path: string, signal: AbortS
   return blob
 }
 
+function watchVisibility(update: () => void) {
+  document.addEventListener('visibilitychange', update)
+  return () => document.removeEventListener('visibilitychange', update)
+}
+
 function MotionLayer({ path, mime }: { path: string; mime: string }) {
+  const visible = useSyncExternalStore(watchVisibility, () => !document.hidden, () => false)
+  return visible ? <MotionPlayer path={path} mime={mime} /> : null
+}
+
+function MotionPlayer({ path, mime }: { path: string; mime: string }) {
   const cache = useContext(PreviewCache)
   const start = useRef<HTMLVideoElement>(null)
   const player = useRef<HTMLVideoElement>(null)
@@ -245,7 +256,8 @@ function MotionLayer({ path, mime }: { path: string; mime: string }) {
   </>
 }
 
-export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoad: notify, first, playing, onInvalid, poster }: {
+export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoad: notify, first, playing, onInvalid, poster, autoPlay = false }: {
+  autoPlay?: boolean
   poster?: boolean
   playing?: boolean; ready?: string; onLoad?: (url: string | undefined) => void; first?: boolean
   path: string; mime: string; onInvalid?: (warning: string) => void
@@ -257,8 +269,9 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
   const mime = still ? 'image/jpeg' : originalMime
   const ready = poster ? undefined : shared
   const onLoad = poster ? undefined : notify
-  const [hover, setHover] = useState(false)
-  const play = playing ?? hover
+  const [previewActive, setPreviewActive] = useState(() =>
+    autoPlay && typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const play = playing ?? previewActive
   const tile = playing !== undefined
   const box = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -355,10 +368,10 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
   if (!mime) return <div className="pack-media"><span>Нет обложки</span></div>
   return <div ref={box} className="pack-media"
     onMouseEnter={() => {
-      if (playing == null && window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) setHover(true)
+      if (!autoPlay && playing == null && window.matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) setPreviewActive(true)
     }}
-    onMouseLeave={() => setHover(false)}
-    onPointerUp={event => { if (playing == null && event.pointerType === 'touch') setHover(value => !value) }}>
+    onMouseLeave={() => { if (!autoPlay && playing == null) setPreviewActive(false) }}
+    onPointerUp={event => { if (playing == null && event.pointerType === 'touch') setPreviewActive(value => !value) }}>
     {still && play && /^(video\/|image\/(gif|webp))/.test(originalMime) && <MotionLayer key={fullPath} path={fullPath} mime={originalMime}/>}
     {error ? <span><ImageOff size={17} /> Нет превью</span>
       : !src ? <div className="skeleton" /> : mime.startsWith('video/')
@@ -429,7 +442,7 @@ export function PackDetails({ pack, product, preview, previewUrl, admin, bookmar
   const source = !admin && !back && orderedLinks(pack.links).find(link => link.label === 'Источник')?.url
   return <DialogContent onOpenAutoFocus={expandCard} className="pack-dialog pack-info" data-match={!!back} data-admin={admin} aria-describedby={undefined}>
     <div className="pack-detail-cover">
-      <Media poster={pack.poster} path={preview} mime={pack.mime} ready={previewUrl} first />
+      <Media poster={pack.poster} path={preview} mime={pack.mime} ready={previewUrl} first autoPlay />
       {bookmark}
     </div>
     <div className="pack-description">
