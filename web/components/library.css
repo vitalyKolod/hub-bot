@@ -1060,3 +1060,28 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
 .library-filter-menu [cmdk-item] > .filter-check,.filter-current { color: var(--accent); margin-left: auto; }
 .filter-current { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .filter-clear { min-height: 44px; border-top: 1px solid var(--line); font-size: 13px; color: var(--accent); }
+
+.library-no-results {
+  container-type: inline-size;
+  display: flex;
+  gap: clamp(20px, 4vw, 58px);
+  align-items: center;
+  padding-inline: clamp(24px, 5vw, 80px);
+}
+.library-no-results .film-art { width: clamp(150px, 17vw, 214px); margin-left: 4%; }
+.library-no-results [role=status] { border-left: 1px solid #494949; padding-left: clamp(20px, 3vw, 40px); }
+.library-no-results p { margin-top: 8px; }
+.library-no-results .secondary-button {
+  margin-left: auto;
+  background: transparent;
+  border: 1px solid #777;
+  white-space: nowrap;
+  min-height: 44px;
+}
+.library-no-results .secondary-button:hover { background: #262626; }
+@container library (width < 790px) {
+  .library-no-results { flex-direction: column; text-align: center; gap: 16px; padding: 24px 16px; }
+  .library-no-results .film-art { margin: 0; width: min(72%, 176px); }
+  .library-no-results [role=status] { padding: 0; border: 0; }
+  .library-no-results .secondary-button { margin: 0; }
+}

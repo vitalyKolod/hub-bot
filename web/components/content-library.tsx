@@ -1,4 +1,6 @@
 'use client'
+import { RotateCcw } from 'lucide-react'
+import { FilmArt } from './empty-art'
 import { LibraryFilters } from './library-filters'
 import { libraryThemes } from '@/lib/library-themes'
 import { libraryFeed } from '@/lib/library-feed'
@@ -948,7 +950,8 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
       .then(() => client.invalidateQueries({ queryKey: [path, 'recent', me.telegramId] }))
       .catch(() => toast('Не удалось сохранить просмотр'))
   }, [admin, client, opened, path, me.telegramId, toast])
-  const emptyHistory = recent && !query && product === 'all' && category === 'all' && theme === 'all' && quality === 'all'
+  const filtered = !!query.trim() || [product, category, theme, quality].some(value => value !== 'all')
+  const emptyHistory = recent && !filtered
   const modalOpen = !!focus || !!details && (admin || feed.data?.pages.some(page => page.packs.some(p => p.id === details)))
   // Filter and sort the full studio collection before mounting heavy preview cards.
   const [limit, setLimit] = useState(studioBatch)
@@ -1053,10 +1056,19 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
     : !data.products.length ? <EmptyState title="Нет коллекций"
       description="Здесь появятся новые коллекции."
       action={<Link className="accent-button" href="/catalog">В каталог</Link>} /> : <>
-      {!items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
+      {!items.length && filtered ? <section className="card panel library-no-results">
+        <FilmArt />
+        <div role="status">
+          <h3>Ничего не найдено</h3>
+          <p>По этим фильтрам нет паков.</p>
+        </div>
+        <button className="secondary-button" onClick={() => show(view)}>
+          <RotateCcw size={17}/> Сбросить фильтры
+        </button>
+      </section> : !items.length ? <EmptyState title={!(data.total ?? data.packs.length) ? 'Паков пока нет' :
         emptyHistory ? 'Здесь будут недавно просмотренные паки' :
         view === 'draft' && !data.packs.some(p => p.draft) ? 'Буфер пуст' :
-        only && !query && product === 'all' && category === 'all' && theme === 'all' && quality === 'all' ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
+        only ? admin ? 'Нет скрытых паков' : 'В избранном пока пусто' : 'Ничего не найдено'}
         description={!(data.total ?? data.packs.length) ? 'Здесь появятся материалы из подключённых коллекций.' :
           emptyHistory ? 'Открой карточку в библиотеке. Здесь сохраняются последние 24 пака.' :
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />

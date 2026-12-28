@@ -3105,11 +3105,38 @@ button.approve:hover {
 .subscription-row:hover .grow strong {
   color: var(--sky);
 }
-.empty-subs {
-  padding: 34px 0 24px;
-  display: grid;
-  gap: 15px;
-  justify-items: center;
+.panel:has(> .dashboard-empty) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  container-type: inline-size;
+}
+.dashboard-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+}
+.dashboard-empty svg { margin-bottom: 6px; }
+.subscription-art { width: min(100%, 370px); }
+.renewal-art { width: min(82%, 194px); }
+.dashboard-empty h3, .library-no-results h3 {
+  font: 400 clamp(18px, 3.8cqi, 24px)/1.2 Days, sans-serif;
+  text-wrap: balance;
+}
+.dashboard-empty p, .library-no-results p {
+  color: #bcbcbc;
+  font-size: clamp(13px, 2.8cqi, 15px);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.dashboard-empty .accent-button { margin-top: 9px; min-height: 44px; padding-inline: 24px; }
+@media (max-width: 760px) {
+  .renewal-art { width: 154px; }
+  .subscription-art { max-width: 305px; }
 }
 .team-controls > .between,
 .team-controls > p {
