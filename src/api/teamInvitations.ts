@@ -28,6 +28,12 @@ async function candidates(uid: number, input: unknown, excluded: number[]) {
 
 type Team = Awaited<ReturnType<typeof requireTeam>>
 
+export async function checkSeatPayment(teamId: string, recipient?: number) {
+  if (await PaymentModel.exists({ teamId, productId: 'add_member', status: { $in: ['pending', 'processing'] },
+    ...(recipient && { inviteRecipient: recipient }) }))
+    throw new WebError('Оплата места уже на проверке. Дождись решения.', 409)
+}
+
 export async function checkRecipient(team: Team, target: unknown, purchase = false) {
   if (typeof target !== 'number' || !Number.isSafeInteger(target) || target <= 0)
     throw new WebError('Выбери участника из списка')
@@ -37,9 +43,7 @@ export async function checkRecipient(team: Team, target: unknown, purchase = fal
   if (!person) throw new WebError('Участник не найден')
   if (await TeamInviteModel.exists({ teamId: team.id, recipient: target, ...active() }))
     throw new WebError('Этому человеку уже отправили приглашение', 409)
-  if (await PaymentModel.exists({ teamId: team.id, productId: 'add_member', status: { $in: ['pending', 'processing'] },
-    ...(!purchase && { inviteRecipient: target }) }))
-    throw new WebError('Оплата места уже на проверке. Дождись решения.', 409)
+  await checkSeatPayment(team.id, purchase ? undefined : target)
   return person
 }
 

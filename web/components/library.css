@@ -957,29 +957,6 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
   }
 }
 
-.library-back-top {
-  position: fixed;
-  z-index: 7;
-  right: max(20px, env(safe-area-inset-right));
-  bottom: 24px;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  border: 1px solid #ffffff38;
-  background: #1d1d1df5;
-  color: #fff;
-  box-shadow: 0 4px 16px #0005;
-}
-.library-back-top:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-@media (hover: hover) {
-  .library-back-top:hover { background: #343434; }
-}
-@media (max-width: 980px) {
-  .library-back-top { right: max(14px, env(safe-area-inset-right)); bottom: calc(80px + env(safe-area-inset-bottom)); }
-}
-
 .library[data-admin] .library-toolbar .catalog-filters:has(.library-filter-track) { display: block; }
 .library-filter-track {
   min-width: 0;
@@ -1108,4 +1085,24 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
   .library-no-results .film-art { margin: 0; width: min(72%, 176px); }
   .library-no-results [role=status] { padding: 0; border: 0; }
   .library-no-results .secondary-button { margin: 0; }
+}
+
+@media (max-width:760px) {
+  .library[data-admin] .library-toolbar .catalog-filters { padding-block:5px; }
+  .library .library-filter-track { gap:6px; }
+  .library .library-filter-track .searchbox { flex-basis:138px; height:40px; min-height:40px; }
+  .library-filter-track .library-filter-slot { min-height:40px; border-radius:12px; }
+  .library-filter-track .library-filter-slot[data-filter=theme] { width:122px; }
+  .library-filter-track .library-filter-slot[data-filter=product] { width:157px; }
+  .library-filter-track .library-filter-slot[data-filter=extra] { width:146px; }
+  .library-filter-track .library-funnel { font-size:12px; padding-inline:9px; gap:5px; }
+  .library .library-filter-track .hub-choice { width:136px; min-height:40px; font-size:12px; }
+  .library[data-admin] .library-filter-track .pack-layout button { width:38px; height:32px; }
+  .library[data-admin] .library-track .library-tabs { gap:14px; }
+  .library[data-admin] .library-track .library-tabs button { font-size:12px; min-height:42px; }
+  .library[data-admin] .pack-grid[data-layout] { gap:8px; }
+  .library[data-admin] .pack-tile .pack-details { padding:9px 10px 11px; gap:3px 8px; }
+  .library[data-admin] .pack-tile .pack-caption { font-size:14px; }
+  .library[data-admin] [data-layout=grid] .pack-tile .pack-caption { font-size:13px; }
+  .library[data-admin] [data-layout=list] .pack-tile .product-icon { width:31px; height:31px; }
 }

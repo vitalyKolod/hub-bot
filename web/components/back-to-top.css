@@ -1,0 +1,22 @@
+.back-to-top {
+  position: fixed;
+  z-index: 7;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: 24px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid #ffffff38;
+  background: #1d1d1df5;
+  color: #fff;
+  box-shadow: 0 4px 16px #0005;
+}
+.back-to-top:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) {
+  .back-to-top:hover { background: #343434; }
+}
+@media (max-width: 980px) {
+  .back-to-top { right: max(14px, env(safe-area-inset-right)); bottom: calc(80px + env(safe-area-inset-bottom)); }
+}

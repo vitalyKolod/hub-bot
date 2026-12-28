@@ -1,42 +1,24 @@
+import { paymentMethods } from '../services/paymentMethods.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
 
-export function sbpMethodsScreen(userId: number, params?: unknown, ctx?: any): ScreenView {
-  const mir = ctx?.session?.payment?.rubType === 'card'
+export async function sbpMethodsScreen(userId: number, params?: unknown, ctx?: any): Promise<ScreenView> {
+  const card = ctx?.session?.payment?.rubType === 'card'
+  const { items } = await paymentMethods()
   const kb = new InlineKeyboard()
 
-  kb.text(
-    'Т-банк',
-    packCb({
-      a: 'rub_bank',
-      m: 'tbank',
-    })
-  )
-    .icon('5341547063920320472')
-    .row()
-
-  kb.text(
-    'Озон-банк',
-    packCb({
-      a: 'rub_bank',
-      m: 'ozon',
-    })
-  )
-    .icon('5463148170869482726')
-    .row()
-
-  kb.text(
-    'Альфа-банк',
-    packCb({
-      a: 'rub_bank',
-      m: 'alfa',
-    })
-  )
-    .icon('5397797559106285689')
-    .row()
+  const kind = card ? ctx.session.payment.rubCardType : 'sbp'
+  const methodIcons: Record<string, { icon: string; zoom?: number }> = {}
+  const icons: Record<string, string> = { tbank: '5341547063920320472', ozon: '5463148170869482726', alfa: '5397797559106285689' }
+  for (const item of items.filter(item => item.kind === kind)) {
+    kb.text(item.name + ' · •' + item.details.replace(/\D/g, '').slice(-4), packCb({ a: 'rub_bank', m: item.id }))
+    if (item.icon) methodIcons[item.id] = { icon: item.icon, zoom: item.zoom }
+    if (icons[item.id]) kb.icon(icons[item.id])
+    kb.row()
+  }
 
   kb.row()
 
@@ -44,7 +26,7 @@ export function sbpMethodsScreen(userId: number, params?: unknown, ctx?: any): S
     '◀️ НАЗАД',
     packCb({
       a: 'open',
-      s: mir ? 'rub_card_methods' : 'rub_methods',
+      s: card ? 'rub_card_methods' : 'rub_methods',
     })
   )
 
@@ -61,7 +43,7 @@ export function sbpMethodsScreen(userId: number, params?: unknown, ctx?: any): S
   message = message
     .emoji('▫️', '5368446439800197476')
     .plain(' ')
-    .bold(mir ? 'ПЕРЕВОД НА КАРТУ МИР' : 'ОПЛАТА ЧЕРЕЗ СБП')
+    .bold(card ? (kind === 'mir' ? 'ПЕРЕВОД НА КАРТУ МИР' : 'ПЕРЕВОД НА КАРТУ MASTERCARD') : 'ОПЛАТА ЧЕРЕЗ СБП')
     .plain('\n\n')
 
   message = message.plain('Выберите банк для оплаты:').plain('\n\n')
@@ -71,7 +53,7 @@ export function sbpMethodsScreen(userId: number, params?: unknown, ctx?: any): S
   quote = quote
     .emoji('📱', '5980930633298350051')
     .plain(' ')
-    .plain(mir ? 'Перевод по номеру карты' : 'Перевод по номеру телефона')
+    .plain(card ? 'Перевод по номеру карты' : 'Перевод по номеру телефона')
     .plain('\n')
 
   quote = quote
@@ -84,6 +66,7 @@ export function sbpMethodsScreen(userId: number, params?: unknown, ctx?: any): S
   message = message.plain('Выберите подходящий банк ниже.')
 
   return {
+    methodIcons,
     photo: './public/methods-rub.jpg',
 
     caption: message.caption,

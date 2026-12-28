@@ -1341,3 +1341,9 @@ button.view-check:hover {
   .renewal-confirm h2 { font-size: 15px; }
   .renewal-buttons button { font-size: 12px; }
 }
+span.payment-symbol.custom-payment-icon { overflow:hidden; background:transparent; }
+.custom-payment-icon img { width:100%; height:100%; }
+.checkout .seat-choice .payment-symbol { color:var(--accent); background:#35271e; }
+.checkout .seat-choice small { display:block; line-height:1.45; margin-top:4px; font-size:13px; font-weight:400; }
+.checkout .seat-choice .grow { min-width:0; }
+.checkout .seat-choice svg { flex:none; }

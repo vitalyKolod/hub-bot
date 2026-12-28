@@ -389,9 +389,8 @@ h2 svg {
   isolation: isolate;
   overflow: hidden;
   padding: 32px;
-  background:
-    radial-gradient(ellipse at 94% 58%, #85350e66, transparent 57%),
-    linear-gradient(110deg, #191919 26%, #211912 75%, #351e10);
+  container-type: inline-size;
+  background: #141212;
 }
 .hero-copy {
   position: relative;
@@ -400,16 +399,12 @@ h2 svg {
   height: 100%;
   flex-direction: column;
 }
-.wave {
+.hero .wave {
   position: absolute;
-  inset: 0 -1% 0 auto;
-  width: 90%;
-  height: 100%;
-  mask-image: linear-gradient(90deg, transparent 12%, #000 65%);
-  animation: sweep 0.75s ease-out;
-}
-.wave g {
-  stroke-width: 1.1;
+  inset: 0 0 0 auto;
+  width: 100%;
+  background: url('/media/team-wave.webp') right center / contain no-repeat;
+  pointer-events: none;
 }
 .over,
 .field > span {
@@ -421,10 +416,11 @@ h2 svg {
   gap: 8px;
 }
 .hero h2 {
-  font-size: clamp(30px, 3vw, 46px);
+  font-size: clamp(24px, 4.5cqw, 36px);
   margin: 14px 0 18px;
   line-height: 1.08;
-  max-width: 89%;
+  max-width: 56%;
+  overflow-wrap: anywhere;
   letter-spacing: -0.035em;
   text-shadow: 0 2px 14px #150b04;
 }
@@ -971,9 +967,17 @@ body:has(dialog[open]) {
   .profile-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .wave {
-    mask-image: linear-gradient(90deg, transparent 25%, #0004 52%, black 85%);
-  }
+}
+@container (width < 550px) {
+  .hero-copy h2 { font-size: clamp(20px, 5.2cqw, 28px); max-width: 55%; }
+  .hero-copy .members { max-width: 46%; flex-wrap: wrap; }
+  .hero-copy > .muted { max-width: 47%; }
+  .hero .wave { background-size: 93% auto; }
+}
+@container (width < 400px) {
+  .hero-copy h2 { max-width: 100%; }
+  .hero .wave { background-position: right bottom 60px; }
+  .hero-copy .members, .hero-copy > .muted { min-height: 24cqw; align-content: center; }
 }
 .flow {
   margin: auto;
@@ -4121,4 +4125,20 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
   .activation-button.accent-button { font-size: 12px; }
   .activation-term { padding: 10px; }
   .subscription-term > span:first-child { font-size: 12px; }
+}
+.team-member-actions { display:flex; align-items:center; gap:14px; margin-left:auto; }
+.team-member-actions .remove-member {
+  display:grid; place-items:center; height:42px; width:42px; color:var(--muted);
+  border:1px solid var(--line); border-radius:12px;
+}
+.team-member-actions .remove-member:is(:hover,:focus-visible) { color:#ff828b; background:#ff465d14; }
+.team-seats .seat-code { padding-top:10px; border-top:1px solid var(--line); }
+.team-seats .seat-code code { user-select:all; font-size:16px; }
+.team-seats .invite-seat .textlink { min-height:36px; }
+.team-seats .invite-seat > .between { display:flex; align-items:center; justify-content:space-between; }
+@media (max-width:540px) {
+  .team-seats .invite-seat { padding:12px; gap:8px; }
+  .team-seats .invite-seat .textlink { min-height:40px; }
+  .team-seats .invite-seat > .between { gap:4px 10px; }
+  .team-member-actions { gap:10px; }
 }

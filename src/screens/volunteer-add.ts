@@ -11,16 +11,12 @@ import type { ScreenView } from '../core/render.js'
 export function addVolunteerScreen(userId: number, teamId: string): ScreenView {
   const kb = new InlineKeyboard()
 
-  if (!webNavigation.getStore()) kb.text('Выбрать участника', 'team:' + teamId + ':search').row()
-  else kb.text(
-    'ОПЛАТИТЬ',
-    packCb({
-      a: 'pay_product',
-      p: `add_member:${teamId}`,
-    })
-  )
-    .icon('5318912792428814144')
-    .row()
+  const p = 'add_member:' + teamId
+  if (webNavigation.getStore()) kb.text('Выбрать сейчас', packCb({ a: 'pay_product', p })).row()
+  else kb.text('Выбрать сейчас', 'team:' + teamId + ':search').row()
+  kb.text('Пригласить позже', packCb({ a: 'pay_product', p, m: 'later' })).row()
+
+  if (!webNavigation.getStore()) kb.text('Мои свободные места', 'team:' + teamId + ':seats').row()
 
   kb.text('◀️ НАЗАД', packCb({ a: 'back' })).text('🏠 НА ГЛАВНУЮ', packCb({ a: 'home' }))
 
@@ -29,10 +25,10 @@ export function addVolunteerScreen(userId: number, teamId: string): ScreenView {
   message = message
     .bold('ДОБАВЛЕНИЕ УЧАСТНИКА')
     .plain('\n\n')
-    .plain('Как это работает:')
+    .plain('Когда пригласить участника?')
     .plain('\n\n')
 
-  message = message.plain('Выберите зарегистрированного пользователя ХАБа и оплатите место. После подтверждения оплаты приглашение будет доступно только выбранному участнику.\n\n')
+  message = message.plain('Сейчас — выбери человека в ХАБе. После проверки чека он получит приглашение.\n\nПозже — оплати место без выбора участника. После проверки чека ты получишь одноразовый код.\n\n')
 
   const item = getProduct('add_member')!
   const price = item.priceRub == null ? 'по договорённости' : item.priceRub.toLocaleString('ru-RU') + ' ₽'

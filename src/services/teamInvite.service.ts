@@ -107,3 +107,15 @@ export async function releaseTargetedInvite(code: string, recipient: number, rea
   })
   return !!result.modifiedCount
 }
+
+// A used invitation represents one occupied seat. Rotate its code before reusing it.
+// Legacy and manually added members may predate the invitation record.
+export async function releaseMemberSeat(teamId: string, ownerId: number, memberId: number) {
+  const seat = await TeamInviteModel.findOneAndUpdate(
+    { teamId, usedBy: memberId, status: 'used' },
+    { $set: { status: 'active', code: generateCode(), createdBy: ownerId, usedBy: null, recipient: null, expiresAt: null },
+      $unset: { declinedReason: 1, invitedBy: 1 } },
+    { sort: { updatedAt: -1 }, returnDocument: 'after' },
+  )
+  return seat ?? createTeamInvite(teamId, ownerId)
+}

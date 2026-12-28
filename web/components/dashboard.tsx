@@ -74,33 +74,11 @@ export function BackLink({ custom }: { custom?: [string, string] } = {}) {
     </Link>
   ) : null
 }
-function Wave() {
-  return (
-    <svg className="wave" viewBox="0 0 640 300" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="fire" x1="0" x2="1" y1="0" y2=".3">
-          <stop stopColor="#ff6500" stopOpacity="0" />
-          <stop offset=".46" stopColor="#ff6100" />
-          <stop offset=".77" stopColor="#ffb053" />
-          <stop offset="1" stopColor="#ff4900" />
-        </linearGradient>
-      </defs>
-      <g fill="none" stroke="url(#fire)" strokeWidth="1.15">
-        {Array.from({ length: 64 }, (_, i) => (
-          <path
-            key={i}
-            d={`M-20 ${200 + i * 2.7} C210 ${325 - i * 4.2} 245 ${-86 + i * 7.7} 410 ${145 + i * 1.5} S575 ${20 + i * 4.6} 700 ${-130 + i * 4.3}`}
-          />
-        ))}
-      </g>
-    </svg>
-  )
-}
 export function Hero() {
   const { team } = useHub()
   return (
     <section className="card hero">
-      <Wave />
+      <div className="wave" aria-hidden="true" />
       <div className="hero-copy">
         <p className="over">
           <UsersRound size={17} />

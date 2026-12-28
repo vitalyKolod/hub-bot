@@ -1,4 +1,5 @@
 'use client'
+import { BackToTop } from './back-to-top'
 import { ApplyAppearance } from './appearance'
 import { Gestures } from './gestures'
 import { SnowSwitch, Snowfall } from './winter'
@@ -250,7 +251,8 @@ export function CartLink() {
 }
 export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname()
-  if (path.startsWith('/telegram/') || path === '/privacy' || path === '/about') return children
+  if (path.startsWith('/telegram/')) return children
+  if (path === '/privacy' || path === '/about') return <>{children}<BackToTop /></>
   return <AuthenticatedShell>{children}</AuthenticatedShell>
 }
 function MissingPage() {
@@ -435,6 +437,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
             children
           )}
         </div>
+        {!restricted && ['/teams', '/payments', '/admin/users', '/admin/teams', '/admin/payments', '/admin/streams', '/admin/review'].includes(pathname) && <BackToTop />}
         <Navigation mobile open={() => setMenu(true)} />
         {!crm && team?.viewerRole === 'owner' && (cartMounted || pathname === '/cart') && (
           <CartSheet

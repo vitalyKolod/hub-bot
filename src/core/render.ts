@@ -6,6 +6,7 @@ import { getUi, setUiMessageId, webNavigation } from '../state/ui.js'
 import type { ScreenId, OrderSummary } from '../state/ui.js'
 
 export type ScreenView = {
+  methodIcons?: Record<string, { icon: string; zoom?: number }>
   order?: OrderSummary
   photo: string
   video?: string
@@ -61,11 +62,12 @@ export async function renderScreen(
   const view = await screenFactory(userId, params, ctx)
   // Browser clients use the same amounts and destination as the rendered Telegram caption.
   if (webNavigation.getStore()) {
-    if (view.order) ui.order = view.order.transfer ? { ...ui.order, ...view.order } : view.order
+    if (view.order) ui.order = view.order.transfer ? { ...ui.order, methodIcons: undefined, ...view.order } : view.order
     else if (!['rub_methods', 'rub_sbp_methods', 'rub_card_methods', 'crypto_method'].includes(screenId)) {
       ui.order = undefined
     } else if (ui.order) {
       delete ui.order.transfer
+      ui.order.methodIcons = view.methodIcons
     }
   }
   if (!view.caption_entities && view.caption.includes('*')) {

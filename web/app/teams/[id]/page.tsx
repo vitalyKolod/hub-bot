@@ -9,7 +9,7 @@ import { useEffect } from 'react'
 import Link from 'next/link'
 import { teamRoles } from '@/lib/team-roles'
 import { OwnerMark } from '@/components/team-mark'
-import { UsersRound } from 'lucide-react'
+import { UsersRound, UserRoundMinus } from 'lucide-react'
 import { Heading } from '@/components/dashboard'
 import { useHub, useAction } from '@/lib/data'
 import { useToast } from '@/components/toast'
@@ -22,6 +22,7 @@ export default function TeamPage() {
   const back: [string, string] = useSearchParams().get('via') === 'home'
     ? ['/', 'На главную']
     : ['/teams', 'К командам']
+  const remove = useAction(() => toast('Участник удалён. Место снова свободно.'))
   const owner = useAction(() => toast('Права администратора переданы'))
   useEffect(() => {
     select(id)
@@ -69,6 +70,7 @@ export default function TeamPage() {
               </div>
               {m.role !== 'owner' && mine &&
                 m.status === 'active' && (
+                  <div className="team-member-actions">
                   <Confirm
                     title="Передать права администратора?"
                     description={
@@ -81,10 +83,19 @@ export default function TeamPage() {
                       owner.mutate({ path: '/api/teams/' + id + '/owner', body: { target: m.telegramId } })
                     }
                   >
-                    <button className="textlink" disabled={owner.isPending}>
+                    <button className="textlink" disabled={owner.isPending || remove.isPending}>
                       Передать права
                     </button>
                   </Confirm>
+                  <Confirm title="Удалить участника?"
+                    description={m.name + ' потеряет доступ к команде «' + team.name + '». На это место можно будет пригласить другого человека без повторной оплаты.'}
+                    run={() => remove.mutate({ path: '/api/teams/' + id + '/remove-member', body: { target: m.telegramId } })}>
+                    <button className="remove-member" aria-label={'Удалить из команды · ' + m.name}
+                      title="Удалить из команды" disabled={owner.isPending || remove.isPending}>
+                      <UserRoundMinus size={18} />
+                    </button>
+                  </Confirm>
+                  </div>
               )}
             </div>
           ))}

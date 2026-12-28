@@ -66,7 +66,8 @@ export type OrderSummary = {
   rub?: number | null
   usd?: number | null
   extension?: boolean
-  transfer?: { method: string; details: string; receiver?: string }
+  methodIcons?: Record<string, { icon: string; zoom?: number }>
+  transfer?: { zoom?: number; icon?: string; method: string; details: string; receiver?: string }
 }
 
 type CardPerson = { id: number; name: string; username?: string | null }

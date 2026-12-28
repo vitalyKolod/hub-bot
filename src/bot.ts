@@ -210,11 +210,13 @@ export type MyContext = Context &
       renewalDeviceIds?: string[]
       method: string | null
       volunteerId?: number
+      inviteLater?: boolean
       rubMethod?: string | null
       network?: string
       rubType?: 'card' | 'sbp'
       rubCardType?: 'mir' | 'mastercard'
-      rubBank?: 'tbank' | 'ozon' | 'alfa'
+      rubBank?: string
+      transferName?: string
     }
     // volunteer:
     //   ownerId: number
@@ -1272,7 +1274,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
 
     if (parsed.a === 'pay_product' && parsed.p) {
       const [productId, teamId] = String(parsed.p).split(':')
-      await handlePayProduct(ctx, userId, productId, teamId)
+      await handlePayProduct(ctx, userId, productId, teamId, undefined, parsed.m === 'later')
       await ack()
       return
     }
@@ -1293,7 +1295,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
 
     if (parsed.a === 'pay_product' && parsed.p) {
       const [productId, teamId] = String(parsed.p).split(':')
-      await handlePayProduct(ctx, userId, productId, teamId)
+      await handlePayProduct(ctx, userId, productId, teamId, undefined, parsed.m === 'later')
       await ack()
       return
     }

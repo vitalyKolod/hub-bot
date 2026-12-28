@@ -1,4 +1,6 @@
 'use client'
+import { LayoutSwitch, useCompactLayout } from './layout-switch'
+import './payments-mobile.css'
 import { usePagedList } from './paged-list'
 import { useNoticeTarget } from './inbox'
 import { Choice, SearchBox } from './controls'
@@ -22,6 +24,7 @@ import { EmptyState, ErrorState, PageSkeleton } from './ui'
 import { ProductLogo } from './subscription-card'
 import { ReceiptActions } from './receipt-preview'
 import type { ReceiptPayment } from '@/lib/receipt-file'
+import { WebVisitIcon } from './web-visit-icon'
 import { Contact, type Person } from './contact'
 import { Textarea } from './ui/textarea'
 import { useRouter } from 'next/navigation'
@@ -173,14 +176,28 @@ function Decision({ p, action }: { p: Payment; action: keyof typeof decisions })
     </AlertDialog>
   )
 }
-function PaymentRow({ p, admin, remember }: { p: Payment; admin: boolean; remember?: () => void }) {
+function PaymentRow({ p, admin, remember, grid }: { grid: boolean; p: Payment; admin: boolean; remember?: () => void }) {
   const { me, teams } = useHub()
   const Icon = paymentIcons[p.status]
   const router = useRouter()
   const chat = useAction<{ id: string }>((result) => router.push('/admin/support/' + result.id + '?via=payments'))
   const path = '/api/admin/payments/' + p.id
+  const [expanded, expand] = useState(false)
+  if (grid && !expanded) return (
+    <button id={'payment-' + p.id} className="card payment-tile" aria-expanded={false} onClick={() => expand(true)}>
+      <ProductLogo id={p.productId} />
+      <strong>{p.productName}</strong>
+      <small className="payment-tile-person">
+        {admin && p.person?.hasWebVisit !== undefined && <WebVisitIcon visited={p.person.hasWebVisit} />}
+        <span>{admin ? p.person?.fio || p.teamName || 'ID ' + p.userId : date(p.createdAt)}</span>
+      </small>
+      <b>{p.amount} {p.currency === 'rub' ? '₽' : '$'}</b>
+      <span className="badge payment-status" data-payment={p.status}><Icon size={13}/>{statuses[p.status]}</span>
+    </button>
+  )
   return (
     <article id={'payment-' + p.id} className={admin ? 'card panel stack crm-payment' : 'card panel stack'}>
+      {grid && <button className="payment-collapse" aria-expanded onClick={() => expand(false)}>Свернуть <ChevronDown size={16}/></button>}
       <div className={admin ? 'payment-head' : 'row receipt-row'}>
         <ProductLogo id={p.productId} />
         <div className="grow">
@@ -286,6 +303,8 @@ function readReturn(key: string): PaymentReturn | undefined {
 }
 
 export function Payments({ admin = false, initialFocus = '' }: { admin?: boolean; initialFocus?: string }) {
+  const compact = useCompactLayout()
+  const [grid, setGrid] = useState(false)
   const target = useNoticeTarget()
   const [previous, setPrevious] = useState(target)
   const { me } = useHub()
@@ -326,11 +345,12 @@ export function Payments({ admin = false, initialFocus = '' }: { admin?: boolean
   }, [admin, key, query.data, target])
   const list = query.data?.items || []
   return (
-    <section className="stack">
+    <section className="stack payment-feed">
       <div ref={top} className="scroll-mt-20">
       {focus && <button className="textlink" onClick={() => setFocus('')}>Все платежи</button>}
       <div className={admin ? 'filters payment-toolbar' : 'filters'}>
-        <SearchBox key={focus} label="Найти платёж" value={term} change={value => { setFocus(''); setTerm(value) }} />
+        <div className="payment-controls">
+        <SearchBox key={focus} label={compact ? "Поиск" : "Найти платёж"} value={term} change={value => { setFocus(''); setTerm(value) }} />
         <Choice
           label="Статус платежа"
           value={filter || 'all'}
@@ -341,14 +361,18 @@ export function Payments({ admin = false, initialFocus = '' }: { admin?: boolean
             return <Icon size={16} aria-hidden />
           }}
         />
+        {compact && <LayoutSwitch label="Вид платежей" list={!grid} change={list => setGrid(!list)} />}
+        </div>
         {admin && pagination}
       </div>
       </div>
       {!admin && pagination}
       {query.error ? <ErrorState retry={query.refetch} message={query.error.message} /> :
         !query.data ? <PageSkeleton rows /> : list.length ? (
-        list.map((p) => <PaymentRow key={p.id} p={p} admin={admin}
-          remember={admin ? () => saveReturn(key, { id: p.id, filter, term, page }) : undefined} />)
+        <div className="payment-rows" data-grid={compact && grid}>
+        {list.map((p) => <PaymentRow grid={compact && grid} key={p.id} p={p} admin={admin}
+          remember={admin ? () => saveReturn(key, { id: p.id, filter, term, page }) : undefined} />)}
+        </div>
       ) : (
         <EmptyState art="payments" title="Платежей нет" />
       )}

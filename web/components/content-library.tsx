@@ -4,7 +4,8 @@ import { FilmArt } from './empty-art'
 import { LibraryFilters } from './library-filters'
 import { libraryThemes } from '@/lib/library-themes'
 import { libraryFeed } from '@/lib/library-feed'
-import { expandCard, reduced, useGridMotion } from './hub-motion'
+import { BackToTop, scrollToTop } from './back-to-top'
+import { expandCard, useGridMotion } from './hub-motion'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -14,7 +15,7 @@ import { memo, createContext, useCallback, useContext, useState, useRef, useEffe
 import { PackQualities } from './request-controls'
 import { allowedFormats, packQualities, requestedOnly } from '@/lib/request-formats'
 import { RequestForm, RequestList, useRequestSummary } from './library-requests'
-import { ArrowUp, TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
+import { TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
 import { Heading } from './dashboard'
 import { count, post, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
@@ -27,6 +28,7 @@ import { api } from '@/lib/api'
 import { useQuery, useInfiniteQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { useToast } from './toast'
 import { BufferTools, GroupSettings, PackForm } from './pack-form'
+import { LayoutSwitch, useCompactLayout } from './layout-switch'
 import './library.css'
 
 export type PackLink = { label: string; url: string }
@@ -682,12 +684,6 @@ const PackCard = memo(function PackCard({ pack, product, admin, path, data, done
   </article>
 })
 
-function watchWidth(notify: () => void) {
-  const small = window.matchMedia('(max-width: 760px)')
-  small.addEventListener('change', notify)
-  return () => small.removeEventListener('change', notify)
-}
-
 export type LibraryControls = {
   search: ReactNode
   sort: ReactNode
@@ -718,6 +714,7 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
     {controls.filters ? <LibraryTrack view={view} filters>
       {controls.search}
       {controls.filters(compact && sort)}
+      {compact && layout}
     </LibraryTrack> : <div className="pack-search">
       {controls.search}
       {compact && <>
@@ -733,11 +730,11 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
     {compact && fields}
     <LibraryNavigation view={view} category={!controls?.filters && view !== 'requests' && category}>
       {tabs}
-      {controls && <div className="library-view-tools">
+      {controls && !(compact && controls.filters) && <div className="library-view-tools">
         {!compact && sort}
         {panel}
         {!controls.filters && (product !== 'all' || controls.selected) && <button className="textlink" onClick={controls.clear}>Сбросить</button>}
-        {(!compact || controls.filters) && layout}
+        {!compact && layout}
       </div>}
     </LibraryNavigation>
     {!compact && fields}
@@ -818,13 +815,6 @@ function reveal(row: HTMLElement, target: HTMLElement) {
   if (dx) row.scrollBy({ left: dx, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
 }
 
-function LayoutSwitch({ list, change }: { list: boolean; change: (value: boolean) => void }) {
-  return <div className="pack-layout" role="group" aria-label="Вид библиотеки">
-    <button aria-pressed={list} aria-label="Список" title="Список" onClick={() => change(true)}><List size={18}/></button>
-    <button aria-pressed={!list} aria-label="Сетка" title="Сетка" onClick={() => change(false)}><LayoutGrid size={17}/></button>
-  </div>
-}
-
 function LibraryVisibility({ enabled }: { enabled: boolean }) {
   const client = useQueryClient()
   const toast = useToast()
@@ -848,28 +838,6 @@ export function ContentLibrary({ admin = false, focus, requests }: { admin?: boo
   const { me } = useHub()
   if (!admin && !me.libraryVisible) return <ComingSoon section="library"/>
   return <AvailableLibrary admin={admin} focus={focus} requests={requests}/>
-}
-
-function watchScrollPosition(update: () => void) {
-  window.addEventListener('scroll', update, { passive: true })
-  window.addEventListener('resize', update)
-  return () => {
-    window.removeEventListener('scroll', update)
-    window.removeEventListener('resize', update)
-  }
-}
-
-function scrollToTop() {
-  window.scrollTo({ top: 0, behavior: reduced() ? 'instant' : 'smooth' })
-}
-
-function LibraryBackToTop() {
-  const visible = useSyncExternalStore(watchScrollPosition, () => window.scrollY > window.innerHeight, () => false)
-  return visible ? (
-    <button type="button" className="library-back-top" aria-label="Наверх" onClick={scrollToTop}>
-      <ArrowUp size={22} aria-hidden="true" />
-    </button>
-  ) : null
 }
 
 const studioBatch = 36
@@ -919,7 +887,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   const [theme, setTheme] = useState('all')
   const [category, filter] = useState('all')
   const [view, switchView] = useState(requests ? 'requests' : 'all')
-  const compact = useSyncExternalStore(watchWidth, () => window.innerWidth <= 760, () => false)
+  const compact = useCompactLayout()
   const [layout, setLayout] = useState<boolean>()
   const list = layout ?? compact
   const [requestLayout, setRequestLayout] = useState<boolean>()
@@ -1090,5 +1058,5 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
       </button>}
     </>}
     {!admin && me.permissions.includes('library.manage') && <Link className="textlink mt-5 inline-flex" href="/admin/library">Управление контентом</Link>}
-  </main>{!modalOpen && <LibraryBackToTop />}</PreviewCache.Provider>
+  </main>{!modalOpen && <BackToTop />}</PreviewCache.Provider>
 }

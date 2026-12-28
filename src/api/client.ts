@@ -1,4 +1,4 @@
-import { adminDeleteTeam, adminUpdateTeamName } from '../services/adminPanel.service.js'
+import { adminRemoveTeamMember, adminDeleteTeam, adminUpdateTeamName } from '../services/adminPanel.service.js'
 import { hasAdminPermission } from '../services/adminAccess.service.js'
 import { advanceDeletion, deletionKey, deletionWarning, startDeletion } from '../services/teamDeletion.js'
 import { auditLogService } from '../services/auditLog.service.js'
@@ -131,7 +131,7 @@ export async function clientAction(
       .catch(() => console.warn('Invite notification failed'))
     return { id: team.id }
   }
-  const match = path.match(/^\/api\/teams\/([a-f0-9]{24})\/(owner|cart|chat|renewal|invites|rename|delete)$/i)
+  const match = path.match(/^\/api\/teams\/([a-f0-9]{24})\/(owner|remove-member|cart|chat|renewal|invites|rename|delete)$/i)
   if (!match) throw new WebError('Действие не найдено', 404)
   const [, id, action] = match
   if (action === 'delete') {
@@ -161,6 +161,13 @@ export async function clientAction(
     }
   }
   if (action === 'invites') return manageInvites(team, userId, body)
+  if (action === 'remove-member') {
+    const target = body.target
+    if (typeof target !== 'number' || target === userId || !team.members.some(m => m.telegramId === target && m.status === 'active'))
+      throw new WebError('Выбери действующего участника команды', 409)
+    await adminRemoveTeamMember(id, target, undefined, userId)
+    return { released: true }
+  }
   if (action === 'owner') {
     const target = Number(body.target)
     if (target === userId || !team.members.some((m) => m.telegramId === target && m.status === 'active'))
