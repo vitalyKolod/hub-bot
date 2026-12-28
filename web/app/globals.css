@@ -390,7 +390,8 @@ h2 svg {
   overflow: hidden;
   padding: 32px;
   container-type: inline-size;
-  background: #141212;
+  background: radial-gradient(ellipse at 86% 65%, #522811 0%, transparent 55%),
+    linear-gradient(110deg, #171717 25%, #241a14);
 }
 .hero-copy {
   position: relative;
@@ -401,9 +402,10 @@ h2 svg {
 }
 .hero .wave {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 100%;
-  background: url('/media/team-wave.webp') right center / contain no-repeat;
+  inset: 0 -3% 0 auto;
+  width: 103%;
+  height: 100%;
+  transform-origin: 72% 60%;
   pointer-events: none;
 }
 .over,
@@ -419,7 +421,7 @@ h2 svg {
   font-size: clamp(24px, 4.5cqw, 36px);
   margin: 14px 0 18px;
   line-height: 1.08;
-  max-width: 56%;
+  max-width: 85%;
   overflow-wrap: anywhere;
   letter-spacing: -0.035em;
   text-shadow: 0 2px 14px #150b04;
@@ -969,15 +971,9 @@ body:has(dialog[open]) {
   }
 }
 @container (width < 550px) {
-  .hero-copy h2 { font-size: clamp(20px, 5.2cqw, 28px); max-width: 55%; }
-  .hero-copy .members { max-width: 46%; flex-wrap: wrap; }
-  .hero-copy > .muted { max-width: 47%; }
-  .hero .wave { background-size: 93% auto; }
-}
-@container (width < 400px) {
-  .hero-copy h2 { max-width: 100%; }
-  .hero .wave { background-position: right bottom 60px; }
-  .hero-copy .members, .hero-copy > .muted { min-height: 24cqw; align-content: center; }
+  .hero-copy h2 { font-size: clamp(20px, 5.2cqw, 28px); max-width: 100%; }
+  .hero-copy .members { flex-wrap: wrap; max-width: 68%; }
+  .hero .wave { width: 92%; height: 84%; top: 12%; }
 }
 .flow {
   margin: auto;
