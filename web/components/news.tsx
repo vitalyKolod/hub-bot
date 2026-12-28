@@ -8,6 +8,7 @@ import { date, useAction, useData } from '@/lib/data'
 import { api } from '@/lib/api'
 import type { MessageNode, Publication } from '@/lib/announcement'
 import { SkeletonRows } from './page-skeleton'
+import { SectionArt } from './empty-art'
 import { Heading } from './dashboard'
 import { Confirm } from './controls'
 import { PublicationBody } from './publication'
@@ -78,7 +79,13 @@ export function LatestNews() {
   const item = feed.data?.items[0]
   return <section className="card panel latest-news">
     <div className="between"><h2>Последняя новость</h2><Link className="textlink" href="/news">Все новости</Link></div>
-    {item ? <StoryCard latest item={item}/> : feed.isLoading ? <SkeletonRows count={1} news /> : <p className="muted">{feed.error?.message || 'Новостей пока нет'}</p>}
+    {item ? <StoryCard latest item={item}/> : feed.isLoading ? <SkeletonRows count={1} news /> :
+      feed.error ? <p className="muted">{feed.error.message}</p> :
+      <div className="dashboard-empty">
+        <SectionArt kind="news"/>
+        <h3>Новостей пока нет</h3>
+        <p>Здесь появится следующая новость ХАБа.</p>
+      </div>}
   </section>
 }
 

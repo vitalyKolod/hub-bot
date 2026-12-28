@@ -1002,17 +1002,29 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
   display: flex; align-items: center; min-width: 0; gap: 5px; white-space: nowrap; overflow: hidden;
 }
 
-.pack-themes { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.pack-themes > span { flex: none; white-space: nowrap; font-size: 14px; font-weight: 650; }
-.pack-themes .pack-chips { min-width: 0; }
-.pack-themes .pack-chips button { max-width: 100%; padding: 6px 10px; min-height: 32px; }
-.pack-themes .pack-chips button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pack-themes .pack-chips button:not([data-slot]) { color: #a0e8ce; background: #19332c; border-color: #447a68; }
-.pack-themes .pack-chips button svg { width: 14px; height: 14px; color: inherit; }
-.pack-theme-menu[data-slot] { z-index: 100; }
-.pack-theme-menu.library-filter-menu [cmdk-list] { max-height: 230px; }
-@media (max-width: 760px) {
-  .pack-themes .pack-chips button { min-height: 38px; }
+.pack-themes .pack-chips button { overflow-wrap: anywhere; max-width: 100%; }
+.pack-themes .pack-chips .theme-add {
+  color: var(--accent); border: 1px dashed color-mix(in srgb, var(--accent) 45%, transparent); background: transparent; gap: 4px;
+}
+.pack-themes .theme-add svg { color: inherit; }
+.pack-theme-create {
+  display: flex; align-items: center; width: min(230px, 100%); min-height: 34px;
+  background: #101010; border: 1px solid #525252; border-radius: 18px; padding-left: 11px;
+}
+.pack-theme-create:focus-within { border-color: var(--accent); }
+.pack-dialog .pack-theme-create input {
+  min-width: 0; width: 100%; min-height: 0; margin: 0; height: 32px; padding: 0; font-size: 13px;
+  box-shadow: none; outline: none; background: transparent; border: 0;
+}
+.pack-themes .pack-theme-create button {
+  justify-content: center; flex: none; width: 32px; height: 32px; padding: 0; border: 0; background: transparent;
+}
+.pack-theme-create button:first-of-type svg { color: #a0e8ce; }
+.pack-theme-create button:disabled { opacity: .35; }
+.pack-theme-create button:enabled:hover { background: #ffffff10; }
+@media (pointer: coarse) {
+  .pack-dialog .pack-theme-create input { font-size: 16px; }
+  .pack-themes .pack-theme-create button { width: 38px; height: 38px; }
 }
 
 .pack-hover-quality { display: none; }

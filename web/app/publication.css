@@ -159,3 +159,6 @@
   .audience-tabs button {font-size:11px;gap:4px}
   .audience-tabs svg {display:none}
 }
+.latest-news:has(> .dashboard-empty) { align-self: stretch; }
+.latest-news:has(> .dashboard-empty) > .between { margin-bottom: 0; }
+.latest-news .section-art { --glow: var(--accent); width: min(94%, 224px); }

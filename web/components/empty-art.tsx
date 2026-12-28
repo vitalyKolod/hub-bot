@@ -89,3 +89,57 @@ export function FilmArt() {
     </svg>
   )
 }
+
+export function SectionArt({ kind }: { kind: 'news' | 'forum' | 'learning' }) {
+  const hatch = useId()
+  const shade = `url(#${hatch})`
+  const accent = 'var(--glow, var(--accent))'
+  return (
+    <svg aria-hidden="true" className="section-art" viewBox="0 0 280 154" fill="none" stroke="currentColor"
+      strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <Hatching id={hatch}/>
+      <ellipse cx="140" cy="78" rx="137" ry="43" transform="rotate(-14 140 78)" strokeWidth="1" strokeDasharray="1 5"/>
+      <circle cx="7" cy="110" r="3" fill="#171717"/>
+      <circle cx="253" cy="28" r="3" fill="#171717"/>
+      <path d="M37 145 53 135H224L241 145Z" fill={shade} stroke="none"/>
+      {kind === 'news' && <g transform="rotate(-6 140 80)">
+        <path d="M83 47H55v69q0 12 13 12h15" fill="#121212"/>
+        <path d="M61 54H75v61H61z" fill={shade} stroke="none"/>
+        <path d="M68 128q10 0 10-12V22h139v94q0 12-12 12Z" fill="#141414"/>
+        <path d="M91 38h65m-65 9h43" stroke={accent} strokeWidth="4"/>
+        <path d="M91 58h113M91 114h46m11-42h56m-56 14h56m-56 14h56m-56 14h36" strokeWidth="1.2"/>
+        <rect x="91" y="71" width="46" height="31" rx="3" fill={shade}/>
+        <path d="M92 101 109 83l9 9 6-5 12 14Z" stroke={accent} fill="#201a17"/>
+        <circle cx="124" cy="79" r="3" fill={accent} stroke="none"/>
+        <path d="M229 31l11-3m-16-5 8-10m-18 1 1-10" stroke={accent} strokeWidth="2"/>
+      </g>}
+      {kind === 'forum' && <>
+        <g transform="rotate(-8 106 64)">
+          <path d="M57 18h96q12 0 12 12v52q0 12-12 12H94l-25 20V94H57q-12 0-12-12V30q0-12 12-12Z" fill="#121212"/>
+          <path d="M50 52V32q0-9 10-9h29Z" stroke="none" fill={shade}/>
+          <circle cx="76" cy="53" r="7" stroke={accent}/>
+          <path d="M63 73c2-13 24-13 26 0m10-24h45m-45 12h26" stroke={accent} strokeWidth="2.5"/>
+        </g>
+        <g transform="rotate(7 179 89)">
+          <path d="M139 55h79q12 0 12 12v38q0 12-12 12h-9v17l-23-17h-47q-12 0-12-12V67q0-12 12-12Z" fill="#19171c" stroke={accent} strokeWidth="2"/>
+          <path d="M200 60h17q8 0 8 8v14Z" fill={shade} stroke="none"/>
+          {[159,179,199].map(x => <circle key={x} cx={x} cy="86" r="4" fill={accent} stroke="none"/>)}
+        </g>
+      </>}
+      {kind === 'learning' && <>
+        <rect x="59" y="33" width="153" height="93" rx="10" fill="#111"/>
+        <path d="M65 72V45q0-6 7-6h36Z" fill={shade} stroke="none"/>
+        <rect x="73" y="44" width="125" height="66" rx="4" strokeOpacity=".46"/>
+        <path d="M47 126h177l-9 11H57Z" fill="#161616"/>
+        <path d="M119 126h32l-4 4h-24Z" fill={shade}/>
+        <circle cx="131" cy="76" r="21" stroke={accent} strokeWidth="2"/>
+        <path d="M125 66 141 76 125 86Z" fill={accent} stroke={accent}/>
+        <g transform="rotate(12 204 35)">
+          <path d="M178 30v19q25 16 51 0V30" fill="#161616"/>
+          <path d="M163 24 204 8 245 24 204 40Z" fill="#1e1915" stroke={accent} strokeWidth="2"/>
+          <path d="M205 24h34v27m-3 5 3-6 3 6" stroke={accent} strokeWidth="2"/>
+        </g>
+      </>}
+    </svg>
+  )
+}
