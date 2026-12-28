@@ -1,3 +1,4 @@
+import { allowedFormats } from '../../web/lib/request-formats.js'
 import { ContentPack } from '../models/ContentPack.js'
 import { packProducts, safeLink } from '../services/contentLibrary.service.js'
 import { sourceKey } from '../services/requestQueue.js'
@@ -26,12 +27,14 @@ export async function packMatches(urls: string[], admin = false, title = '', exc
     ...(!admin ? { published: true, product: { $in: packProducts.map(p => p.id) } } : {}),
     ...(admin && exclude ? { _id: { $ne: exclude } } : {}),
     $or: clauses,
-  }).select('title links published').lean()
+  }).select('title links published product').lean()
   return rows.flatMap(row => {
     const matches = new Set(sources(row.links))
     const links = urls.filter(url => matches.has(sourceKey(url)))
     const sameTitle = !!(admin && title && row.title === title)
-    return links.length || sameTitle ? [{ id: String(row._id), title: row.title, links, sameTitle, published: row.published }] : []
+    const labels = row.links.map(link => link.label?.trim().toLowerCase())
+    const formats = allowedFormats(row.product ?? '').filter(value => labels.includes(value.toLowerCase()))
+    return links.length || sameTitle ? [{ id: String(row._id), title: row.title, links, formats, sameTitle, published: row.published }] : []
   })
 }
 

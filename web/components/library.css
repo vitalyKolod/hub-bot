@@ -697,3 +697,11 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 @media (max-width: 380px) {
   .library[data-admin=true] [data-layout=grid] .studio-meta { top: auto; bottom: 0; position: static; order: 2; padding: 3px 12px 9px; background: none; }
 }
+
+.request-help { display: inline-grid; place-items: center; vertical-align: middle; color: var(--accent); width: 34px; height: 34px; margin-block: -6px; }
+.request-dialog .request-rules { line-height: 1.55; border-left: 2px solid var(--accent); padding-left: 12px; }
+.request-formats legend { font-size: 14px; font-weight: 600; }
+.request-formats > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+.request-formats small { width: 100%; }
+.request-formats button { min-height: 40px; padding: 6px 12px; font-size: 13px; font-weight: 600; background: #222; border: 1px solid #363636; border-radius: 11px; }
+.request-formats button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); background: #302319; }

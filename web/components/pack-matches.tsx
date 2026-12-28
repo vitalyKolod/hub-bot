@@ -6,7 +6,7 @@ import { useHub } from '@/lib/data'
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { PackDetails, type Library } from './content-library'
 
-type Match = { id: string; title: string; published: boolean; sameTitle: boolean; links: string[] }
+type Match = { formats?: string[]; id: string; title: string; published: boolean; sameTitle: boolean; links: string[] }
 
 export function usePackMatches(links: string[], title?: string, exclude?: string) {
   const { me } = useHub()
