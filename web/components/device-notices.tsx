@@ -1,6 +1,6 @@
 'use client'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { Bell, BellOff, BellRing, CircleCheck, FolderCheck, Headphones } from 'lucide-react'
+import { Bell, BellRing, CircleCheck, FolderCheck, Headphones } from 'lucide-react'
 import { api, HubError } from '@/lib/api'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 import { NoticeCover } from './notice-card'
@@ -158,7 +158,6 @@ export function DeviceNotices({ promptFor }: { promptFor?: number }) {
   </section> : null
   return <section className="notice-device">
     <button role="switch" aria-checked={enabled} onClick={toggle} disabled={busy || !key}>
-      {enabled ? <Bell size={17}/> : <BellOff size={17}/>}
       {busy ? 'Сохраняем…' : 'Уведомления на устройстве'}
       <span aria-hidden />
     </button>

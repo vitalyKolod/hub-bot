@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Bookmark, Check, ChevronDown, Flower2, Link2, Mountain, MousePointer2, Orbit, Pause, Play, RotateCcw, Send, Tags, Video, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Bookmark, Check, ChevronDown, Flower2, Link2, Mountain, MousePointer2, Orbit, Pause, Play, RotateCcw, Send, Tags, Video, X } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import './stories.css'
@@ -41,21 +41,56 @@ function Demo({ scene, paused }: { scene: typeof slides[number]['scene']; paused
   </div>
 }
 
+// Two full cursor demonstrations per slide. A user's own clip sets its own duration.
+const demoDuration = 9600
+
+function DemoProgress({ paused, complete }: { paused: boolean; complete: () => void }) {
+  const bar = useRef<HTMLSpanElement>(null)
+  const elapsed = useRef(0)
+  useEffect(() => {
+    if (paused) return
+    let previous = performance.now()
+    let frame: number
+    function tick(now: number) {
+      elapsed.current += Math.max(0, now - previous)
+      previous = now
+      const progress = Math.min(1, elapsed.current / demoDuration)
+      if (bar.current) bar.current.style.transform = `scaleX(${progress})`
+      if (progress === 1) complete()
+      else frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [paused, complete])
+  return <span ref={bar}/>
+}
+
 export function UpdateStories() {
   const router = useRouter()
   const [index, setIndex] = useState(0)
   const [paused, pause] = useState(() => typeof window !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [direction, setDirection] = useState<'back' | 'next'>('next')
   const [clips, setClips] = useState<Record<number, string>>({})
+  const [hidden, setHidden] = useState(false)
+  const [finished, finish] = useState(false)
+  const [restart, replay] = useState(0)
+  const [holding, hold] = useState(false)
+  const stopped = paused || holding || hidden || finished
+  const videoBar = useRef<HTMLSpanElement>(null)
+  const video = useRef<HTMLVideoElement>(null)
   const [failed, setFailed] = useState(false)
   const urls = useRef(new Set<string>())
   const start = useRef<{x:number;y:number} | null>(null)
   useEffect(() => {
     const active = urls.current
+    const visibility = () => setHidden(document.hidden)
+    visibility()
+    document.addEventListener('visibilitychange', visibility)
     const motion = matchMedia('(prefers-reduced-motion: reduce)')
     const changeMotion = () => pause(motion.matches)
     motion.addEventListener('change', changeMotion)
     return () => {
+      document.removeEventListener('visibilitychange', visibility)
       motion.removeEventListener('change', changeMotion)
       active.forEach(url => URL.revokeObjectURL(url))
       active.clear()
@@ -64,17 +99,30 @@ export function UpdateStories() {
   const slide = slides[index]
   const last = index === slides.length - 1
   const clip = clips[index]
-  function move(to: number) {
+  useEffect(() => {
+    if (!clip || !video.current) return
+    if (hidden) video.current.pause()
+  }, [hidden, clip])
+  const move = useCallback((to: number) => {
     if (to < 0 || to >= slides.length) return
+    finish(false)
+    hold(false)
+    if (to === index) replay(n => n + 1)
     setFailed(false)
     setDirection(to > index ? 'next' : 'back')
     setIndex(to)
-  }
+  }, [index])
+  const complete = useCallback(() => {
+    if (last) finish(true)
+    else move(index + 1)
+  }, [last, index, move])
   function changeClip(file?: File) {
     if (clip) { URL.revokeObjectURL(clip); urls.current.delete(clip) }
     const next = file ? URL.createObjectURL(file) : ''
     if (next) urls.current.add(next)
     setFailed(false)
+    finish(false)
+    pause(false)
     setClips(old => ({ ...old, [index]: next }))
   }
   return <Dialog open onOpenChange={open => { if (!open) router.replace('/news') }}>
@@ -87,29 +135,44 @@ export function UpdateStories() {
       }}>
       <div className="story-progress">
         {slides.map(({scene,title}, i) => <button key={scene} aria-label={title} aria-current={index === i ? 'step' : undefined}
-          data-past={i < index} onClick={() => move(i)}/>)}
+          data-past={i < index} onClick={() => move(i)}>
+          {i === index && (clip ? <span key={clip} ref={videoBar}/> :
+            <DemoProgress key={restart} paused={stopped} complete={complete}/>)}
+        </button>)}
       </div>
       <header>
         <span>Что нового в ХАБе</span>
         <span>{index + 1} / {slides.length}</span>
         <DialogClose aria-label="Закрыть"><X size={19}/></DialogClose>
       </header>
-      <div className="story-swipe" key={slide.scene} data-direction={direction} onTouchStart={e => {
-        const t = e.touches[0]
-        start.current = e.touches.length === 1 ? {x:t.clientX,y:t.clientY} : null
-      }} onTouchCancel={() => { start.current = null }} onTouchEnd={e => {
-        if (!start.current) return
-        const dx = e.changedTouches[0].clientX - start.current.x
-        const dy = e.changedTouches[0].clientY - start.current.y
-        start.current = null
-        if (Math.abs(dx) > Math.max(42, Math.abs(dy)*1.4)) move(index + (dx < 0 ? 1 : -1))
-      }}>
+      <div className="story-swipe" key={slide.scene + restart} data-direction={direction}
+        onPointerDown={e => {
+          if (!e.isPrimary || e.button !== 0 || (e.target as Element).closest('button, video[controls]')) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          start.current = { x: e.clientX, y: e.clientY }
+          hold(true)
+        }}
+        onLostPointerCapture={() => { start.current = null; hold(false) }}
+        onPointerUp={e => {
+          if (!start.current || !e.isPrimary) return
+          const dx = e.clientX - start.current.x
+          const dy = e.clientY - start.current.y
+          start.current = null
+          hold(false)
+          if (Math.abs(dx) > Math.max(38, Math.abs(dy) * 1.4)) move(index + (dx < 0 ? 1 : -1))
+        }}>
         <div className="story-frame">
           {clip ? failed ? <p role="alert">Видео не открылось. Попробуй MP4.</p> :
-            <video src={clip} controls playsInline muted autoPlay={!paused} loop onError={() => setFailed(true)}/> :
-            <><Demo scene={slide.scene} paused={paused}/>
-              <button className="story-pause" aria-label={paused ? 'Продолжить показ' : 'Пауза'} onClick={() => pause(!paused)}>
-                {paused ? <Play size={15}/> : <Pause size={15}/>}
+            <video key={clip} ref={video} src={clip} controls playsInline muted autoPlay={!paused && !hidden}
+              onTimeUpdate={e => {
+                const { duration, currentTime } = e.currentTarget
+                if (videoBar.current && duration > 0) videoBar.current.style.transform = `scaleX(${currentTime / duration})`
+              }}
+              onEnded={complete} onError={() => setFailed(true)}/> :
+            <><Demo scene={slide.scene} paused={stopped}/>
+              <button className="story-pause" aria-label={finished ? 'Повторить' : paused ? 'Продолжить показ' : 'Пауза'}
+                onClick={() => finished ? move(index) : pause(!paused)}>
+                {finished ? <RotateCcw size={15}/> : paused ? <Play size={15}/> : <Pause size={15}/>}
               </button></>}
         </div>
         <div aria-live="polite" className="story-copy">
@@ -118,14 +181,14 @@ export function UpdateStories() {
         </div>
       </div>
       <footer>
-        <button aria-label="Назад" disabled={!index} onClick={() => move(index-1)}><ArrowLeft size={19}/></button>
+        {index > 0 && <button className="secondary-button" onClick={() => move(index-1)}>Назад</button>}
         <button className="accent-button" onClick={() => last ? router.push('/library') : move(index+1)}>
-          {last ? 'Открыть библиотеку' : 'Дальше'}<ArrowRight size={17}/>
+          {last ? 'Открыть библиотеку' : 'Вперёд'}
         </button>
       </footer>
       <div className="story-preview-tools">
         <label><Video size={15}/>{clip ? 'Заменить видео' : 'Примерить своё видео'}
-          <input type="file" className="sr-only" accept="video/*" onChange={e => {
+          <input type="file" className="sr-only" accept="video/*" onClick={() => { pause(true); video.current?.pause() }} onChange={e => {
             const file = e.target.files?.[0]
             if (file) changeClip(file)
             e.target.value = ''

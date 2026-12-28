@@ -10,14 +10,17 @@
   display:flex; align-items:center; justify-content:center; gap:8px;
 }
 .story-progress { gap:5px; }
-.story-progress button { height:26px; flex:1; }
+.story-progress button { position:relative; height:26px; flex:1; }
 .story-progress button::before { content:''; display:block; height:3px; border-radius:4px; background:#393939; }
-.story-progress button[data-past=true]::before { background:#eee; }
-.story-progress button[aria-current]::before { background:var(--accent); }
+.story-progress button[data-past=true]::before { background:#fff; }
+.story-progress button span {
+  position:absolute; inset:calc(50% - 1.5px) 0 auto; height:3px; border-radius:4px;
+  transform-origin:left; transform:scaleX(0); background:#fff;
+}
 .update-stories header { margin:0 -6px 12px 0; font-size:12px; font-weight:600; color:#aaa; font-variant-numeric:tabular-nums; }
 .update-stories header span:first-child { margin-right:auto; font:400 14px Days,sans-serif; color:white; }
 .update-stories header button { width:36px; height:36px; color:white; }
-.story-swipe { touch-action:pan-y pinch-zoom; }
+.story-swipe { touch-action:pan-y pinch-zoom; user-select:none; }
 .story-frame {
   position:relative; isolation:isolate; display:grid; place-items:center;
   height:clamp(205px,min(69vw,35dvh),300px); border-radius:17px; overflow:hidden;
@@ -31,14 +34,14 @@
 .story-copy p[data-slot] { font-size:14px; color:#c2c2c5; line-height:1.55; text-wrap:pretty; }
 .story-copy b { color:#fff; font-weight:650; }
 .update-stories footer button { min-height:46px; }
-.update-stories footer button:first-child { width:52px; border-radius:14px; background:#232323; border:1px solid #383838; }
+.update-stories footer .secondary-button { min-width:30%; border-radius:14px; background:#232323; border:1px solid #383838; }
 .update-stories footer button:disabled { opacity:.38; cursor:default; }
 .update-stories footer .accent-button { flex:1; }
 .story-preview-tools { color:#aaa; font-size:12px; gap:16px; flex-wrap:wrap; margin-top:5px; }
 .story-preview-tools :is(label,button) { cursor:pointer; min-height:36px; }
 .story-preview-tools :is(label,button):is(:hover,:focus-within) { color:white; text-decoration:underline; }
 .story-demo {
-  position:absolute; inset:0; display:grid; place-items:center; container-type:size;
+  pointer-events:none; position:absolute; inset:0; display:grid; place-items:center; container-type:size;
   background:radial-gradient(ellipse at 32% 80%,#923d1a70,transparent 70%),radial-gradient(ellipse at 90% 15%,#432f685c,transparent 70%),#110f12;
 }
 .story-demo::before {

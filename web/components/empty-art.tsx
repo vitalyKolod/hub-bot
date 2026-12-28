@@ -155,3 +155,22 @@ export function SectionArt({ kind }: { kind: 'news' | 'forum' | 'learning' }) {
     </svg>
   )
 }
+
+export function InboxArt() {
+  const hatch = useId()
+  return <svg aria-hidden="true" viewBox="0 0 220 124" fill="none" stroke="currentColor"
+    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <Hatching id={hatch}/>
+    <ellipse cx="110" cy="63" rx="108" ry="33" transform="rotate(-14 110 63)" strokeDasharray="1 5" strokeWidth="1"/>
+    <circle cx="6" cy="89" r="3" fill="#171717"/>
+    <path d="M37 118 53 108H169L185 118Z" fill={`url(#${hatch})`} stroke="none"/>
+    <path d="M48 51 109 10 172 51v55H48Z" fill="#111"/>
+    <rect x="65" y="21" width="90" height="74" rx="7" fill="#1e1e1e"/>
+    <path d="M82 38h38m-38 10h56m-56 10h29" stroke="#aaa" strokeWidth="2"/>
+    <path d="M48 51 110 86 172 51v47q0 8-8 8H56q-8 0-8-8Z" fill="#171717"/>
+    <path d="M49 103 93 77m34 0 44 26"/>
+    <path d="M54 62v30L79 77Z" fill={`url(#${hatch})`} stroke="none"/>
+    <circle cx="164" cy="29" r="21" fill="#171717" stroke="var(--accent)" strokeWidth="2"/>
+    <path d="m154 29 7 7 13-14" stroke="var(--accent)" strokeWidth="3"/>
+  </svg>
+}
