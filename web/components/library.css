@@ -328,7 +328,11 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 .pack-controls .pack-default-links label { font-size: 12px; color: #ccc; }
 .sample-card .pack-links { display: flex; justify-content: space-between; }
 .sample-card .pack-links a { flex: initial; margin: 0; min-height: 32px; display: inline-flex; align-items: center; }
-.pack-links [data-download=true] { margin-left: auto; }
+.pack-file-menu[data-slot] {
+  display: grid; gap: 5px; padding: 6px; background: #191919; border-radius: 14px; z-index: 220;
+  max-height: var(--radix-popover-content-available-height); overflow-y: auto;
+}
+.pack-file-menu .secondary-button { white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
 .pack-editor .pack-saving:disabled { grid-column: 1/-1; width: 100%; opacity: 1; cursor: progress; }
 .pack-editor .pack-saving svg { display: block; }
 

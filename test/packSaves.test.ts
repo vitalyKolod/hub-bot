@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { packSaves } from '../src/api/packSaves.js'
 import { WebError } from '../src/api/client.js'
-import { orderedLinks } from '../web/lib/pack-links.js'
+import { orderedLinks, packDetailLinks } from '../web/lib/pack-links.js'
 
 test('one save per ID, scoped by admin, with a persistent final result', async () => {
   const jobs = packSaves()
@@ -37,4 +37,13 @@ test('quick saves finish without a status request, slow ones remain available', 
   slow.resolve({id:'later'})
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(jobs.status(1,'slow'), {id:'later'})
+})
+
+test('pack details prefer the shared download but retain individual files when it is missing', () => {
+  const source = { label: 'Источник', url: 'https://example.com' }
+  const main = { label: 'Скачать', url: 'https://disk.yandex.ru' }
+  const files = ['FullHD', '4K'].map(label => ({ label: 'Скачать ' + label + ' (Telegram)', url: '/api/library/' + label }))
+  assert.deepEqual(packDetailLinks([...files, source, main]), { source, files: [main] })
+  assert.deepEqual(packDetailLinks([source, ...files]), { source, files })
+  assert.deepEqual(packDetailLinks([source]), { source, files: [] })
 })
