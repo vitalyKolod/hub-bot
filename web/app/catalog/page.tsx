@@ -15,6 +15,7 @@ export default function Catalog() {
   const [q, query] = useState(''),
     [filter, set] = useState('all')
   if (products.isLoading) return <PageSkeleton />
+  const term = q.toLowerCase().replace(/\s/g, '')
   const items = products.data?.map(p => {
     const sub = team?.subscriptions.find(s => s.productId === p.id)
     return { p, sub, rub: catalogPrice(p, sub).rub }
@@ -26,14 +27,14 @@ export default function Catalog() {
         .join(' ')
         .toLowerCase()
         .replace(/\s/g, '')
-        .includes(q.toLowerCase().replace(/\s/g, ''))
+        .includes(term)
     )
   }).sort((a, b) => (b.rub ?? -1) - (a.rub ?? -1))
   return (
     <main className="page">
       <Heading title="Каталог" />
       <div className="filters catalog-tools">
-        <SearchBox label="Найти продукт" change={query} value={q} />
+        <SearchBox delay={0} label="Найти продукт" change={query} value={q} />
         <Choice
           value={filter}
           change={set}

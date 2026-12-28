@@ -834,12 +834,6 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
 .library-view-tools { margin-left: auto; padding-block: 5px; }
 .library-track .hub-choice { width: auto; min-height: 44px; white-space: nowrap; padding-inline: 12px; }
 .library-track .textlink { font-size: 13px; min-height: 44px; }
-.library-product[data-active=true] .hub-choice,
-.library-category[data-active=true] .hub-choice,
-.library-options[data-product=true] .hub-choice:first-child,
-.library-options[data-category=true] .hub-choice:nth-child(2) {
-  color: var(--accent); border-color: color-mix(in srgb,var(--accent) 45%,transparent);
-}
 .library-request-short { display: none; }
 .library-request-full,.library-request-short { font-weight: inherit; }
 @container library (width >= 1020px) {

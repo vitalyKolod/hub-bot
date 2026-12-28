@@ -268,8 +268,10 @@ function AuthenticatedShell({ children }: { children: React.ReactNode }) {
     queryFn: async () => {
       try {
         const profile = api<User>('/api/me')
-        // Start the home data alongside the profile. Cabinet shares the in-flight query.
-        if (path === '/' && !client.getQueryData(['/api/me'])) {
+        // Share in-flight requests with Cabinet on direct entry.
+        const catalog = path === '/catalog' || path.startsWith('/catalog/') || path === '/subscriptions'
+        if ((catalog || ['/', '/library', '/cart', '/teams'].includes(path)) && !client.getQueryData(['/api/me'])) {
+          if (catalog) void client.prefetchQuery({ ...productQuery, retry: false })
           void client.prefetchQuery({
             queryKey: ['/api/teams'], queryFn: () => api<Team[]>('/api/teams'), retry: false, staleTime: 3000,
           })
@@ -329,14 +331,14 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
       const path = '/api/news?limit=1'
       void client.prefetchQuery({ queryKey: [path], queryFn: () => api(path), staleTime: 3000 })
     }
-    if (crm || pathname === '/news') return
-    if (pathname !== '/') {
+    if (pathname === '/catalog' || pathname.startsWith('/catalog/') || pathname === '/subscriptions') {
       void client.prefetchQuery(productQuery)
       return
     }
+    if (pathname !== '/') return
     const timer = window.setTimeout(() => void client.prefetchQuery(productQuery), 1200)
     return () => clearTimeout(timer)
-  }, [client, crm, pathname])
+  }, [client, pathname])
   const [id, select] = useState(''),
     [menu, setMenu] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
