@@ -854,6 +854,12 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
     padding-block: 8px; border-bottom: 1px solid var(--line);
   }
   .library[data-admin] .library-navigation { border: 0; }
+  .library[data-admin] .library-navigation:has(> .library-category) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  }
+  .library-navigation > .library-category .hub-choice {
+    width: 150px; min-height: 44px; padding-inline: 8px; gap: 4px; font-size: 13px;
+  }
   .library[data-admin] .library-track .library-tabs button { min-height: 48px; }
   .library[data-admin] .pack-tile { scroll-margin-top: calc(186px + env(safe-area-inset-top)); }
 }
@@ -902,6 +908,7 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
 }
 @media (max-width: 519px) {
   .library-category { flex-basis: 44px; }
+  .library-navigation > .library-category .hub-choice { width: 44px; }
   .library-category .library-value,.library-category .hub-choice > svg { display: none; }
   .library[data-admin] .library-category .hub-choice { justify-content: center; }
 }
