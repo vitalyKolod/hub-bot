@@ -686,7 +686,7 @@ export type LibraryControls = {
   products: Record<string, string>
   product: string
   choose: (value: string) => void
-  filters?: ReactNode
+  filters?: (sort: ReactNode) => ReactNode
   secondary: ReactNode
   selected: boolean
   clear: () => void
@@ -709,8 +709,7 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
   const fields = controls && <div className="pack-filters catalog-filters">
     {controls.filters ? <LibraryTrack view={view} filters>
       {controls.search}
-      {controls.filters}
-      {compact && <>{sort}{layout}</>}
+      {controls.filters(compact && sort)}
     </LibraryTrack> : <div className="pack-search">
       {controls.search}
       {compact && <>
@@ -730,7 +729,7 @@ function LibraryToolbar({ tabs, layout, compact, view, controls }: {
         {!compact && sort}
         {panel}
         {!controls.filters && (product !== 'all' || controls.selected) && <button className="textlink" onClick={controls.clear}>Сбросить</button>}
-        {!compact && layout}
+        {(!compact || controls.filters) && layout}
       </div>}
     </LibraryNavigation>
     {!compact && fields}
@@ -998,7 +997,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   if (admin && popular && view !== 'draft') items.sort((a,b) => b.saves - a.saves)
   const visibleItems = admin ? items.slice(0, limit) : items
   const clearFilters = () => { choose('all'); filter('all'); setTheme('all'); setQuality('all') }
-  const filters = <LibraryFilters themes={data.themes ?? libraryThemes} categories={data.categories} products={products}
+  const filters = (sort: ReactNode) => <LibraryFilters sort={sort} themes={data.themes ?? libraryThemes} categories={data.categories} products={products}
     qualities={packQualities(data.products.flatMap(p => allowedFormats(p.id)))}
     product={[product, choose]} category={[category, filter]} theme={[theme, setTheme]} quality={[quality, setQuality]}/>
   const sortMenu = !recent && view !== 'draft' && (compact ? <Choice label="Сортировка паков" value={popular ? 'popular' : 'new'}

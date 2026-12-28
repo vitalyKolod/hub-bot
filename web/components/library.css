@@ -995,7 +995,9 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
   font-size: 13px;
   padding-inline: 10px;
 }
-.library-filter-track .pack-layout button { height: 100%; }
+@media (max-width: 760px) {
+  .library-view-tools .pack-layout button { width: 40px; height: 38px; }
+}
 .library-filter-track [data-slot=select-value] {
   display: flex; align-items: center; min-width: 0; gap: 5px; white-space: nowrap; overflow: hidden;
 }

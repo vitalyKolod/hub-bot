@@ -22,7 +22,8 @@ function normalize(text: string) {
   return themeKey(text).replace(/\s/g, '').replace(/к/g, 'k')
 }
 
-export function LibraryFilters({ themes, categories, products, qualities, theme, category, product, quality }: {
+export function LibraryFilters({ sort, themes, categories, products, qualities, theme, category, product, quality }: {
+  sort: ReactNode
   themes: string[]; categories: string[]; products: Record<string,string>; qualities: string[]
   theme: Selection; category: Selection; product: Selection; quality: Selection
 }) {
@@ -34,6 +35,7 @@ export function LibraryFilters({ themes, categories, products, qualities, theme,
   return <>
     <FilterMenu allLabel="Все темы" searchLabel="Поиск по темам" fields={[{ label: 'Тематика', icon: <Tags/>, optionIcon: packThemeIcon, options: names(themes), value: theme[0], change: theme[1] }]}/>
     <FilterMenu allLabel="Все подписки" searchLabel="Поиск по подпискам" fields={[{ label: 'Подписка', icon: <Layers/>, optionIcon: packProductIcon, options: products, value: product[0], change: product[1] }]}/>
+    {sort}
     <FilterMenu fields={extra}/>
   </>
 }
