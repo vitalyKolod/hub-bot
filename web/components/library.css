@@ -988,14 +988,16 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
 .library-filter-track .searchbox input { min-width: 0; }
 .library-filter-track .hub-choice,
 .library-filter-track .library-sort-menu .hub-choice {
-  width: auto;
+  width: 156px;
   max-width: 210px;
   height: 100%;
   gap: 6px;
   font-size: 13px;
   padding-inline: 10px;
 }
-.library-filter-track .pack-layout button { height: 100%; }
+@media (max-width: 760px) {
+  .library-view-tools .pack-layout button { width: 40px; height: 38px; }
+}
 .library-filter-track [data-slot=select-value] {
   display: flex; align-items: center; min-width: 0; gap: 5px; white-space: nowrap; overflow: hidden;
 }
@@ -1015,16 +1017,30 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
     overflow: hidden; text-overflow: ellipsis;
   }
 }
-.library-funnel,.library-applied {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  min-height: 44px; padding: 0 13px; white-space: nowrap; font-size: 13px; font-weight: 600;
+.library-filter-slot {
+  display: flex; width: 154px; min-height: 44px;
   background: #191919; border: 1px solid #393939; border-radius: 14px;
 }
-.library-funnel:is([data-active=true],[data-state=open]),.library-applied svg:last-child { color: var(--accent); }
+.library-filter-slot[data-filter=product] { width: 190px; }
+.library-filter-slot[data-filter=extra] { width: 180px; }
+.library-funnel {
+  display: flex; flex: 1; min-width: 0; align-items: center; gap: 7px;
+  padding: 0 13px; white-space: nowrap; font-size: 13px; font-weight: 600; border-radius: inherit;
+}
+.library-funnel:is([data-active=true],[data-state=open]),.library-extra-clear { color: var(--accent); }
 .library-funnel > svg { width: 16px; height: 16px; flex: none; }
-.library-funnel > svg:last-child { width: 14px; opacity: .65; }
-.library-funnel span,.library-applied span { overflow: hidden; text-overflow: ellipsis; max-width: 152px; }
-.library-funnel .product-icon,.library-applied .product-icon,.library-filter-menu .product-icon { width: 18px; height: 18px; border-radius: 5px; }
+.library-funnel > svg:last-child { width: 14px; opacity: .65; margin-left: auto; }
+.library-funnel span { overflow: hidden; text-overflow: ellipsis; }
+.library-funnel .product-icon,.library-filter-menu .product-icon { flex: none; width: 18px; height: 18px; border-radius: 5px; }
+.library-filter-slot[data-filter=product] .library-funnel > svg:first-child { width: 18px; }
+.library-filter-slot[data-filter=extra] .library-funnel { justify-content: center; }
+.library-filter-slot[data-filter=extra] .library-funnel[data-active=true] { justify-content: flex-start; padding-right: 0; }
+.library-extra-clear { display: grid; place-items: center; flex: 0 0 40px; border-radius: inherit; }
+@media (max-width: 760px) {
+  .library-filter-slot[data-filter=theme] { width: 136px; }
+  .library-filter-slot[data-filter=product] { width: 174px; }
+  .library-funnel { padding-inline: 10px; }
+}
 .library-filter-menu[data-slot] {
   width: min(335px,calc(100vw - 20px)); padding: 0; overflow: hidden;
   color: #eee; background: #191919; border: 1px solid #393939; border-radius: 16px;
