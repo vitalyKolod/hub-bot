@@ -1,3 +1,4 @@
+import { libraryThemes, mergeThemes, validTheme } from '../../web/lib/library-themes.js'
 import { allowedFormats, packAvailability } from '../../web/lib/request-formats.js'
 import { TeamModel } from '../models/Team.js'
 import { completeRequests } from '../services/requestQueue.js'
@@ -168,6 +169,10 @@ export function libraryRoutes(telegram: Api) {
           (topic && !group?.topics.some(t => t.name === topic))) throw new WebError('Проверь название, группу и тему')
       if (!Array.isArray(categories) || (!draft && !categories.length) || categories.length !== new Set(categories).size ||
           !categories.every(c => packCategories.includes(c))) throw new WebError('Проверь категории')
+      if (body.themes !== undefined && (!Array.isArray(body.themes) || !body.themes.every(validTheme)))
+        throw new WebError('Проверь тематики')
+      const themes = body.themes === undefined ? previous?.themes :
+        mergeThemes(body.themes, await ContentPack.distinct('themes'))
       if (!Array.isArray(links) || (!draft && !links.length) || links.length > 8 ||
           !links.every(l => typeof l?.label === 'string' && l.label.length <= 60 &&
             typeof l.url === 'string' && l.url.length <= 2048 && (draft || (l.label.trim() && safeLink(l.url)))) ||
@@ -203,7 +208,7 @@ export function libraryRoutes(telegram: Api) {
         }
         if (webOnly && !diskPreview) throw new WebError('Добавь обложку')
         const replaced = !!(bytes || prepared)
-        const fields = { formats, unavailable, publicationKeys: keys, product, topic, title: title.trim(), categories, mime, preview, diskPreview, draft, manual: true,
+        const fields = { formats, unavailable, publicationKeys: keys, product, topic, title: title.trim(), categories, themes, mime, preview, diskPreview, draft, manual: true,
           published: !draft && (!previous || previous.draft || previous.published),
           links: links.map(({ label, url }: { label: string; url: string }) => ({ label: label.trim(), url: url.trim() })) }
         let id
@@ -264,6 +269,11 @@ export function libraryRoutes(telegram: Api) {
       if (paged) {
         if (selected && selected !== 'all') terms.push({ $match: { product: selected } })
         if (category && category !== 'all') terms.push({ $match: { categories: category } })
+        const theme = params.get('theme')
+        if (theme && theme !== 'all') {
+          if (!validTheme(theme)) throw new WebError('Проверь тематику')
+          terms.push({ $match: { themes: theme } })
+        }
         if (params.get('saved') === 'true') terms.push({ $match: { _id: { $in: saved } } })
       }
       if (recent) terms.push(
@@ -302,20 +312,22 @@ export function libraryRoutes(telegram: Api) {
       )
       else if (query && !recent) terms.push({ $sort: { createdAt: -1, _id: -1 } })
       if (paged && (popular || query)) terms.push({ $skip: page * limit }, { $limit: limit + 1 })
-      const [rows, total, favoriteCount, visible] = await Promise.all([
+      const [rows, total, favoriteCount, visible, customThemes] = await Promise.all([
         ContentPack.aggregate<InstanceType<typeof ContentPack> & { saves?: number; locked?: boolean; qualityLabels?: string[] }>(terms),
         paged && !page ? ContentPack.countDocuments(filter) : undefined,
         paged && !page ? saved.length ? ContentPack.countDocuments({ ...filter, _id: { $in: saved } }) : 0 : undefined,
         admin ? libraryVisible() : undefined,
+        admin || !page ? ContentPack.distinct('themes', filter) : [],
       ])
       const more = paged && rows.length > limit
       if (more) rows.pop()
       const counts = popular ? undefined : await saveCounts(rows.filter(p => !p.draft).map(p => String(p._id)))
-      return ok({ visible, total, favoriteCount, more, products, topics, requestDomains, groups: admin ? groups : undefined, categories: packCategories, packs: rows.map(pack => ({
+      const themes = mergeThemes([...libraryThemes, ...customThemes.sort((a,b) => a.localeCompare(b, 'ru'))])
+      return ok({ visible, total, favoriteCount, more, products, themes, topics, requestDomains, groups: admin ? groups : undefined, categories: packCategories, packs: rows.map(pack => ({
         ...packAvailability({ ...pack, links: pack.qualityLabels?.map(label => ({ label })) ?? pack.links }), id: String(pack._id), title: pack.title || '', product: pack.product || '', mime: pack.mime || '',
         topic: pack.topic ?? (pack.categories.includes('Photoshop') ? 'Шаблоны PSD' : 'Футажи'),
         draft: !!pack.draft, poster: !!pack.diskPreview, mediaKey: String(pack.diskPreview ?? pack.preview ?? (pack.telegramRevision || 0)),
-        categories: pack.categories.filter(c => packCategories.includes(c)), links: admin ? pack.links : pack.links.map((link, index) =>
+        themes: pack.themes ?? [], categories: pack.categories.filter(c => packCategories.includes(c)), links: admin ? pack.links : pack.links.map((link, index) =>
           /^(источник|source)$/i.test(link.label?.trim() ?? '') ? link : {
             label: link.label, url: `/api/library/${pack._id}/download?index=${index}&version=${pack.updatedAt.getTime()}&teamId=${teamId}`,
           }), locked: !!pack.locked, published: pack.published,

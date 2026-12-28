@@ -11,6 +11,7 @@ const pack = new mongoose.Schema({
   sending: Boolean,
   manual: Boolean,
   title: { type: String, maxlength: 100 },
+  themes: { type: [String], default: undefined },
   categories: { type: [String], required: true },
   links: [{ _id: false, label: String, url: String }],
   telegramKey: { type: String, unique: true, sparse: true },

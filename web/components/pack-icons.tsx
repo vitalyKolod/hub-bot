@@ -1,5 +1,5 @@
 import {
-  Camera, Boxes, Clock, Flag, GalleryHorizontal, Palette, Repeat, Scissors, Captions, Clapperboard, Film, Folder, Image, Images,
+  Mountain, TreePine, Snowflake, Wine, PartyPopper, Tags, Camera, Boxes, Clock, Flag, GalleryHorizontal, Palette, Repeat, Scissors, Captions, Clapperboard, Film, Folder, Image, Images,
   Layers3, LayoutGrid, PanelsTopLeft, Timer, Type, Video, WandSparkles,
 } from 'lucide-react'
 import { ProductLogo } from './subscription-card'
@@ -23,5 +23,15 @@ export function packCategoryIcon(name: string) {
 
 export function packTopicIcon(name: string) {
   const Icon = /psd|photoshop/i.test(name) ? Images : /футаж/i.test(name) ? Clapperboard : Folder
+  return <Icon aria-hidden size={16}/>
+}
+
+const themes: Record<string, typeof Film> = {
+  'Природа': Mountain, 'Рождество': TreePine, 'Зима': Snowflake,
+  'Причастие': Wine, 'Весёлые': PartyPopper,
+}
+
+export function packThemeIcon(name: string) {
+  const Icon = Object.hasOwn(themes, name) ? themes[name] : Tags
   return <Icon aria-hidden size={16}/>
 }

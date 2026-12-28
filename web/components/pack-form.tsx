@@ -1,3 +1,4 @@
+import { libraryThemes, mergeThemes, validTheme } from '@/lib/library-themes'
 import { allowedFormats } from '@/lib/request-formats'
 import { PackFormats, RequestSummary } from './request-controls'
 import type { RequestItem } from './library-requests'
@@ -7,7 +8,7 @@ import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-quer
 import { Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
 import { api, HubError } from '@/lib/api'
 import { post } from '@/lib/data'
-import { packProductIcon, packCategoryIcon } from './pack-icons'
+import { packProductIcon, packCategoryIcon, packThemeIcon } from './pack-icons'
 import { Choice, Confirm } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
 import { Input } from './ui/input'
@@ -110,7 +111,7 @@ function publishDraft(pack: Pack, data: Library) {
   const group = data.groups.find(g => g.product === pack.product)
   const topic = group?.topics.some(t => t.name === pack.topic) ? pack.topic : ''
   return savePack(base + '/' + pack.id + '/edit', {
-    title: pack.title, product: pack.product, categories: pack.categories, links: pack.links,
+    title: pack.title, product: pack.product, categories: pack.categories, themes: pack.themes, links: pack.links,
     topic, version: pack.version, webOnly: true,
   })
 }
@@ -180,11 +181,43 @@ export function PackForm(props: Props) {
   </Dialog>
 }
 
+function ThemePicker({ options, value, change }: {
+  options: string[]; value: string[]; change: (names: string[]) => void
+}) {
+  const [draft, setDraft] = useState<string>()
+  const choices = mergeThemes([...options, ...value])
+  function add() {
+    if (!validTheme(draft)) return
+    change(mergeThemes([...value, draft], choices))
+    setDraft(undefined)
+  }
+  return <fieldset className="pack-categories pack-themes">
+    <legend>Тематика</legend>
+    <div className="pack-chips">
+      {choices.map(name => <button type="button" key={name} aria-pressed={value.includes(name)}
+        onClick={() => change(value.includes(name) ? value.filter(t => t !== name) : [...value, name])}>
+        {packThemeIcon(name)}{name}
+      </button>)}
+      {draft === undefined && <button type="button" onClick={() => setDraft('')}><Plus/>Новая тематика</button>}
+    </div>
+    {draft !== undefined && <div className="pack-theme-create">
+      <Input autoFocus aria-label="Название тематики" placeholder="Название тематики" maxLength={40}
+        value={draft} onChange={event => setDraft(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter') { event.preventDefault(); add() }
+        }}/>
+      <button type="button" className="textlink" disabled={!validTheme(draft)} onClick={add}>Добавить</button>
+      <button type="button" aria-label="Отменить создание тематики" onClick={() => setDraft(undefined)}><X size={16}/></button>
+    </div>}
+  </fieldset>
+}
+
 function Editor({ data, pack, done, lock, close, previewUrl, source, request }: Props & { lock: (busy: boolean) => void; close: () => void }) {
   const [original] = useState(pack)
   const [quality, setQuality] = useState({formats: pack?.formats ?? [], unavailable: pack?.unavailable ?? []})
   const [title, name] = useState(pack?.title ?? '')
   const [product, choose] = useState(pack?.product ?? source?.product ?? '')
+  const [themes, setThemes] = useState(pack?.themes ?? [])
   const [tags, setTags] = useState(pack?.categories ?? (source?.topic === 'Шаблоны PSD' ? ['Photoshop'] : []))
   const [links, set] = useState<PackLink[]>(() => orderedLinks(pack?.links ?? (source ? [{label: 'Источник', url: source.url}] : []), true))
   const [file, pick] = useState<File>()
@@ -230,7 +263,7 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
       if (action === 'discard' && original) return post(base + '/' + original.id + '/discard', { version: original.version })
       const path = original ? base + '/' + original.id + '/edit' : base
       const fields = {
-        ...quality, title, product, topic, categories: tags, links: action === 'save' && !editing ? links.filter(l => l.url || (l.label && !['Источник','Скачать'].includes(l.label))) : used,
+        ...quality, title, product, topic, categories: tags, themes, links: action === 'save' && !editing ? links.filter(l => l.url || (l.label && !['Источник','Скачать'].includes(l.label))) : used,
         webOnly: action === 'web', version: original?.version,
       }
       if (!file) return savePack(path, fields, update)
@@ -278,6 +311,7 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
         <label data-needed={!!errors.title}>Название<Input aria-invalid={!!errors.title} value={title} onChange={e => name(e.target.value)} placeholder="Название пака" maxLength={100}/></label>
         <fieldset className="pack-categories"><legend data-needed={!!errors.tags}>Категории</legend><div className="pack-chips">{categoryOrder(data.categories).map(tag =>
           <button key={tag} aria-pressed={tags.includes(tag)} onClick={() => setTags(tags.includes(tag) ? tags.filter(t => t !== tag) : [...tags,tag])}>{packCategoryIcon(tag)}{tag}</button>)}</div></fieldset>
+        <ThemePicker options={data.themes ?? libraryThemes} value={themes} change={setThemes}/>
         <PackFormats request={request} product={product} value={quality} change={setQuality}/>
         <fieldset><legend data-needed={!!errors.links}>Ссылки</legend>
           <div className="pack-default-links">{links.slice(0,2).map((link,i) =>
