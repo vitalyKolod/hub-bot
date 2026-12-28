@@ -1,7 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Image from 'next/image'
-import { ArrowDown, ArrowUp, Eye, ImagePlus, Megaphone, Monitor, PencilLine, Plus, Smartphone, SquareMousePointer, Trash2, Type, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, ImagePlus, FileText, Megaphone, Monitor, PencilLine, Plus, Smartphone, SquareMousePointer, Trash2, Type, X } from 'lucide-react'
 import { AudiencePicker, describeAudience } from './audience'
 import { useAction, useData } from '@/lib/data'
 import { FlowButton } from './flow'
@@ -111,7 +111,7 @@ function Composer({ close, news, draft }: EditorProps & { close: () => void }) {
     onPointerDownOutside={e=>{e.preventDefault();leave()}}
     onEscapeKeyDown={e=>{e.preventDefault();if(!document.querySelector('.letter-context'))leave()}}>
     <div className="letter-head">
-      <DialogTitle>{draft?'Редактировать новость':news?'Новая новость':'Рассылка'}</DialogTitle>
+      <DialogTitle>{draft?'Редактировать новость':news?'Новая статья':'Рассылка'}</DialogTitle>
       <button className="accent-button" disabled={loading || send.isPending} onClick={check}><Eye size={16}/>{loading?'Загрузка…':'Предпросмотр'}</button>
       <button aria-label="Закрыть редактор" onClick={leave}><X size={19}/></button>
     </div>
@@ -180,7 +180,11 @@ function Composer({ close, news, draft }: EditorProps & { close: () => void }) {
 export function Publish({disabled=false,news,draft}:EditorProps & {disabled?:boolean}) {
   const [open,set]=useState(false)
   return <Dialog open={open} onOpenChange={v=>{if(v)set(true)}}>
-    <DialogTrigger className="secondary-button" disabled={disabled}>{draft?<><PencilLine size={16}/>Редактировать</>:news?<><Plus size={18}/>Добавить новость</>:<><Megaphone size={18}/>Рассылка</>}</DialogTrigger>
+    <DialogTrigger className={news && !draft ? 'news-format' : 'secondary-button'} disabled={disabled}>
+      {draft ? <><PencilLine size={16}/>Редактировать</> : news ?
+        <><FileText size={22}/><span>Написать статью<small>Текст, картинки и ссылки на одной странице</small></span></> :
+        <><Megaphone size={18}/>Рассылка</>}
+    </DialogTrigger>
     {open&&<Composer news={news} draft={draft} close={()=>set(false)}/>}
   </Dialog>
 }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Bold, Copy, Eye, Plus, Trash2, Upload, Video, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bold, Copy, Eye, GalleryHorizontalEnd, Plus, Trash2, Upload, Video, X } from 'lucide-react'
 import { linkAllowed, type StorySlide } from '@/lib/announcement'
 import { useAction } from '@/lib/data'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './ui/dialog'
@@ -63,8 +63,13 @@ export function StoryEditor({ draft }: { draft?: Draft }) {
   const [open, show] = useState(false)
   const [saved, save] = useState<Draft>()
   return <Dialog open={open} onOpenChange={v => { if (v) show(true) }}>
-    <DialogTrigger className={draft ? 'secondary-button' : 'accent-button'}>
-      {saved ? 'Продолжить историю' : draft ? 'Изменить историю' : <><Plus size={16}/>Создать историю</>}
+    <DialogTrigger className={draft ? 'secondary-button' : 'news-format story-format'}>
+      {draft ? saved ? 'Продолжить правку' : 'Изменить сторис' : <>
+        <GalleryHorizontalEnd size={22}/>
+        <span>{saved ? 'Продолжить сторис' : 'Создать сторис'}
+          <small>{saved ? 'Черновик до перезагрузки страницы' : 'Видео, фото и текст на экранах, которые можно листать'}</small>
+        </span>
+      </>}
     </DialogTrigger>
     {open && <Composer initial={saved || draft} close={next => { save(next); show(false) }}/>}
   </Dialog>
@@ -159,7 +164,7 @@ function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void})
     const bad = slides.findIndex(s => !s.title.trim() || (s.scene === 'photo' && !s.src))
     if (bad >= 0) {
       select(bad)
-      return toast('Экран '+(bad+1)+'. Проверь заголовок и медиа.')
+      return toast('Экран '+(bad+1)+ (slides[bad].title.trim() ? '. Добавь изображение.' : '. Введи заголовок.'))
     }
     if (!publish) return play(true)
     if (new Blob([JSON.stringify(body)]).size > 4000000) return toast('История больше 4 МБ. Уменьши фото или замени видео ссылкой.')
@@ -170,23 +175,20 @@ function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void})
   }
   return <DialogContent className="story-studio" showCloseButton={false} aria-describedby={undefined}
     onEscapeKeyDown={e=>{e.preventDefault();leave()}} onInteractOutside={e=>e.preventDefault()}>
-    <header><DialogTitle>{id ? 'Редактор истории' : 'Новая история'}</DialogTitle>
+    <header><DialogTitle>{id ? 'Редактор сторис' : 'Новая сторис'}</DialogTitle>
       <span className="studio-total" aria-live="polite">Всего {total ? clock(total) : '—'}</span>
       <button aria-label="Закрыть редактор" disabled={busy} onClick={leave}><X size={20}/></button></header>
     {[...pending].map((src,i) => <VideoTiming key={i} src={src} report={report}/>)}
     <fieldset disabled={busy}>
       <div className="studio-fields">
-        <label>Название в новостях<input value={title} onChange={e=>rename(e.target.value)} maxLength={90} placeholder={slides[0].title || 'По умолчанию заголовок первого экрана'}/></label>
-        {slide.scene !== 'video' && <label className="studio-upload"><Video size={16}/>{loading ? 'Загрузка…' : 'Добавить видео'}
-          <input type="file" className="sr-only" accept="video/mp4" onChange={e=>{const f=e.target.files?.[0]; if(f) void upload(f,true);e.target.value=''}}/></label>}
         {fresh && <div className="studio-start">
           <button onClick={()=>importText(true)}>Из текста</button>
-          <button onClick={()=>{add(librarySlides,true);if (!title) rename('Как пользоваться библиотекой')}}>Шаблон «Библиотека»</button>
+          <button onClick={()=>{add(librarySlides,true)}}>Шаблон «Библиотека»</button>
         </div>}
         <div ref={tabs} className="studio-tabs">
           {slides.map((s,i)=><button key={i} aria-pressed={i===index} title={s.title} aria-label={'Экран '+(i+1)}
             onClick={()=>select(i)}>{i+1}</button>)}
-          <button aria-label="Добавить экран" disabled={full} onClick={()=>add([blank])}><Plus size={17}/></button>
+          <button aria-label="Добавить экран" disabled={full} onClick={()=>add([blank])}><Plus size={17}/>Добавить экран</button>
         </div>
         <div className="studio-tools"><strong>Экран {index+1} из {slides.length}</strong>
           <button aria-label="Переместить влево" disabled={!index} onClick={()=>move(index-1)}><ArrowLeft/></button>
@@ -194,8 +196,10 @@ function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void})
           <button aria-label="Дублировать" disabled={full} onClick={()=>add([slide])}><Copy/></button>
           <button aria-label="Удалить экран" disabled={slides.length===1} onClick={()=>{setSlides(slides.filter((_,i)=>i!==index));select(Math.min(index,slides.length-2))}}><Trash2/></button>
         </div>
-        <label>Заголовок<input placeholder="Что изменилось?" maxLength={70} value={slide.title} onChange={e=>change({title:e.target.value})}/></label>
-        <div><div className="studio-tools"><label htmlFor="slide-text">Текст</label><small>{slide.text.length}/260</small>
+        {slide.scene !== 'video' && <label className="studio-upload"><Video size={16}/>{loading ? 'Загрузка…' : 'Добавить видео'}
+          <input type="file" className="sr-only" accept="video/mp4" onChange={e=>{const f=e.target.files?.[0]; if(f) void upload(f,true);e.target.value=''}}/></label>}
+        <label>Заголовок экрана<input required placeholder="Что изменилось?" maxLength={70} value={slide.title} onChange={e=>change({title:e.target.value})}/></label>
+        <div><div className="studio-tools"><label htmlFor="slide-text">Текст (по желанию)</label><small>{slide.text.length}/260</small>
           <button title="Выделить жирным" aria-label="Выделить жирным" onClick={bold}><Bold/></button></div>
           <textarea ref={text} id="slide-text" rows={3} maxLength={260} placeholder="Коротко расскажи, как это работает" value={slide.text} onChange={e=>change({text:e.target.value})}/></div>
         <div className="studio-options">
@@ -212,13 +216,17 @@ function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void})
         {slide.scene === 'video' && slide.src && slide.seconds <= 0 && <p role="status" className="studio-status">
           {pending.has(slide.src) ? 'Определяем длительность…' : 'Не удалось прочитать видео. Выбери другой MP4 или проверь прямую ссылку.'}
         </p>}
+        <details className="studio-name">
+          <summary>В новостях и уведомлениях · {heading || 'Заголовок первого экрана'}</summary>
+          <label>Другое название (по желанию)<input value={title} onChange={e=>rename(e.target.value)} maxLength={90} placeholder={slides[0].title || 'Заголовок первого экрана'}/></label>
+        </details>
       </div>
       <aside><div className="story-frame"><Demo key={index+slide.scene} slide={slide.scene==='video' && slide.seconds <= 0 ? blank : slide} paused={preview||confirm}/></div>
         <div className="story-copy">{slide.scene!=='text' && <strong>{slide.title}</strong>}<p><StoryText text={slide.text}/></p></div>
       </aside>
     </fieldset>
     <footer><button disabled={busy} className="secondary-button" onClick={()=>review(false)}><Eye size={16}/>Просмотр</button>
-      <button disabled={busy} className="accent-button" onClick={()=>review(true)}>{id?'Сохранить':'Опубликовать'}</button></footer>
+      <button disabled={busy} className="accent-button" onClick={()=>review(true)}>{id?'Сохранить':'Опубликовать сторис'}</button></footer>
     {preview && <UpdateStories preview slides={slides} title={heading} close={()=>play(false)}/>}
     <Dialog open={importing} onOpenChange={importText}><DialogContent className="studio-mini">
       <DialogTitle>История из текста</DialogTitle><DialogDescription>Раздели экраны пустой строкой. Первая строка каждого экрана станет заголовком. Время подберётся по длине текста.</DialogDescription>
@@ -226,8 +234,8 @@ function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void})
       <button className="accent-button" onClick={split}>Разбить на экраны</button>
     </DialogContent></Dialog>
     <Dialog open={confirm} onOpenChange={v=>{if (!send.isPending) ask(v)}}><DialogContent className="studio-mini">
-      <DialogTitle>{id?'Сохранить изменения?':'Опубликовать историю?'}</DialogTitle>
-      <DialogDescription>«{heading}» увидят все пользователи ХАБа. Без рассылки в Telegram.</DialogDescription>
+      <DialogTitle>{id?'Сохранить изменения?':'Опубликовать сторис?'}</DialogTitle>
+      <DialogDescription>«{heading}» появится в новостях и уведомлениях ХАБа с кнопкой «Смотреть историю». В Telegram ничего не отправится.</DialogDescription>
       {send.error && <p role="alert">{send.error.message}</p>}
       <button className="accent-button" disabled={send.isPending} onClick={()=>send.mutate({path:id?'/api/admin/news/'+id:'/api/admin/announcements',body})}>{id?'Сохранить':'Опубликовать для всех'}</button>
     </DialogContent></Dialog>

@@ -1,7 +1,7 @@
-.story-create,.story-studio :is(header,footer,.studio-tools,.studio-tabs,.studio-options,.studio-start,.studio-upload) {
+.story-studio :is(header,footer,.studio-tools,.studio-tabs,.studio-options,.studio-start,.studio-upload) {
   display:flex; align-items:center; gap:8px;
 }
-.story-create,.studio-start { flex-wrap:wrap; }
+.studio-start { flex-wrap:wrap; }
 .story-studio[data-slot] {
   width:min(896px,calc(100vw - 28px)); max-width:none; max-height:calc(100dvh - 28px);
   padding:0; gap:0; grid-template: auto minmax(0,1fr) auto / minmax(0,1fr); overflow:hidden;
@@ -48,10 +48,20 @@
   .story-studio footer { padding-bottom:max(12px,env(safe-area-inset-bottom)); }
   .story-studio footer button { flex:1; font-size:13px; padding:0 6px; }
   .story-studio :is(.studio-tools,.studio-tabs) button { min-width:40px; min-height:40px; }
-  .story-create { width:100%; }
-  .story-create button { flex:auto; font-size:12px; padding:0 9px; }
 }
 .studio-total,.studio-runtime,.studio-status { font-size:12px; color:#bbb; font-variant-numeric:tabular-nums; }
 .studio-total { margin-left:auto; white-space:nowrap; }
 .studio-runtime { min-width:90px; }
 .studio-runtime output { display:block; margin-top:6px; padding:12px 0; color:white; font-size:15px; font-weight:600; }
+
+.studio-tabs button:last-child { display:flex; align-items:center; justify-content:center; gap:5px; padding:0 10px; white-space:nowrap; flex-shrink:0; font-size:12px; }
+.studio-name { font-size:12px; color:#bbb; overflow-wrap:anywhere; }
+.studio-name summary { cursor:pointer; padding:6px 0; }
+.studio-name label { display:block; margin-top:8px; }
+@media(max-width:740px) {
+  .story-studio footer .secondary-button { flex:0 0 auto; padding-inline:12px; white-space:nowrap; }
+}
+@media(max-width:355px) {
+  .story-studio footer .secondary-button svg { display:none; }
+  .story-studio footer button { font-size:12px; }
+}

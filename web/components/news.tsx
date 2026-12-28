@@ -56,7 +56,7 @@ function StoryCard({ item, admin, latest }: { item: Story; admin?: boolean; late
   return <article ref={observeCard} className="story" id={item._id}>
     <button className="story-summary" aria-expanded={open} onClick={()=>toggle(!open)}>
       <span className="story-icon"><Newspaper size={18}/></span>
-      <span><span className="story-meta">ХАБ {time}</span>
+      <span><span className="story-meta">{content?.stories ? 'Сторис' : 'ХАБ'} {time}</span>
         {!open && <><strong>{item.title}</strong><span className="story-excerpt">{item.text}</span></>}
       </span>
       {open ? <ChevronUp size={18}/> : image}
@@ -100,7 +100,11 @@ export function NewsFeed({admin=false}:{admin?:boolean}) {
   })
   const items = Array.from(new Map(feed.data?.pages.flatMap(page => page.items.map(item => [item._id, item] as const))).values())
   return <main className="page">
-    <Heading title="Новости" tools={false}>{admin && <div className="story-create"><StoryEditor/><Publish news/></div>}</Heading>
+    <Heading title="Новости" tools={false}/>
+    {admin && <section className="news-create" aria-label="Добавить обновление">
+      <h2>Добавить обновление</h2>
+      <StoryEditor/><Publish news/>
+    </section>}
     <section className="card news-feed" data-admin={admin}>
       {items?.map(item=><StoryCard key={item._id} item={item} admin={admin}/>)}
       {feed.isLoading ? <SkeletonRows news /> : !items.length && <p className="muted">{feed.error?.message || 'Новостей пока нет'}</p>}
