@@ -260,3 +260,15 @@ test('story slides retain order and generate safe inbox copy', async () => {
   assert.throws(() => parsePublication(content, true))
   await assert.rejects(publish(1, {kind:'broadcast',title:'Test',content}), /только в новостях/)
 })
+
+test('video slides keep their actual runtime outside the manual timer range', () => {
+  const parse = (seconds: number, scene = 'video') => parsePublication({
+    order:['title','cover','message','buttons'], buttons:[], message:[],
+    stories:[{title:'Видео',text:'',scene,seconds,src:'https://example.org/demo.mp4'}],
+  })
+  for (const seconds of [1.25, 45.7]) {
+    assert.equal(parse(seconds).content.stories?.[0].seconds, seconds)
+    assert.throws(() => parse(seconds,'text'))
+  }
+  for (const seconds of [0,-1,Infinity,NaN]) assert.throws(() => parse(seconds))
+})

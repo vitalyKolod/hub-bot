@@ -74,7 +74,9 @@ export function parsePublication(value: unknown, guide = false): { content: Publ
       record(slide)
       const { title, text, scene, seconds, src } = slide
       check(typeof title === 'string' && title.trim() && title.length <= 70 && typeof text === 'string' && text.length <= 260, 'Проверь текст экрана')
-      check(typeof seconds === 'number' && seconds >= 3 && seconds <= 30, 'Выбери время от 3 до 30 секунд')
+      check(typeof seconds === 'number' && Number.isFinite(seconds) &&
+        (scene === 'video' ? seconds > 0 : seconds >= 3 && seconds <= 30),
+        scene === 'video' ? 'Проверь длительность видео' : 'Выбери время от 3 до 30 секунд')
       const base = { title: title.trim(), text: text.trim(), seconds }
       if (scene === 'photo') return { ...base, scene, src: photo({ src, caption: '' }).src }
       if (scene === 'video') {

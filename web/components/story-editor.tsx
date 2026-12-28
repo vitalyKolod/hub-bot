@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Bold, Copy, Eye, Plus, Trash2, Upload, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Bold, Copy, Eye, Plus, Trash2, Upload, Video, X } from 'lucide-react'
 import { linkAllowed, type StorySlide } from '@/lib/announcement'
 import { useAction } from '@/lib/data'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from './ui/dialog'
@@ -13,6 +13,41 @@ import './story-editor.css'
 type Draft = { id: string; title: string; slides: StorySlide[] }
 const blank: StorySlide = { title:'', text:'', seconds:7, scene:'text' }
 const scenes = { text:'Типографика', photo:'Изображение', video:'Видео', filter:'Тематика', preview:'Предпросмотр пака', save:'Избранное', request:'Запрос на загрузку' }
+
+function clock(seconds: number) {
+  const ticks = Math.max(1, Math.round(seconds * 10))
+  return Math.floor(ticks / 600) + ':' + String(Math.floor(ticks / 10) % 60).padStart(2,'0') +
+    (ticks % 10 ? ',' + ticks % 10 : '')
+}
+
+function videoSource(src?: string) {
+  return !!src && (src.startsWith('data:video/mp4;base64,') || (src.startsWith('https://') && linkAllowed(src)))
+}
+
+// Read only metadata, including on mobile where the side preview is hidden.
+function VideoTiming({ src, report }: { src: string; report: (src: string, seconds: number) => void }) {
+  useEffect(() => {
+    const video = document.createElement('video')
+    video.preload = 'metadata'
+    const timeout = window.setTimeout(() => report(src,-1), 20000)
+    const start = window.setTimeout(() => {
+      video.onloadedmetadata = () => {
+        const duration = video.duration
+        report(src, Number.isFinite(duration) && duration > 0 ? duration : -1)
+      }
+      video.onerror = () => report(src,-1)
+      video.src = src
+    }, src.startsWith('https:') ? 450 : 0)
+    return () => {
+      clearTimeout(start)
+      clearTimeout(timeout)
+      video.onloadedmetadata = video.onerror = null
+      video.removeAttribute('src')
+      video.load()
+    }
+  }, [src,report])
+  return null
+}
 
 async function readVideo(file: File) {
   if (file.type !== 'video/mp4' || file.size > 2900000) throw Error('Для видео больше 2,9 МБ вставь прямую HTTPS-ссылку на MP4.')
@@ -36,7 +71,12 @@ export function StoryEditor({ draft }: { draft?: Draft }) {
 }
 
 function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void}) {
-  const [slides,setSlides] = useState(initial?.slides || [blank])
+  const [slides,setSlides] = useState(() => (initial?.slides || [blank]).map(s => s.scene === 'video' ? {...s, seconds:0} : s))
+  const report = useCallback((src: string, seconds: number) => {
+    setSlides(list => list.map(s => s.scene === 'video' && s.src === src && !s.seconds ? {...s, seconds} : s))
+  }, [])
+  const pending = new Set(slides.flatMap(s => s.scene === 'video' && !s.seconds && s.src && videoSource(s.src) ? [s.src] : []))
+  const total = slides.every(s => s.seconds > 0) ? slides.reduce((sum,s) => sum + s.seconds, 0) : 0
   const [title,rename] = useState(initial?.title || '')
   const [index,select] = useState(0)
   const [preview,play] = useState(false)
@@ -102,17 +142,21 @@ function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void})
     change({text:slide.text.slice(0,a)+'**'+slide.text.slice(a,b)+'**'+slide.text.slice(b)})
     field.focus()
   }
-  async function upload(file: File) {
+  async function upload(file: File, video = slide.scene === 'video') {
     load(true)
     try {
-      const src = slide.scene === 'video' ? await readVideo(file) : (await readPhoto(file)).src
-      change({src})
+      const src = video ? await readVideo(file) : (await readPhoto(file)).src
+      change(video ? {scene:'video',src,seconds:0} : {src})
     } catch (error) { toast(error instanceof Error ? error.message : 'Не удалось прочитать файл') }
     finally { load(false) }
   }
   function review(publish: boolean) {
-    const bad = slides.findIndex(s => !s.title.trim() || (s.scene === 'photo' && !s.src) ||
-      (s.scene === 'video' && !(s.src?.startsWith('data:video/mp4;base64,') || (s.src?.startsWith('https://') && linkAllowed(s.src)))))
+    const waiting = slides.findIndex(s => s.scene === 'video' && s.seconds <= 0)
+    if (waiting >= 0) {
+      select(waiting)
+      return toast(pending.has(slides[waiting].src || '') ? 'Определяем длительность видео…' : 'Проверь видео на экране ' + (waiting+1))
+    }
+    const bad = slides.findIndex(s => !s.title.trim() || (s.scene === 'photo' && !s.src))
     if (bad >= 0) {
       select(bad)
       return toast('Экран '+(bad+1)+'. Проверь заголовок и медиа.')
@@ -127,10 +171,14 @@ function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void})
   return <DialogContent className="story-studio" showCloseButton={false} aria-describedby={undefined}
     onEscapeKeyDown={e=>{e.preventDefault();leave()}} onInteractOutside={e=>e.preventDefault()}>
     <header><DialogTitle>{id ? 'Редактор истории' : 'Новая история'}</DialogTitle>
+      <span className="studio-total" aria-live="polite">Всего {total ? clock(total) : '—'}</span>
       <button aria-label="Закрыть редактор" disabled={busy} onClick={leave}><X size={20}/></button></header>
+    {[...pending].map((src,i) => <VideoTiming key={i} src={src} report={report}/>)}
     <fieldset disabled={busy}>
       <div className="studio-fields">
         <label>Название в новостях<input value={title} onChange={e=>rename(e.target.value)} maxLength={90} placeholder={slides[0].title || 'По умолчанию заголовок первого экрана'}/></label>
+        {slide.scene !== 'video' && <label className="studio-upload"><Video size={16}/>{loading ? 'Загрузка…' : 'Добавить видео'}
+          <input type="file" className="sr-only" accept="video/mp4" onChange={e=>{const f=e.target.files?.[0]; if(f) void upload(f,true);e.target.value=''}}/></label>}
         {fresh && <div className="studio-start">
           <button onClick={()=>importText(true)}>Из текста</button>
           <button onClick={()=>{add(librarySlides,true);if (!title) rename('Как пользоваться библиотекой')}}>Шаблон «Библиотека»</button>
@@ -151,16 +199,21 @@ function Composer({initial,close}:{initial?: Draft; close:(next?: Draft)=>void})
           <button title="Выделить жирным" aria-label="Выделить жирным" onClick={bold}><Bold/></button></div>
           <textarea ref={text} id="slide-text" rows={3} maxLength={260} placeholder="Коротко расскажи, как это работает" value={slide.text} onChange={e=>change({text:e.target.value})}/></div>
         <div className="studio-options">
-          <label>Оформление<select value={slide.scene} onChange={e=>change({scene:e.target.value as StorySlide['scene'],src:undefined})}>
+          <label>Оформление<select value={slide.scene} onChange={e=>change({scene:e.target.value as StorySlide['scene'],src:undefined,
+            seconds:e.target.value === 'video' ? 0 : slide.scene === 'video' ? blank.seconds : slide.seconds})}>
             {Object.entries(scenes).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+          {slide.scene === 'video' && <div className="studio-runtime">По видео<output>{slide.seconds > 0 ? clock(slide.seconds) : '—'}</output></div>}
           {slide.scene !== 'video' && <label>Время<select value={slide.seconds} onChange={e=>change({seconds:Number(e.target.value)})}>
             {Array.from(new Set([3,5,7,9.6,12,15,20,30,slide.seconds])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n.toLocaleString('ru')} с</option>)}</select></label>}
         </div>
         {(slide.scene==='photo'||slide.scene==='video') && <label className="studio-upload"><Upload size={15}/>{loading ? 'Загрузка…' : slide.src ? 'Заменить файл' : slide.scene==='video' ? 'Выбрать MP4 до 2,9 МБ' : 'Выбрать изображение'}
           <input type="file" className="sr-only" accept={slide.scene==='video'?'video/mp4':'image/png,image/jpeg,image/webp,image/gif'} onChange={e=>{const f=e.target.files?.[0]; if(f) void upload(f);e.target.value=''}}/></label>}
-        {slide.scene==='video' && <label>Или прямая ссылка на видео<input type="url" placeholder="https://…" value={slide.src?.startsWith('data:')?'':slide.src || ''} onChange={e=>change({src:e.target.value.trim()})}/></label>}
+        {slide.scene==='video' && <label>Или прямая ссылка на видео<input type="url" placeholder="https://…" value={slide.src?.startsWith('data:')?'':slide.src || ''} onChange={e=>change({src:e.target.value.trim(),seconds:0})}/></label>}
+        {slide.scene === 'video' && slide.src && slide.seconds <= 0 && <p role="status" className="studio-status">
+          {pending.has(slide.src) ? 'Определяем длительность…' : 'Не удалось прочитать видео. Выбери другой MP4 или проверь прямую ссылку.'}
+        </p>}
       </div>
-      <aside><div className="story-frame"><Demo key={index+slide.scene} slide={slide.scene==='video' && !slide.src?.startsWith('https://') && !slide.src?.startsWith('data:video/mp4;base64,') ? blank : slide} paused={preview||confirm}/></div>
+      <aside><div className="story-frame"><Demo key={index+slide.scene} slide={slide.scene==='video' && slide.seconds <= 0 ? blank : slide} paused={preview||confirm}/></div>
         <div className="story-copy">{slide.scene!=='text' && <strong>{slide.title}</strong>}<p><StoryText text={slide.text}/></p></div>
       </aside>
     </fieldset>

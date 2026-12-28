@@ -51,3 +51,7 @@
   .story-create { width:100%; }
   .story-create button { flex:auto; font-size:12px; padding:0 9px; }
 }
+.studio-total,.studio-runtime,.studio-status { font-size:12px; color:#bbb; font-variant-numeric:tabular-nums; }
+.studio-total { margin-left:auto; white-space:nowrap; }
+.studio-runtime { min-width:90px; }
+.studio-runtime output { display:block; margin-top:6px; padding:12px 0; color:white; font-size:15px; font-weight:600; }
