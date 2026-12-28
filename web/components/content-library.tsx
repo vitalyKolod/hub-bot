@@ -200,6 +200,13 @@ function MotionLayer({ path, mime }: { path: string; mime: string }) {
   return visible ? <MotionPlayer path={path} mime={mime} /> : null
 }
 
+// Stop pending media reads before revoking the blob, including during rapid hover changes.
+function releaseMotion(element: HTMLVideoElement | HTMLImageElement, url: string) {
+  element.removeAttribute('src')
+  if (element instanceof HTMLVideoElement) element.load()
+  URL.revokeObjectURL(url)
+}
+
 function MotionPlayer({ path, mime }: { path: string; mime: string }) {
   const cache = useContext(PreviewCache)
   const start = useRef<HTMLVideoElement>(null)
@@ -222,20 +229,14 @@ function MotionPlayer({ path, mime }: { path: string; mime: string }) {
     video.src = url
     video.muted = true
     void video.play().catch(() => {})
-    return () => {
-      video.pause()
-      URL.revokeObjectURL(url)
-    }
+    return () => releaseMotion(video, url)
   }, [clip])
   useEffect(() => {
     const element = player.current ?? image.current
     if (!motion.data || !element) return
     const url = URL.createObjectURL(motion.data)
     element.src = url
-    return () => {
-      if (element instanceof HTMLVideoElement) element.pause()
-      URL.revokeObjectURL(url)
-    }
+    return () => releaseMotion(element, url)
   }, [motion.data])
   return <>
     {clip && <video ref={start} className="pack-motion" muted playsInline loop
