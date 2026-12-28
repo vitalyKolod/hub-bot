@@ -103,3 +103,39 @@ test('replacement selects exactly one device and confirmation has explicit cance
   assert.match(screen.caption, /Windows/)
   assert.deepEqual(screen.keyboard.inline_keyboard.flat().map((button) => button.text), ['✅ Да, заменить', 'Нет, отмена'])
 })
+
+test('web device slots route replacement and release to the selected device and keep pending rows read-only', async t => {
+  const { webNavigation } = await import('../src/state/ui.js')
+  const teamId = 'a'.repeat(24)
+  const id = 'b'.repeat(24)
+  const rows = [{ id, name: 'Mac mini — ЦБ', flowNumber: 10 }]
+  const pending: object[] = []
+  const seats = [{ assignedFlowNumber: 10, deviceCount: 1 }]
+  t.mock.method(TeamModel as any, 'findById', async () => ({ ownerId: 10, name: 'Команда' }))
+  t.mock.method(ProPresenterWaitlistModel as any, 'find', () => ({ sort: async () => seats }))
+  t.mock.method(ProPresenterDeviceModel as any, 'find', () => ({ sort: async () => rows }))
+  t.mock.method(ProPresenterDeviceRequestModel as any, 'find', () => ({ sort: async () => pending }))
+  const ui: import('../src/state/ui.js').UiState = { userId: 10, current: 'devices', stack: [] }
+  async function load() {
+    const screen = await webNavigation.run(ui, () => devicesScreen(10, teamId))
+    assert.equal(ui.devicePanel?.view, 'devices')
+    return { group: ui.devicePanel.flows[0], buttons: screen.keyboard.inline_keyboard.flat() }
+  }
+  const full = await load()
+  assert.equal(full.group.add, undefined)
+  const device = full.group.devices[0]
+  assert.equal(full.buttons[device.replace!].callback_data, 'dv:xt:' + teamId + ':' + id)
+  assert.equal(full.buttons[device.release!].callback_data, 'dv:rc:' + teamId + ':' + id)
+  pending.push({ deviceId: id, action: 'release' })
+  seats[0].deviceCount = 3
+  const partial = await load()
+  assert.equal(partial.group.total - partial.group.devices.length, 2)
+  assert.equal(partial.group.devices[0].replace, undefined)
+  assert.equal(partial.group.devices[0].release, undefined)
+  pending.pop()
+  rows.pop()
+  seats[0].deviceCount = 1
+  const empty = await load()
+  assert.equal(empty.group.total, 1)
+  assert.deepEqual(empty.buttons.map(b => b.text), ['Добавить устройство', '◀️ НАЗАД'])
+})

@@ -3994,3 +3994,73 @@ body:has(.rail .crm-links) :is(.story-icon, .letter-tools .letter-add, .audience
 }
 body:has(.rail .crm-links) .audience-products button[aria-pressed=true] { border-color: var(--accent); }
 body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { background-color: #ff8189; }
+
+.row.subscription-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; row-gap: 9px; }
+.subscription-row .subscription-term { grid-column: 1 / -1; }
+.subscription-term, .term-bar, .term-bar > span { display: block; width: 100%; }
+.subscription-term > span:first-child {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.subscription-term time { color: #bcbcbc; font-weight: 500; }
+.term-bar { height: 7px; margin-top: 8px; border-radius: 6px; background: #414145; }
+.term-bar > span { height: 100%; min-width: 3px; border-radius: inherit; }
+.subscription-row .term-bar { height: 5px; }
+.subscription-row .subscription-term > span:first-child { font-size: 12px; }
+.accent-button.activation-button { min-height: 46px; text-wrap: balance; padding-inline: 10px; }
+.activation-button svg, .device-panel svg { flex-shrink: 0; }
+.workflow.device-workflow h2 { font-size: clamp(14px, 3.8vw, 18px); text-wrap: balance; }
+.device-panel, .device-panel section, .stream-devices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.device-panel { gap: 18px; font-size: 14px; }
+.device-panel small { display: block; color: #adadaf; font-size: 12px; font-weight: 500; }
+.device-panel .between small, .device-action small { margin-top: 3px; }
+.activation-team, .activation-term strong, .activation-field, .device-link, .stream-devices li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.activation-team > svg { color: #bbb; }
+.activation-team small { margin-bottom: 2px; }
+.activation-term { border: 1px solid var(--line); padding: 12px; border-radius: 14px; }
+.activation-term .product-icon { width: 32px; height: 32px; }
+.activation-field, .stream-devices li, .seat-count, .device-slot strong {
+  background: #ffffff0a;
+  border: 1px solid var(--line);
+  padding: 9px 12px;
+  border-radius: 13px;
+  min-height: 46px;
+}
+.activation-field { column-gap: 7px; color: #ddd; font-size: 13px; padding-block: 4px; }
+.activation-field:has(.stream-login) { padding-block: 8px; }
+.activation-field .secret { margin-left: auto; min-width: 0; }
+.activation-field .stream-login { flex: 1; display: flex; flex-wrap: wrap; row-gap: 4px; align-items: center; justify-content: space-between; min-width: 0; }
+.activation-field .copy-id { margin-left: auto; font-size: 12px; min-width: 0; white-space: normal; }
+.device-panel .secondary-button { min-height: 46px; }
+.device-panel .device-action, .device-panel .device-add { text-align: left; justify-content: flex-start; padding: 12px; }
+.device-action svg:first-child { color: var(--sky); }
+.device-action svg:last-child { margin-left: auto; color: #aaa; }
+.device-panel .device-link { width: fit-content; color: #aaa; font-size: 13px; min-height: 40px; }
+.device-link:hover { color: white; }
+.device-slot { display: flex; gap: 7px; }
+.device-slot strong { flex: 1; text-align: center; align-content: center; }
+.device-slot button { width: 46px; padding: 0; }
+.seat-count { align-content: center; flex-shrink: 0; font-size: 16px; }
+.stream-devices { max-height: 58dvh; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.stream-devices li { font-weight: 600; }
+.stream-devices li[data-own=true] { border-color: var(--accent); background: #ff812e17; }
+.stream-devices li[data-own=true] :is(svg,small) { color: var(--accent); }
+@media (max-width: 400px) {
+  .activation-button.accent-button { font-size: 12px; }
+  .activation-term { padding: 10px; }
+  .subscription-term > span:first-child { font-size: 12px; }
+}

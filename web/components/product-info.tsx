@@ -1,6 +1,11 @@
 'use client'
+import { SubscriptionTerm } from './subscription-term'
+import { MessageCircle, Wallet, ExternalLink } from 'lucide-react'
+import { TeamMark } from './team-mark'
+import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select'
+import { RenewalDecision } from './renewal-decision'
 import Link from 'next/link'
-import { useHub, useProducts, useAction, date } from '@/lib/data'
+import { useHub, useProducts, useAction } from '@/lib/data'
 import { ProductIcon, tint } from '@/components/subscription-card'
 import { StatusBadge } from '@/components/status-badge'
 import { price, CartAction, ProductPay } from '@/components/product-card'
@@ -8,9 +13,28 @@ import { FlowButton } from '@/components/flow'
 import { ErrorState } from '@/components/ui'
 export function SubscriptionInfo({ id }: { id: string }) {
   const products = useProducts()
-  return <ProductInfo id={id} products={products} />
+  return <>
+    <SubscriptionTeam />
+    <ProductInfo id={id} products={products} modal />
+  </>
 }
-export function ProductInfo({ id, products }: { id: string; products: ReturnType<typeof useProducts> }) {
+
+function SubscriptionTeam() {
+  const { team, teams, select } = useHub()
+  if (!team) return null
+  const summary = <>
+    <TeamMark name={team.name} owner={team.viewerRole === 'owner'} />
+    <span><small>Команда</small>{team.name}</span>
+  </>
+  if (teams.length === 1) return <div className="subscription-team">{summary}</div>
+  return <Select value={team.id} onValueChange={select}>
+    <SelectTrigger aria-label={'Выбрать команду, ' + team.name} className="subscription-team">{summary}</SelectTrigger>
+    <SelectContent position="popper" sideOffset={5} className="subscription-teams">
+      {teams.map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+    </SelectContent>
+  </Select>
+}
+export function ProductInfo({ id, products, modal }: { modal?: boolean; id: string; products: ReturnType<typeof useProducts> }) {
   const { team } = useHub()
   const chat = useAction<{ url: string }>()
   if (products.isLoading)
@@ -19,14 +43,25 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
   if (!p) return <ErrorState message="Продукт недоступен" retry={products.refetch} />
   const sub = team?.subscriptions.find((s) => s.productId === id),
     active = sub?.status === 'active'
+  const pending = sub?.status === 'pending' || sub?.renewalPending
+  const renewable = active && !pending && !sub.renewalDeclined && (id === 'propresenter' || (sub.daysLeft ?? Infinity) <= 14)
+  const decision = team && active && !pending && (p.cartable || id === 'propresenter' || id === 'yandex_360')
+    ? <RenewalDecision key={sub.expiresAt} team={team} sub={sub} /> : null
   return (
     <div className="grid2" key={team?.id}>
       <div className="card panel stack product-detail" style={tint(id)}>
-        <div className="between">
-          <ProductIcon id={id} />
-          {(sub || (team && id === 'propresenter')) && (
-            <StatusBadge subscription={sub ?? { status: 'none', daysLeft: null }} />
-          )}
+        <div className={modal ? 'subscription-summary' : 'stack'}>
+          <div className="between">
+            <div className="subscription-name">
+              <ProductIcon id={id} />
+              {modal && <strong>{id === 'propresenter' ? 'ProPresenter' : p.name}</strong>}
+            </div>
+            {(sub || (team && (modal || id === 'propresenter'))) && (
+              <StatusBadge subscription={sub ?? { status: 'none', daysLeft: null }} />
+            )}
+          </div>
+          {sub && <SubscriptionTerm subscription={sub} />}
+          {sub?.renewalDeclined && <small>Продление отменено</small>}
         </div>
         <p>
           {id === 'yandex_360' ? 'Управляй адресами и проверяй срок доступа к Яндекс 360.' : p.description}
@@ -34,7 +69,7 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
         {id === 'propresenter' ? <>
           <small>{active && sub.renewalPrices?.length ? 'Продление' : 'Подключение'} за устройство в год</small>
           {active && sub.renewalPrices?.length ? sub.renewalPrices.map(row =>
-            <h2 key={row.flow}>{row.flow && 'Поток №' + row.flow + ' · '}{row.usd} $</h2>
+            <h2 key={row.flow}>{row.flow && 'Поток №' + row.flow + ' · '}{row.usd} $ / {(row.usd * 100).toLocaleString('ru-RU')} ₽</h2>
           ) : <h2>{price(p, sub)}</h2>}
         </> : price(p, sub) && (
           <h2>
@@ -42,12 +77,11 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
             год
           </h2>
         )}
-        {sub?.expiresAt && <p>Срок подписки до {date(sub.expiresAt)}</p>}
       </div>
       <div className="card panel stack">
-        <h2>Управление</h2>
+        {!modal && <h2>Управление</h2>}
         {id === 'yandex_360' ? (
-          <FlowButton label="Мои адреса и доступ" entry="yandex360" />
+          <div className="renewal-actions"><FlowButton label="Мои адреса и доступ" entry="yandex360" />{decision}</div>
         ) : id === 'other' ? (
           <Link className="secondary-button" href="/support">
             Написать в поддержку
@@ -62,41 +96,44 @@ export function ProductInfo({ id, products }: { id: string; products: ReturnType
               active &&
               (chat.data && chat.variables?.path === '/api/teams/' + team.id + '/chat' ? (
                 <a className="accent-button" href={chat.data.url} target="_blank" rel="noreferrer">
-                  Вступить в чат Telegram
+                  <ExternalLink size={18} />Вступить в чат Telegram
                 </a>
               ) : (
                 <button
-                  className="secondary-button"
+                  className="accent-button"
                   disabled={chat.isPending}
                   onClick={() =>
                     chat.mutate({ path: '/api/teams/' + team.id + '/chat', body: { product: id } })
                   }
                 >
-                  Получить ссылку на чат
+                  <MessageCircle size={18} />{chat.isPending ? 'Получаем ссылку…' : 'Получить ссылку на чат'}
                 </button>
               ))}
             {id === 'propresenter' && (
-              <FlowButton entry="team_propresenter" label="Устройства и чаты потоков" teamId={team.id} />
+              <FlowButton entry="team_propresenter" label="Активация и управление устройствами" teamId={team.id} />
             )}
             {team.viewerRole !== 'owner' ? (
-              <p className="muted">Оплатить подписку может администратор команды.</p>
-            ) : !p.cartable && (sub?.status === 'pending' || sub?.renewalPending) ? (
-              <Link href="/payments" className="textlink">
-                Платёж на проверке
-              </Link>
+              <p className="muted">Управлять продлением может администратор команды.</p>
+            ) : pending && !p.cartable ? (
+              <Link href="/payments" className="secondary-button">Платёж на проверке</Link>
+            ) : active ? (
+              <>
+                <div className="renewal-actions">
+                  {(renewable || (pending && p.cartable)) && (id === 'propresenter'
+                    ? <FlowButton entry="renew" label="Продлить доступ" teamId={team.id}
+                        trigger={<button className="secondary-button"><Wallet size={19} />Продлить доступ</button>} />
+                    : <ProductPay product={p} sub={sub} />)}
+                  {!renewable && !pending && !sub.renewalDeclined && <small>Продление откроется за 14 дней до окончания подписки.</small>}
+                  {decision}
+                </div>
+                {!modal && renewable && p.cartable && <CartAction product={p} />}
+              </>
             ) : id === 'propresenter' ? (
-              <FlowButton
-                secondary
-                entry={active ? 'renew' : 'propresenter'}
-                label={active ? 'Продлить доступ' : sub?.status === 'expired' ? 'Восстановить' : 'Присоединиться к потоку'}
-                teamId={team.id}
-              />
-            ) : active && !sub.renewalPending && (sub.daysLeft || 0) > 14 ? (
-              <p className="muted">Продление откроется за 14 дней до окончания подписки.</p>
+              <FlowButton secondary entry="propresenter" label={sub?.status === 'expired' ? 'Восстановить' : 'Присоединиться к потоку'} teamId={team.id} />
             ) : (
               <>
                 <ProductPay product={p} sub={sub} />
-                {sub?.status !== 'pending' && !sub?.renewalPending && <CartAction product={p} />}
+                {!modal && !pending && <CartAction product={p} />}
               </>
             )}
           </>

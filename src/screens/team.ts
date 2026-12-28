@@ -1,3 +1,6 @@
+import { deviceGroups } from './devicePanel.js'
+import { webNavigation, type UiState } from '../state/ui.js'
+import { ProPresenterWaitlistModel } from '../models/ProPresenterWaitlist.js'
 import { renewalRates } from '../services/productPrice.service.js'
 import { FormattedString } from '@grammyjs/parse-mode'
 import { InlineKeyboard } from 'grammy'
@@ -92,6 +95,7 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
   const { team, byProduct } = await data(teamId, userId)
   const prop = team.subscriptions.get('propresenter')
   const { devices, streams, expiryByFlow, nextExpiry } = await propData(teamId, prop)
+  const web = webNavigation.getStore()
   const visible = streams.filter(stream => {
     const number = stream.flowNumber
     const expiry = expiryByFlow.get(number)
@@ -104,8 +108,18 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
   })
   if (requested !== undefined) {
     const number = Number(requested)
-    if (!visible.some(stream => stream.flowNumber === number)) throw new Error('Поток недоступен')
+    const stream = visible.find(item => item.flowNumber === number)
+    if (!stream) throw new Error('Поток недоступен')
     const rows = await listFlowDevices(number)
+    if (web) {
+      web.devicePanel = {
+        view: 'stream', number, capacity: stream.capacity,
+        rows: rows.map(d => ({ name: d.name, own: String(d.teamId) === teamId }))
+          .sort((a, b) => Number(b.own) - Number(a.own)),
+      }
+      return { photo: './public/team-propresenter.png', caption: 'Поток №' + number,
+        keyboard: new InlineKeyboard().text('К устройствам команды', packCb({ a: 'open', s: 'team_propresenter', p: teamId })) }
+    }
     const pages = Math.max(1, Math.ceil(rows.length / 9))
     const page = Math.min(pages - 1, Math.max(0, Number.parseInt(pageText, 10) || 0))
     const names = rows.slice(page * 9, page * 9 + 9).map((device, index) =>
@@ -122,6 +136,34 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
   const meta = prop?.meta as { flowNumber?: number; chatLink?: string; email?: string; password?: string } | undefined
   const canShowAccess = (expiry?: Date | null) => expiry && new Date(expiry).getTime() > Date.now()
   const hasActiveFlow = [...expiryByFlow.values()].some(date => date && new Date(date).getTime() > Date.now()) || (active(prop) && !!meta?.flowNumber)
+  const kb = new InlineKeyboard()
+  if (devices.length || ['active', 'expired'].includes(prop?.status || '')) kb.text('УСТРОЙСТВА', packCb({ a: 'open', s: 'devices', p: teamId })).icon(DEVICE_ICON).row()
+  for (const stream of visible) kb.text('Все устройства потока №' + stream.flowNumber, devicePage(stream.flowNumber)).icon(DEVICE_ICON).row()
+  const links = new Map<number, string>()
+  for (const stream of streams) if (canShowAccess(expiryByFlow.get(stream.flowNumber)) && stream.chatLink) links.set(stream.flowNumber, stream.chatLink)
+  if (active(prop) && meta?.chatLink && meta.flowNumber && !links.has(meta.flowNumber)) links.set(meta.flowNumber, meta.chatLink)
+  for (const [number, link] of links) kb.url(`Чат потока №${number}`, link).icon('5251272469175631339').row()
+  if (team.ownerId === userId && !hasActiveFlow) kb.text('ДОБАВИТЬ PROPRESENTER', packCb({ a: 'open', s: 'propresenter', p: teamId })).icon('5397916757333654639').row()
+  navigation(kb)
+  if (web) {
+    const reservations = await ProPresenterWaitlistModel.find({ teamId, status: 'assigned' })
+    const groups = deviceGroups(devices, reservations, Number(meta?.flowNumber))
+    const access: Extract<UiState['devicePanel'], { view: 'activation' }>['access'] = [...streams]
+      .sort((a, b) => a.flowNumber - b.flowNumber).slice(0, 5).map(stream => {
+        const expiry = expiryByFlow.get(stream.flowNumber)
+        return {
+          number: stream.flowNumber, expires: expiry?.toISOString(),
+          ...(canShowAccess(expiry) && { email: stream.email || undefined, password: stream.password || undefined }),
+        }
+      })
+    if (!streams.length && active(prop) && (meta?.email || meta?.password))
+      access.push({ number: Number(meta.flowNumber) || undefined, email: meta.email, password: meta.password })
+    web.devicePanel = {
+      view: 'activation', team: team.name, used: devices.length,
+      total: groups.reduce((sum, group) => sum + group.total, 0), access,
+    }
+    return { photo: './public/team-propresenter.png', caption: 'ProPresenter', keyboard: kb }
+  }
   let quote = new FormattedString('').emoji('🎬', '5251272469175631339').plain(' ProPresenter\n┗ Статус: ').bold(nextExpiry ? '✅ Активна' : status(prop, byProduct.get('propresenter')))
   if (nextExpiry) quote = quote.plain(`\n┗ Осталось: ${days(nextExpiry)} дн.`)
   if (nextExpiry && renewing(byProduct.get('propresenter'))) quote = quote.plain('\n┗ Продление: ⏳ На проверке')
@@ -145,15 +187,6 @@ export async function teamProPresenterScreen(userId: number, input: string, ctx?
   for (const device of devices.slice(0, 5)) quote = quote.plain(`\n   ┗ ${device.name} · поток №${device.flowNumber}`)
   if (devices.length > 5) quote = quote.plain(`\n   ┗ Ещё ${devices.length - 5} — в разделе «Устройства»`)
   const message = header(team.name).bold('⛪ ПОДПИСКИ\n\n').expandableBlockquote(quote)
-  const kb = new InlineKeyboard()
-  if (devices.length || ['active', 'expired'].includes(prop?.status || '')) kb.text('УСТРОЙСТВА', packCb({ a: 'open', s: 'devices', p: teamId })).icon(DEVICE_ICON).row()
-  for (const stream of visible) kb.text('Все устройства потока №' + stream.flowNumber, devicePage(stream.flowNumber)).icon(DEVICE_ICON).row()
-  const links = new Map<number, string>()
-  for (const stream of streams) if (canShowAccess(expiryByFlow.get(stream.flowNumber)) && stream.chatLink) links.set(stream.flowNumber, stream.chatLink)
-  if (active(prop) && meta?.chatLink && meta.flowNumber && !links.has(meta.flowNumber)) links.set(meta.flowNumber, meta.chatLink)
-  for (const [number, link] of links) kb.url(`Чат потока №${number}`, link).icon('5251272469175631339').row()
-  if (team.ownerId === userId && !hasActiveFlow) kb.text('ДОБАВИТЬ PROPRESENTER', packCb({ a: 'open', s: 'propresenter', p: teamId })).icon('5397916757333654639').row()
-  navigation(kb)
   return { photo: './public/team-propresenter.png', caption: message.caption, caption_entities: message.caption_entities, keyboard: kb }
 }
 

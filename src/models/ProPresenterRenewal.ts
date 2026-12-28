@@ -28,7 +28,7 @@ const seatSchema = new mongoose.Schema({
   ownerId: { type: Number, required: true, index: true },
   vote: { type: String, enum: ['none', 'yes', 'no'], default: 'none' },
   paymentStatus: { type: String, enum: ['none', 'pending', 'paid'], default: 'none' },
-  devices: [{ deviceId: String, name: String, active: { type: Boolean, default: true }, vote: { type: String, enum: ['none', 'yes', 'no'], default: 'none' }, votedAt: Date, paymentStatus: { type: String, enum: ['none', 'pending', 'paid'], default: 'none' }, paymentId: String, paidAt: Date }],
+  devices: [{ voteBeforeDecline: { type: String, enum: ['none', 'yes'] }, deviceId: String, name: String, active: { type: Boolean, default: true }, vote: { type: String, enum: ['none', 'yes', 'no'], default: 'none' }, votedAt: Date, paymentStatus: { type: String, enum: ['none', 'pending', 'paid'], default: 'none' }, paymentId: String, paidAt: Date }],
   paymentId: { type: String, default: null },
   votedAt: { type: Date, default: null },
   paidAt: { type: Date, default: null },

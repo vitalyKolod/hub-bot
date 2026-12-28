@@ -27,6 +27,7 @@ export type User = {
 export type Subscription = {
   renewalPrices?: { flow: number | null; usd: number }[]
   renewalPending?: boolean
+  renewalDeclined?: boolean
   productId: string
   productName: string
   status: 'none' | 'pending' | 'active' | 'expired' | 'rejected'

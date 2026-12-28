@@ -2,7 +2,7 @@
 
 import { flyToCart, RollingValue } from './hub-motion'
 import Link from 'next/link'
-import { Check, ChevronRight, ShoppingCart } from 'lucide-react'
+import { Check, ChevronRight, ShoppingCart, Wallet } from 'lucide-react'
 import { useHub } from '@/lib/data'
 import { useCartChange } from '@/lib/cart'
 import type { Product, Subscription } from '@/lib/types'
@@ -63,11 +63,14 @@ export function ProductPay({ product, sub }: { product: Product; sub?: Subscript
   if (team?.viewerRole !== 'owner' || !product.cartable) return null
   const pending = sub?.status === 'pending' || sub?.renewalPending
   const label = sub?.status === 'active' ? 'Продлить подписку' : sub?.status === 'expired' ? 'Восстановить' : 'Купить'
+  const renewal = sub?.status === 'active' ? <button className="secondary-button" disabled={busyProducts.includes(product.id)}>
+    <Wallet size={19} />{label}
+  </button> : undefined
   // A product already in the cart must be submitted via the cart workflow.
   if (!pending && team.cart.some((item) => item.product === product.id))
     return (
-      <button className="accent-button" aria-haspopup="dialog" onClick={openCart}>
-        {label}
+      <button className={renewal ? 'secondary-button' : 'accent-button'} aria-haspopup="dialog" onClick={openCart}>
+        {renewal && <Wallet size={19} />}{label}
       </button>
     )
   // The confirmation dialog stays open when the refreshed team reports a pending payment.
@@ -79,7 +82,7 @@ export function ProductPay({ product, sub }: { product: Product; sub?: Subscript
         </Link>
       )}
       <div className="product-pay" hidden={pending}>
-        <FlowButton entry="pay" product={product.id} teamId={team.id} label={label} disabled={busyProducts.includes(product.id)} />
+        <FlowButton trigger={renewal} entry="pay" product={product.id} teamId={team.id} label={label} disabled={busyProducts.includes(product.id)} />
       </div>
     </>
   )

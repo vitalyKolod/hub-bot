@@ -23,7 +23,9 @@ import { CartModel } from '../models/Cart.js'
 import { PaymentModel } from '../models/Payment.js'
 import { UserModel } from '../models/User.js'
 import { getProduct } from '../config/products.js'
-import { serializePayment, serializeUser } from './serializers.js'
+import { TeamModel } from '../models/Team.js'
+import { updateDeviceRenewalDecision } from '../services/proPresenterRenewal.service.js'
+import { serializePayment, serializeUser, teamOverview } from './serializers.js'
 import { isTeamMember } from './auth/teamAccess.js'
 import { createProtectedChatInvite } from '../services/groupJoinAccess.service.js'
 
@@ -129,7 +131,7 @@ export async function clientAction(
       .catch(() => console.warn('Invite notification failed'))
     return { id: team.id }
   }
-  const match = path.match(/^\/api\/teams\/([a-f0-9]{24})\/(owner|cart|chat|invites|rename|delete)$/i)
+  const match = path.match(/^\/api\/teams\/([a-f0-9]{24})\/(owner|cart|chat|renewal|invites|rename|delete)$/i)
   if (!match) throw new WebError('Действие не найдено', 404)
   const [, id, action] = match
   if (action === 'delete') {
@@ -174,6 +176,24 @@ export async function clientAction(
     return { ok: true }
   }
   const product = typeof body.product === 'string' ? getProduct(body.product) : undefined
+  if (action === 'renewal') {
+    if (!product || (!product.cartable && !['propresenter', 'yandex_360'].includes(product.id)) || typeof body.decline !== 'boolean')
+      throw new WebError('Проверь данные подписки')
+    const view = await teamOverview(team, userId, new Map())
+    const sub = view.subscriptions.find(s => s.productId === product.id)
+    if (!sub?.expiresAt || sub.status !== 'active' || body.expiresAt !== sub.expiresAt || sub.renewalPending)
+      throw new WebError('Срок или статус подписки изменился. Открой подписку заново.', 409)
+    const key = 'renewalDeclines.' + product.id
+    const expires = new Date(sub.expiresAt)
+    const result = await TeamModel.updateOne(
+      { _id: id, ownerId: userId, updatedAt: team.updatedAt },
+      body.decline ? { $set: { [key]: expires } } : { $unset: { [key]: 1 } },
+    )
+    if (!result.matchedCount) throw new WebError('Данные команды изменились. Открой подписку заново.', 409)
+    if (product.id === 'propresenter')
+      await updateDeviceRenewalDecision(telegram, id, expires, body.decline)
+    return { ok: true }
+  }
   if (!product?.cartable) throw new WebError('Продукт недоступен')
   if (action === 'chat') {
     const sub = team.subscriptions.get(product.id)

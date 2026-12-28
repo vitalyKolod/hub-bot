@@ -4,7 +4,7 @@ export function StatusBadge({ subscription: s }: { subscription: Pick<Subscripti
   return (
     <span className={'badge ' + (soon ? 'soon' : s.status)}>
       {soon
-        ? 'До ' + s.daysLeft + ' дн.'
+        ? 'Истекает'
         : {
             active: 'Активна',
             pending: 'На проверке',

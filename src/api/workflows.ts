@@ -428,6 +428,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
     delete flow.ui.teamCreator
     delete flow.ui.renewalGroups
     delete flow.ui.proStream
+    delete flow.ui.devicePanel
     delete flow.ui.proStreams
     delete flow.ui.yandex
     // The Telegram runtime is optional for API reads and loads only for interactive flows.
@@ -468,6 +469,8 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       picker: (flow.ui as UiState).picker?.kind,
       teamCreator: flow.ui.teamCreator,
       renewalGroups: flow.ui.renewalGroups,
+      devicePanel: flow.ui.devicePanel,
+      deviceNotice: flow.ui.devicePanel && flow.step.notice,
       proStream: flow.ui.proStream,
       proStreams: serializeStreams(flow.ui, buttons),
       yandex: serializeYandex(flow.ui, buttons),

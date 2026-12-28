@@ -1,4 +1,5 @@
 'use client'
+import { DevicePanel, type DeviceView } from './device-panel'
 import { TelegramContact } from '@/components/telegram-contact'
 import { useRouter } from 'next/navigation'
 import { TeamMark } from './team-mark'
@@ -85,6 +86,8 @@ function AdminOption({ option, busy, run }: { option: Option; busy: boolean; run
 }
 
 type Step = {
+  deviceNotice?: string
+  devicePanel?: DeviceView
   picker?: 'team' | 'yandex'
   teamCreator?: { fio: string; city: string; church: string }
   rolePicker?: { change: boolean; current?: string }
@@ -268,6 +271,7 @@ function deviceLabel(text: string) {
 
 function subscriptionText(text: string) {
   return clean(text)
+    .replace('Напишите название устройства одним сообщением. Бот удалит сообщение.', 'Введи название устройства.')
     .replace('Напишите название нового устройства одним сообщением.', 'Введи название нового устройства.')
     .replace('Напишите название устройства одним сообщением. Сообщение с названием бот удалит.', 'Введи название устройства.')
     .split('\n').map((line, index) => {
@@ -472,6 +476,11 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
   const staffFirst = (option: Option) => Number(clean(option.text).startsWith('Разработчик · '))
   const options = rootAccess ? [...step.buttons].sort((a, b) => staffFirst(b) - staffFirst(a)) : step?.buttons
   const mode = step?.mode
+  const editingSeats = entry === 'team_propresenter' && step?.text.includes('сколько мест оставить')
+  const panel = step?.devicePanel
+  const title = panel?.view === 'devices' ? 'Управление устройствами'
+    : panel?.view === 'stream' ? 'Устройства в потоке №' + panel.number
+    : step?.card ? step.card.kind === 'team' ? 'Команда' : 'Профиль' : label
   const back = step?.buttons.find(
     (b) =>
       !b.url &&
@@ -492,7 +501,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
     .some(permission => permission && !me.permissions.includes(permission))
   const choose = (button: Option) => action.mutate({ data: { token: step?.token, action: button.index } })
   const Icon =
-    entry === 'broadcast'
+    panel?.view === 'activation' ? Monitor : entry === 'broadcast'
       ? Megaphone
       : ['teams', 'teamCard', 'users', 'userCard', 'admins'].includes(entry)
         ? Users
@@ -561,7 +570,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     <Icon />
                   </span>
                 )}
-                {step?.card ? step.card.kind === 'team' ? 'Команда' : 'Профиль' : label}
+                {title}
                 {action.isPending && <LoaderCircle className="animate-spin" size={18} />}
               </DialogTitle>}
             </div>}
@@ -585,6 +594,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
             )}
             {step && (
               <div key={step.accessGroups ? 'permissions' : step.token} className="stack">
+                {step.deviceNotice && <p role="status">{step.deviceNotice}</p>}
                 {rootAccess ? (
                   <h2>Сотрудники</h2>
                 ) : step.accessGroups ? (
@@ -640,6 +650,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                         onSuccess: () => toast('Права администратора переданы'),
                         onError: error => toast(error.message),
                       } : undefined)} />
+                ) : step.devicePanel ? (
+                  <DevicePanel panel={step.devicePanel} options={step.buttons.filter(b => b !== back)} busy={action.isPending} choose={choose} />
                 ) : inline && clean(step.text).trim() === label ? null : mode === 'receipt' ? (
                   <p>Приложи чек об оплате. Копия файла появится в личном чате с ботом.</p>
                 ) : (
@@ -681,8 +693,8 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                       (mode === 'text' || mode === 'broadcast') && (
                         <Textarea
                           className={mode === 'broadcast' ? 'broadcast-text' : undefined}
-                          aria-label={entry === 'team_propresenter' ? 'Название устройства' : 'Ответ'}
-                          placeholder={entry === 'team_propresenter' ? 'Например, Mac mini в зале' :
+                          aria-label={editingSeats ? 'Количество мест' : entry === 'team_propresenter' ? 'Название устройства' : 'Ответ'}
+                          placeholder={editingSeats ? 'Сколько мест оставить?' : entry === 'team_propresenter' ? 'Например, Mac mini в зале' :
                             mode === 'broadcast' ? 'Текст сообщения или подпись к файлу' : 'Введи ответ'
                           }
                           name="text"
@@ -708,7 +720,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
                     </button>}
                   </form>
                 )}
-                {!step.card && !step.accessGroups && step.proStream?.view !== 'card' && <div
+                {!step.devicePanel && !step.card && !step.accessGroups && step.proStream?.view !== 'card' && <div
                   className="flow-options"
                   data-devices={entry === 'team_propresenter' || undefined}
                   data-compact={step.rolePicker ? 'roles' : access && step.fields ? 'card' : undefined}
@@ -824,7 +836,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
         </DialogTrigger>
       ) : (
         <DialogTrigger
-          className={secondary ? 'secondary-button' : 'accent-button'}
+          className={secondary ? 'secondary-button' : entry === 'team_propresenter' ? 'accent-button activation-button' : 'accent-button'}
           onClick={start}
           disabled={disabled || action.isPending}
         >
@@ -843,7 +855,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
             ? 'workflow checkout'
             : !step && action.isPending && ['pay', 'checkout', 'add_volunteer'].includes(entry)
               ? 'workflow loading-order'
-              : 'workflow'
+              : entry === 'team_propresenter' ? 'workflow device-workflow' : 'workflow'
         }
         aria-describedby={undefined}
       >
