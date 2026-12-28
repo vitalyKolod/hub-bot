@@ -1,6 +1,6 @@
 'use client'
 import { libraryFeed } from '@/lib/library-feed'
-import { expandCard, useGridMotion } from './hub-motion'
+import { expandCard, reduced, useGridMotion } from './hub-motion'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { orderedLinks } from '@/lib/pack-links'
@@ -9,7 +9,7 @@ import { memo, createContext, useCallback, useContext, useState, useRef, useEffe
 import { PackQualities } from './request-controls'
 import { allowedFormats, requestedOnly } from '@/lib/request-formats'
 import { RequestForm, RequestList, useRequestSummary } from './library-requests'
-import { TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
+import { ArrowUp, TrendingUp, History, Clock, Inbox, Archive, LayoutGrid, List, Monitor, Bookmark, Download, ExternalLink, Eye, EyeOff, Lock, Film, Send, ImageOff } from 'lucide-react'
 import { Heading } from './dashboard'
 import { count, post, useData, useHub } from '@/lib/data'
 import { EmptyState, ErrorState, PageSkeleton } from './ui'
@@ -274,6 +274,7 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
     const element = box.current
     if (!element) return
     const mobile = tile && window.matchMedia(mobileFeed).matches
+    const retainNearbyOnly = tile || still
     let controller: AbortController | undefined
     let timer: number
     let url = ''
@@ -307,9 +308,9 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
       window.clearTimeout(timer)
       if (!entry.isIntersecting) return
       if (mobile) timer = window.setTimeout(load, 90)
-      else { if (!still) nearby.disconnect(); load() }
+      else { if (!retainNearbyOnly) nearby.disconnect(); load() }
     }, { rootMargin: '150px' })
-    const retention = (mobile || still) ? new IntersectionObserver(([entry]) => {
+    const retention = retainNearbyOnly ? new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting || !controller) return
       release()
       set('')
@@ -317,7 +318,7 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
       onLoad?.('')
     }, { rootMargin: '750px' }) : null
     if (first && !mobile) load()
-    if (!first || mobile || still) nearby.observe(element)
+    if (!first || retainNearbyOnly) nearby.observe(element)
     retention?.observe(element)
     return () => {
       nearby.disconnect()
@@ -802,6 +803,28 @@ export function ContentLibrary({ admin = false, focus, requests }: { admin?: boo
   return <AvailableLibrary admin={admin} focus={focus} requests={requests}/>
 }
 
+function watchScrollPosition(update: () => void) {
+  window.addEventListener('scroll', update, { passive: true })
+  window.addEventListener('resize', update)
+  return () => {
+    window.removeEventListener('scroll', update)
+    window.removeEventListener('resize', update)
+  }
+}
+
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: reduced() ? 'instant' : 'smooth' })
+}
+
+function LibraryBackToTop() {
+  const visible = useSyncExternalStore(watchScrollPosition, () => window.scrollY > window.innerHeight, () => false)
+  return visible ? (
+    <button type="button" className="library-back-top" aria-label="Наверх" onClick={scrollToTop}>
+      <ArrowUp size={22} aria-hidden="true" />
+    </button>
+  ) : null
+}
+
 const studioBatch = 36
 
 function MoreStudioPacks({ load }: { load: () => void }) {
@@ -903,7 +926,7 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
   }, [admin, view, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage])
   const show = useCallback((view: string) => {
     if (view === 'requests' || window.scrollY > 0) {
-      window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+      scrollToTop()
     }
     switchView(view); reset(n => n + 1); search(''); choose('all'); filter('all')
   }, [])
@@ -1007,5 +1030,5 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
       </button>}
     </>}
     {!admin && me.permissions.includes('library.manage') && <Link className="textlink mt-5 inline-flex" href="/admin/library">Управление контентом</Link>}
-  </main></PreviewCache.Provider>
+  </main>{!modalOpen && <LibraryBackToTop />}</PreviewCache.Provider>
 }

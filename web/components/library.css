@@ -948,3 +948,26 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
     .library-track:has(.pack-ranking) .pack-layout button { width: 34px; }
   }
 }
+
+.library-back-top {
+  position: fixed;
+  z-index: 7;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: 24px;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid #ffffff38;
+  background: #1d1d1df5;
+  color: #fff;
+  box-shadow: 0 4px 16px #0005;
+}
+.library-back-top:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+@media (hover: hover) {
+  .library-back-top:hover { background: #343434; }
+}
+@media (max-width: 980px) {
+  .library-back-top { right: max(14px, env(safe-area-inset-right)); bottom: calc(80px + env(safe-area-inset-bottom)); }
+}
