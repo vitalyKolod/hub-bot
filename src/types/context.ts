@@ -9,11 +9,13 @@ export type SessionData = {
     renewalDeviceIds?: string[]
     method: string | null
     volunteerId?: number
+    inviteLater?: boolean
     rubMethod?: string | null
     network?: string
     rubType?: 'card' | 'sbp'
     rubCardType?: 'mir' | 'mastercard'
-    rubBank?: 'tbank' | 'ozon' | 'alfa'
+    rubBank?: string
+    transferName?: string
   }
   teamInput?: { id: string; kind: 'rename' | 'search' }
   webInviteRecipient?: number

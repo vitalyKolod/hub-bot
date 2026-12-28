@@ -1,3 +1,4 @@
+import { paymentMethods } from '../services/paymentMethods.js'
 import { deviceTotalUsd } from '../services/productPrice.service.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
@@ -46,9 +47,10 @@ export async function paymentScreen(userId: number, params: any, ctx: any): Prom
     }
   }
 
+  const { items } = await paymentMethods()
   const kb = new InlineKeyboard()
 
-  if (amountRub !== null) {
+  if (amountRub !== null && items.some(item => item.kind !== 'crypto')) {
     kb.text(
       'РУБЛИ',
       packCb({
@@ -58,7 +60,7 @@ export async function paymentScreen(userId: number, params: any, ctx: any): Prom
     ).icon('5213291343232645210')
   }
 
-  kb.text(
+  if (items.some(item => item.kind === 'crypto')) kb.text(
     'КРИПТА · USDT',
     packCb({
       a: 'open',

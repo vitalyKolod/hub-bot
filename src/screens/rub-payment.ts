@@ -1,8 +1,8 @@
+import { paymentMethods } from '../services/paymentMethods.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 
 import { packCb } from '../core/callback.js'
-import { config } from '../config.js'
 import { getProduct } from '../config/products.js'
 import { getOrCreateCart, getPendingItems, getCartTotal } from '../services/cart.service.js'
 import { getRenewalCampaign } from '../services/proPresenterRenewal.service.js'
@@ -58,39 +58,12 @@ export async function rubPaymentScreen(userId: number, params?: any): Promise<Sc
     }
   }
 
-  let details = ''
-  let methodText = ''
-
-  if (payment.rubType === 'card') {
-    if (payment.rubCardType === 'mastercard') {
-      details = config.RUB_PAYMENT.card.mastercard
-      methodText = 'MasterCard'
-    } else {
-      const bankNameMap: Record<string, string> = {
-        tbank: 'Т-Банк',
-        ozon: 'Озон',
-        alfa: 'Альфа-Банк',
-      }
-
-      const bankName = bankNameMap[payment.rubBank]
-
-      details = config.RUB_PAYMENT.card.mir[bankName]
-      methodText = `МИР · ${bankName}`
-    }
-  }
-
-  if (payment.rubType === 'sbp') {
-    const bankNameMap: Record<string, string> = {
-      tbank: 'Т-Банк',
-      ozon: 'Озон',
-      alfa: 'Альфа-Банк',
-    }
-
-    const bankName = bankNameMap[payment.rubBank]
-
-    details = config.RUB_PAYMENT.sbp.phone
-    methodText = `СБП · ${bankName}`
-  }
+  const kind = payment.rubType === 'card' ? payment.rubCardType : 'sbp'
+  const item = (await paymentMethods()).items.find(i => i.kind === kind && i.id === payment.rubBank)
+  if (!item) return { photo: './public/payment.png', caption: 'Реквизиты изменились. Выбери способ заново.', keyboard: new InlineKeyboard().text('К способам', packCb({ a: 'open', s: 'payment' })) }
+  const { details, receiver: recipient } = item
+  const label = kind === 'sbp' ? 'СБП' : kind === 'mir' ? 'МИР' : 'Mastercard'
+  const methodText = label === item.name ? label : label + ' · ' + item.name
 
   let productName = ''
   let amount: number | null = null
@@ -148,7 +121,6 @@ export async function rubPaymentScreen(userId: number, params?: any): Promise<Sc
   // Получатель
   let receiver = new FormattedString('')
 
-  const recipient = payment.rubType === 'card' ? 'KIRILL FLAMBERG' : config.PAYMENT_RECEIVER_NAME
   receiver = receiver.plain('Получатель: ').bold(recipient)
 
   message = message.blockquote(receiver, true).plain('\n\n')
@@ -164,7 +136,7 @@ export async function rubPaymentScreen(userId: number, params?: any): Promise<Sc
   return {
     order: {
       product: payment.product, name: productName, rub: amount,
-      transfer: { method: methodText, details, receiver: recipient },
+      transfer: { zoom: item.zoom, icon: item.icon, method: methodText, details, receiver: recipient },
     },
     photo: './public/methods-rub.jpg',
 

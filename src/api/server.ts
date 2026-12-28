@@ -1,3 +1,4 @@
+import { paymentMethods, saveMethod, MethodError } from '../services/paymentMethods.js'
 import { descriptions, documentText, presenterRates, saveCopy, saveRate } from './catalogSettings.js'
 import { readGuides, saveGuide } from './guides.js'
 import { canContact, resolveContact } from '../services/telegramContact.js'
@@ -17,7 +18,7 @@ import { newsFeed, changeNews, dismissNotice, markSeen, inbox, publication, publ
 import { getProduct } from '../config/products.js'
 import http from 'node:http'
 import https from 'node:https'
-import { webFlow, streamFile, workflowMedia, uploadedFile } from './workflows.js'
+import { checkBotEnvironment, webFlow, streamFile, workflowMedia, uploadedFile } from './workflows.js'
 import { Api } from 'grammy'
 import { auditLogService, recordOperationalEvent } from '../services/auditLog.service.js'
 import { reviewAction, reviewQueue, syncPayment } from './review.js'
@@ -164,6 +165,19 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         if (access?.permissions.length && (!permission || access.permissions.includes(permission))) return true
         sendJson(response, 403, { error: { code: 'ADMIN_REQUIRED', message: 'Недостаточно прав' } })
         return false
+      }
+      if (path === '/api/admin/payment-methods') {
+        if (!access?.active || access.role !== 'superadmin') throw new WebError('Недостаточно прав', 403)
+        if (request.method === 'GET' || request.method === 'POST') {
+          checkBotEnvironment()
+          try {
+            const settings = request.method === 'GET' ? await paymentMethods() : await saveMethod(await readJson(request, 110_000) ?? {}, uid)
+            return sendJson(response, 200, { data: { revision: settings.revision, items: settings.items } })
+          } catch (error) {
+            if (error instanceof MethodError) throw new WebError(error.message)
+            throw error
+          }
+        }
       }
       const copy = path.match(/^\/api\/admin\/copy\/([a-z0-9_]+)$/)
       if (copy && request.method === 'POST') {
@@ -756,6 +770,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
             featureVotes: user.featureVotes,
             permissions: access?.permissions || [],
             canReadLogs: canReadLogs(access),
+            canEditPaymentMethods: access?.active && access.role === 'superadmin',
             canEditDocuments: access?.active && access.role === 'superadmin',
             crmRole: access ? describeRole(access.role, uid, access.permissions) : undefined,
             roleGuide: access?.permissions.includes('admins.manage') ? roleGuide : undefined,

@@ -7,7 +7,7 @@ import { CartModel } from '../models/Cart.js'
 import { getProduct } from '../config/products.js'
 import { getAdminAccess, type AdminPermission } from '../services/adminAccess.service.js'
 import { parseStreamPrice, refreshProductPrices, validatePriceRub } from '../services/productPrice.service.js'
-import { checkRecipient } from './teamInvitations.js'
+import { checkRecipient, checkSeatPayment } from './teamInvitations.js'
 import { WebError, requireTeam } from './client.js'
 import { packCb, parseCb } from '../core/callback.js'
 import type { UiState } from '../state/ui.js'
@@ -336,8 +336,14 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
         const selecting = needsRecipient(callback)
         if (selecting || (callback && paymentOption(callback) === 'paid') || (!callback && inputMode(flow) === 'receipt')) {
           const team = await requireTeam(flow.session.payment.teamId!, uid, true)
-          flow.recipient = await checkRecipient(team, selecting ? body.recipient : flow.session.webInviteRecipient, true)
-          flow.session.webInviteRecipient = flow.recipient.telegramId
+          if (flow.session.payment.inviteLater) {
+            await checkSeatPayment(team.id)
+            delete flow.recipient
+            delete flow.session.webInviteRecipient
+          } else {
+            flow.recipient = await checkRecipient(team, selecting ? body.recipient : flow.session.webInviteRecipient, true)
+            flow.session.webInviteRecipient = flow.recipient.telegramId
+          }
         } else if (inputMode(flow) !== 'receipt') {
           delete flow.recipient
           delete flow.session.webInviteRecipient
@@ -480,6 +486,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
           ? {
               ...order,
               recipient: flow.recipient,
+              inviteLater: flow.session.payment?.inviteLater,
               screen: flow.ui.receiptSubmitted ? 'submitted' : receipt ? 'receipt' : flow.ui.current,
               notice: flow.step.notice || (receipt && input.message ? text : undefined),
               bank: flow.session.payment?.rubBank,
@@ -491,7 +498,7 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
       media: media?.type,
       spoilers,
       buttons: buttons.map(({ text, url, callback_data, permission, additionalPermission }, index) => ({
-        pickRecipient: order?.product === 'add_member' && needsRecipient(callback_data),
+        pickRecipient: order?.product === 'add_member' && !flow.session.payment?.inviteLater && needsRecipient(callback_data),
         ...(callback_data && { subscriptionTeam: flow.ui.subscriptionTeams?.[callback_data] }),
         ...(callback_data && { streamRow: flow.ui.streamRows?.[callback_data] }),
         ...(flow.ui.proStream?.view === 'devices' && callback_data?.startsWith('dv:ad:') &&
@@ -522,13 +529,13 @@ export async function webFlow(api: Api, user: TelegramWebAppUser, body: Record<s
 
 function needsRecipient(callback?: string) {
   const cb = callback && parseCb(callback)
-  return !!cb && (cb.a === 'rub_bank' || cb.a === 'crypto_selected' ||
-    (cb.a === 'rub_card_type' && cb.m === 'mastercard'))
+  return !!cb && (cb.a === 'rub_bank' || cb.a === 'crypto_selected')
 }
 
 function paymentOption(raw: string) {
   const cb = parseCb(raw)
   if (!cb) return
+  if (cb.a === 'pay_product' && cb.m === 'later') return 'pay_later'
   if (cb.a === 'paid' || cb.a === 'pay_product' || cb.a === 'back') return cb.a
   if (cb.a === 'open') return cb.s
   if (['rub_type', 'rub_card_type', 'rub_bank', 'crypto_selected'].includes(cb.a)) return cb.m

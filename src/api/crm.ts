@@ -69,10 +69,23 @@ export async function peopleMap(ids: number[]) {
     .lean()
   return new Map(people.map((p) => [p.telegramId, p]))
 }
+async function withWebVisits<T extends { telegramId: number; firstWebVisitAt?: Date | null }>(people: T[]) {
+  const visited = await legacyWebVisits(people.filter(p => !p.firstWebVisitAt).map(p => p.telegramId))
+  return people.map(p => ({ ...p, hasWebVisit: !!p.firstWebVisitAt || visited.has(p.telegramId) }))
+}
+
+export async function paymentPeople(ids: number[]) {
+  const people = await UserModel.find({ telegramId: { $in: [...new Set(ids)] } })
+    .select(profile + ' firstWebVisitAt')
+    .lean()
+  const profiles = await withWebVisits(people)
+  return new Map(profiles.map(({ firstWebVisitAt, ...person }) => [person.telegramId, person]))
+}
+
 export async function paymentRows(access: ResolvedAdminAccess) {
   const payments = await listPayments()
   const [profiles, teams] = await Promise.all([
-    access.permissions.includes('users.view') ? peopleMap(payments.map((p) => p.userId)) : null,
+    access.permissions.includes('users.view') ? paymentPeople(payments.map((p) => p.userId)) : null,
     access.permissions.includes('teams.view')
       ? TeamModel.find({
           _id: { $in: payments.map((p) => p.teamId).filter((id) => /^[0-9a-f]{24}$/i.test(id)) },
@@ -126,9 +139,8 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
       UserModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select(profile + ' firstWebVisitAt').lean(),
       UserModel.countDocuments(query),
     ])
-    const visited = await legacyWebVisits(items.filter(user => !user.firstWebVisitAt).map(user => user.telegramId))
     return {
-      items: items.map(user => ({ ...user, hasWebVisit: !!user.firstWebVisitAt || visited.has(user.telegramId) })),
+      items: await withWebVisits(items),
       total, size,
     }
   }

@@ -1,6 +1,8 @@
 'use client'
 import { useState } from 'react'
 import Image from 'next/image'
+import { fitPaymentIcon } from '@/lib/payment-icon'
+import { formatSbp, sbpNumber } from '@/lib/sbp-phone'
 import Link from 'next/link'
 import {
   ArrowLeft,
@@ -14,9 +16,8 @@ import {
   FileUp,
   HandCoins,
   Info,
-  Link2,
+  Clock3,
   LoaderCircle,
-  LockKeyhole,
   ReceiptText,
   RussianRuble,
   Send,
@@ -34,6 +35,7 @@ import { useHub } from '@/lib/data'
 import { isReceiptUpload } from '@/lib/receipt-file'
 
 export type Order = {
+  inviteLater?: boolean
   recipient?: Person
   screen: string
   product: string
@@ -44,7 +46,8 @@ export type Order = {
   bank?: string
   notice?: string
   extension?: boolean
-  transfer?: { method: string; details: string; receiver?: string }
+  methodIcons?: Record<string, { icon: string; zoom?: number }>
+  transfer?: { zoom?: number; icon?: string; method: string; details: string; receiver?: string }
 }
 export type Option = { subscriptionTeam?: import('./team-details').TeamRow; subtitle?: string; streamRow?: { name: string; owner?: string; personId?: number; seats?: number }; pickRecipient?: boolean; permission?: string; additionalPermission?: string; personId?: number; text: string; index: number; kind?: string; url?: string }
 const standardStages = [
@@ -79,28 +82,6 @@ function Stages({ active, member }: { active: number; member: boolean }) {
     </div>
   )
 }
-const guide = [
-  { Icon: CreditCard, title: 'Выбери способ оплаты', text: 'Рубли или USDT.' },
-  { Icon: UserRoundCheck, title: 'Выбери участника', text: 'Найди его в ХАБе по имени, нику или Telegram ID.' },
-  { Icon: Link2, title: 'Оплати место и прикрепи чек', text: 'После проверки участник получит приглашение в кабинете.' },
-]
-function MemberGuide() {
-  return (
-    <ol className="member-guide">
-      {guide.map(({ Icon, title, text }) => (
-        <li key={title}>
-          <span className="payment-symbol">
-            <Icon />
-          </span>
-          <div>
-            <strong>{title}</strong>
-            <p>{text}</p>
-          </div>
-        </li>
-      ))}
-    </ol>
-  )
-}
 const marks: Record<string, string> = {
   alfa: 'alfabank', tbank: 'tbank', ozon: 'ozon', sbp: 'sbp',
   crypto_method: 'usdt', trc20: 'tron', erc20: 'ethereum', ton: 'ton', bybit: 'bybit',
@@ -120,7 +101,13 @@ const options: Record<string, [string, string, LucideIcon?]> = {
   ton: ['TON', 'Сеть TON'],
   bybit: ['Bybit', 'Внутренний перевод'],
 }
-function PaymentSymbol({ kind }: { kind: string }) {
+export function PaymentSymbol({ kind, icon, zoom = 100 }: { kind: string; icon?: string; zoom?: number }) {
+  if (icon) return (
+    <span className="payment-symbol custom-payment-icon">
+      <Image key={icon} style={{ scale: zoom / 100 }} src={icon} width={42} height={42} alt="" unoptimized
+        onLoad={event => fitPaymentIcon(event.currentTarget)} />
+    </span>
+  )
   const Icon = options[kind]?.[2]
   const logo = marks[kind]
   if (logo)
@@ -156,6 +143,7 @@ function Transfer({ order }: { order: Order }) {
   const [state, set] = useState<'copied' | 'manual'>()
   const data = order.transfer!
   const crypto = order.screen === 'crypto_payment'
+  const phone = !crypto && !order.byCard
   const label = crypto
     ? data.method === 'BYBIT'
       ? 'Получатель Bybit'
@@ -168,7 +156,7 @@ function Transfer({ order }: { order: Order }) {
       <div className="payment-data">
         <span>{crypto ? 'Сеть' : 'Способ'}</span>
         <strong>
-          {!crypto && order.bank && <PaymentSymbol kind={order.bank} />}
+          {(data.icon || (!crypto && order.bank)) && <PaymentSymbol kind={order.bank || 'crypto_method'} icon={data.icon} zoom={data.zoom} />}
           {data.method}
         </strong>
       </div>
@@ -181,7 +169,7 @@ function Transfer({ order }: { order: Order }) {
       <div className="copy-transfer">
         <div>
           <small>{label}</small>
-          <code>{data.details || 'Реквизиты недоступны'}</code>
+          <code>{(phone ? formatSbp(data.details) : data.details) || 'Реквизиты недоступны'}</code>
         </div>
         {data.details && (
           <Button
@@ -190,7 +178,7 @@ function Transfer({ order }: { order: Order }) {
             aria-label="Скопировать реквизиты"
             onClick={async () => {
               try {
-                await navigator.clipboard.writeText(data.details)
+                await navigator.clipboard.writeText(phone ? sbpNumber(data.details) : data.details)
                 set('copied')
               } catch {
                 set('manual')
@@ -276,12 +264,13 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
   const intro = screen === 'add_volunteer',
     member = order.product === 'add_member',
     done = screen === 'submitted'
+  const pickMember = member && !order.inviteLater && !intro
   const currency = screen === 'payment',
     receipt = screen === 'receipt'
   const [method, setMethod] = useState<Option>()
   const picking = method && buttons.includes(method)
   const baseStage = done ? 4 : receipt ? 3 : transfer ? 2 : intro || (currency && !member) ? 0 : 1
-  const active = picking ? 2 : member && baseStage >= 2 ? baseStage + 1 : baseStage
+  const active = picking ? 2 : pickMember && baseStage >= 2 ? baseStage + 1 : baseStage
   const back = buttons.find((b) => b.kind === 'back' || /назад/i.test(b.text))
   const ways = buttons.find((b) => b !== back && b.kind === 'payment')
   const catalog = buttons.find((b) => b.url === '/catalog')
@@ -295,7 +284,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
     payment: 'Выбери валюту оплаты',
     rub_methods: 'Выбери способ перевода',
     rub_card_methods: 'Выбери платёжную систему',
-    rub_sbp_methods: order.byCard ? 'Банк получателя · Мир' : 'Банк получателя · СБП',
+    rub_sbp_methods: order.byCard ? 'Карта получателя' : 'Банк получателя · СБП',
     crypto_method: 'Выбери сеть или сервис',
     rub_payment: 'Реквизиты для перевода',
     crypto_payment: 'Реквизиты для перевода',
@@ -319,10 +308,10 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
           </DialogClose>
         )}
         <DialogTitle>
-          {member ? 'Добавить участника' : order.extension ? 'Продлить подписку' : 'Оформить заказ'}
+          {member ? order.inviteLater && !intro ? 'Оплатить место' : 'Добавить участника' : order.extension ? 'Продлить подписку' : 'Оформить заказ'}
         </DialogTitle>
       </header>
-      <Stages active={active} member={member} />
+      {!intro && <Stages active={active} member={pickMember} />}
       <div className="checkout-body" key={picking ? 'recipient' : screen} aria-busy={busy}>
         <div className="order-summary">
           {order.product === 'cart' && cartIcons.length ? (
@@ -361,8 +350,10 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
             <CircleCheck />
             <strong>Чек на проверке</strong>
             <p>
-              {member
-                ? 'После подтверждения оплаты выбранный участник получит приглашение в кабинете. Повторно отправлять ссылку не нужно.'
+              {order.inviteLater
+                ? 'После проверки чека в команде появится свободное место. Выбери участника или передай ему одноразовый код.'
+                : member
+                ? 'После подтверждения оплаты выбранный участник получит приглашение в кабинете.'
                 : 'Статус заказа появится в разделе «Платежи».'}
             </p>
             <Button asChild className="checkout-cta">
@@ -371,7 +362,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
           </div>
         ) : (
           <>
-            {intro ? <MemberGuide /> : <h3 aria-live="polite">{heading[screen]}</h3>}
+            <h3 aria-live="polite">{intro ? 'Когда выбрать участника?' : heading[screen]}</h3>
             {order.extension && currency && (
               <p className="checkout-hint">
                 <Info />К сроку подписки добавится год. Оставшиеся дни сохранятся.
@@ -381,6 +372,20 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
             <div className="payment-choices">
               {choices.map((b) => {
                 const kind = b.kind || ''
+                if (intro && (kind === 'pay_product' || kind === 'pay_later')) {
+                  const later = kind === 'pay_later'
+                  return <Button key={b.index} variant="ghost" className="payment-choice seat-choice"
+                    disabled={busy} onClick={() => choose(b)}>
+                    <span className="payment-symbol">{later ? <Clock3 /> : <UserRoundCheck />}</span>
+                    <span className="grow">
+                      <strong>{later ? 'Пригласить позже' : 'Выбрать сейчас'}</strong>
+                      <small>{later
+                        ? 'Оплати место. Потом найди человека в ХАБе или отправь ему код.'
+                        : 'Выбери человека до перевода. После проверки чека он получит приглашение.'}</small>
+                    </span>
+                    <ChevronRight className="next-option" />
+                  </Button>
+                }
                 if (kind === 'paid' || kind === 'pay_product')
                   return (
                     <Button
@@ -393,7 +398,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
                       <ArrowRight />
                     </Button>
                   )
-                const [title, hint] = options[kind] || [b.text, '']
+                const [title, hint] = screen === 'rub_sbp_methods' || screen === 'crypto_method' ? [b.text, ''] : options[kind] || [b.text, '']
                 return (
                   <Button
                     key={b.index}
@@ -402,7 +407,7 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
                     disabled={busy}
                     onClick={() => b.pickRecipient ? setMethod(b) : choose(b)}
                   >
-                    <PaymentSymbol kind={kind} />
+                    <PaymentSymbol kind={kind} {...order.methodIcons?.[kind]} />
                     <span className="grow">
                       <strong>{title}</strong>
                       {hint && <small>{hint}</small>}
@@ -415,8 +420,8 @@ export function Checkout({ order, buttons, teamId, busy, choose, selectPerson, u
             </div>
             {intro && (
               <small className="checkout-foot">
-                <LockKeyhole />
-                Вступить сможет только выбранный участник
+                <Info />
+                Если удалить участника, место снова станет свободным.
               </small>
             )}
             {choices.some((b) => b.kind === 'paid') && (

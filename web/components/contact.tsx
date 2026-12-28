@@ -1,5 +1,6 @@
 'use client'
 import { TelegramContact } from '@/components/telegram-contact'
+import { WebVisitIcon } from './web-visit-icon'
 import { UserAvatar } from './user-avatar'
 import { ExternalLink } from 'lucide-react'
 import { date, useHub } from '@/lib/data'
@@ -7,6 +8,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { CopyId } from './flow'
 export type Person = {
+  hasWebVisit?: boolean
   telegramId: number
   username?: string
   fio?: string
@@ -35,7 +37,11 @@ export function Contact({
       {person && me.permissions.includes('users.view') && (
         <>
           <div>
-            <strong className="flex items-center gap-2"><UserAvatar id={person.telegramId} name={person.fio || person.username} />{person.fio || 'Пользователь ХАБ'}</strong>
+            <strong className="flex items-center gap-2">
+              <UserAvatar id={person.telegramId} name={person.fio || person.username} />
+              {person.fio || 'Пользователь ХАБ'}
+              {payment && person.hasWebVisit !== undefined && <WebVisitIcon visited={person.hasWebVisit} />}
+            </strong>
             <small>
               {[
                 person.username && '@' + person.username,

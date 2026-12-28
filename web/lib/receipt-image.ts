@@ -35,3 +35,26 @@ export async function viewableReceipt(file: File): Promise<File> {
     bitmap.close()
   }
 }
+
+export async function methodIcon(file: File) {
+  if (!file.size || file.size > 15_000_000) throw new Error('size')
+  const source = /\.(heic|heif|tiff?)$/i.test(file.name)
+    ? await viewableReceipt(new File([file], file.name, { type: /\.hei/i.test(file.name) ? 'image/heic' : 'image/tiff' }))
+    : file
+  const url = URL.createObjectURL(source)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 128
+    const ctx = canvas.getContext('2d')
+    if (!ctx || !image.naturalWidth || !image.naturalHeight) throw new Error('image')
+    const scale = 128 / Math.max(image.naturalWidth, image.naturalHeight)
+    const w = image.naturalWidth * scale, h = image.naturalHeight * scale
+    ctx.drawImage(image, (128 - w) / 2, (128 - h) / 2, w, h)
+    return canvas.toDataURL('image/png')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}

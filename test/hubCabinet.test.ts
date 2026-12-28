@@ -7,7 +7,7 @@ import { ProductPriceModel } from '../src/models/ProductPrice.js'
 import { parseCb } from '../src/core/callback.js'
 import { parsePublication } from '../src/api/publication.js'
 import { publish } from '../src/api/notifications.js'
-import { directory } from '../src/api/crm.js'
+import { directory, paymentPeople } from '../src/api/crm.js'
 import { telegramParts, deliverPublication } from '../src/services/telegramPublication.js'
 import { TeamModel } from '../src/models/Team.js'
 import { UserModel } from '../src/models/User.js'
@@ -242,6 +242,9 @@ test('directory distinguishes web visits, existing sessions and web activity fro
     assert.deepEqual(query.telegramId.$in, [2, 3, 4])
     return [3]
   })
+  const payers = await paymentPeople([1, 2, 3, 4])
+  assert.deepEqual([...payers.values()].map(p => p.hasWebVisit), [true, true, true, false])
+  assert.ok(!('firstWebVisitAt' in payers.get(1)!))
   const result = await directory(access, new URLSearchParams('kind=users'))
   assert.deepEqual(result.items.map(item => 'hasWebVisit' in item && item.hasWebVisit), [true, true, true, false])
 })

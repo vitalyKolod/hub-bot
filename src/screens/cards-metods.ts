@@ -1,31 +1,18 @@
+import { paymentMethods } from '../services/paymentMethods.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 
 import { packCb } from '../core/callback.js'
 import type { ScreenView } from '../core/render.js'
 
-export function cardMethods(userId: number, ctx: any): ScreenView {
+export async function cardMethods(userId: number, ctx: any): Promise<ScreenView> {
+  const { items } = await paymentMethods()
   const kb = new InlineKeyboard()
 
-  kb.text(
-    'МИР',
-    packCb({
-      a: 'rub_card_type',
-      m: 'mir',
-    })
-  )
-    .icon('5461071584246638157')
-    .row()
-
-  kb.text(
-    'MasterCard',
-    packCb({
-      a: 'rub_card_type',
-      m: 'mastercard',
-    })
-  )
-    .icon('5190642511802022990')
-    .row()
+  if (items.some(item => item.kind === 'mir'))
+    kb.text('МИР', packCb({ a: 'rub_card_type', m: 'mir' })).icon('5461071584246638157').row()
+  if (items.some(item => item.kind === 'mastercard'))
+    kb.text('Mastercard', packCb({ a: 'rub_card_type', m: 'mastercard' })).icon('5190642511802022990').row()
 
   kb.row()
 
@@ -59,7 +46,7 @@ export function cardMethods(userId: number, ctx: any): ScreenView {
 
   quote = quote
     .emoji('▫️', '5980930633298350051')
-    .plain('Поддерживаются карты МИР и MasterCard')
+    .plain('Перевод по номеру карты')
     .plain('\n')
 
   quote = quote

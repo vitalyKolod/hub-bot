@@ -18,7 +18,9 @@ export type Invitation = { inviteCode: string; teamName: string; inviter: string
 
 function Seat({ slot, path, id }: { id: string; slot: Slot; path: string }) {
   const toast = useToast()
+  const [search, setSearch] = useState(false)
   const change = useAction<{ sent?: boolean }>(result => {
+    setSearch(false)
     toast(result.sent ? 'Приглашение в уведомлениях участника' : 'Место снова свободно')
   })
   if (slot.recipient) return <div className="invite-seat">
@@ -29,11 +31,16 @@ function Seat({ slot, path, id }: { id: string; slot: Slot; path: string }) {
     </Confirm>
   </div>
   return <div className="invite-seat">
-    <strong><UserRoundPlus size={18} /> Свободное место</strong>
-    {slot.reason && <p>Приглашение отклонено. Причина — {slot.reason}</p>}
-    <PersonPicker teamId={id} busy={change.isPending} label="Пригласить в ХАБ"
-      onConfirm={target => change.mutate({ path, body: { action: 'send', code: slot.code, target } })} />
     <div className="between">
+      <strong><UserRoundPlus size={18} /> Свободное место</strong>
+      <button className="textlink" aria-expanded={search} onClick={() => setSearch(!search)}>
+        {search ? 'Скрыть поиск' : 'Выбрать участника'}
+      </button>
+    </div>
+    {slot.reason && <p>Приглашение отклонено. Причина — {slot.reason}</p>}
+    {search && <PersonPicker teamId={id} busy={change.isPending} label="Пригласить в ХАБ"
+      onConfirm={target => change.mutate({ path, body: { action: 'send', code: slot.code, target } })} />}
+    <div className="between seat-code">
       <code>{slot.code}</code>
       <button className="textlink" onClick={async () => {
         try {
@@ -48,17 +55,18 @@ function Seat({ slot, path, id }: { id: string; slot: Slot; path: string }) {
 export function TeamInvitations({ id }: { id: string }) {
   const path = '/api/teams/' + id + '/invites'
   const slots = useQuery({ queryKey: [path], queryFn: () => post<Slot[]>(path), refetchInterval: 15000 })
-  return <div className="stack mt-5">
-    <h2>Добавить участника</h2>
+  const free = slots.data?.filter(slot => !slot.recipient).length ?? 0
+  return <div className="stack mt-5 team-seats">
+    <h2>{free ? 'Свободных мест · ' + free : 'Добавить участника'}</h2>
     {slots.isLoading && <div className="skeleton h-20" />}
     {slots.data && <p className="muted">{!slots.data.length
-      ? 'Выбери способ оплаты и участника, затем оплати место. После проверки чека участник получит приглашение в кабинете.'
-      : slots.data.some(slot => !slot.recipient)
-        ? 'Место уже оплачено. Найди человека по имени, @нику или ID либо передай ему код для раздела «Мои команды».'
+      ? 'Можно выбрать участника сейчас или оплатить место и пригласить позже.'
+      : free
+        ? 'Выбери человека в ХАБе или передай ему одноразовый код. Его можно ввести в разделе «Мои команды».'
         : 'Приглашения отправлены. Если человек откажется, его место можно будет использовать снова.'}</p>}
     {slots.error ? <ErrorState retry={slots.refetch} message={slots.error.message} /> :
       slots.data?.map(slot => <Seat id={id} key={slot.code} slot={slot} path={path} />)}
-    {slots.data && !slots.error && <FlowButton label={slots.data.length ? 'Добавить ещё одного участника' : 'Добавить участника'}
+    {slots.data && !slots.error && <FlowButton label={slots.data.length ? 'Оплатить ещё одно место' : 'Добавить участника'}
       entry="add_volunteer" teamId={id} />}
   </div>
 }

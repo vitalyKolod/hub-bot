@@ -1,4 +1,5 @@
-import { checkRecipient } from '../api/teamInvitations.js'
+import { paymentMethods } from '../services/paymentMethods.js'
+import { checkRecipient, checkSeatPayment } from '../api/teamInvitations.js'
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 import { PAYMENT_ICONS } from '../ui/emoji/icons.js'
@@ -276,7 +277,8 @@ export async function handlePayProduct(
   userId: number,
   productId: string,
   teamId: string,
-  recipient?: number
+  recipient?: number,
+  inviteLater = false
 ) {
   const team = await getTeamById(teamId)
   if (!team || team.ownerId !== userId) {
@@ -286,7 +288,17 @@ export async function handlePayProduct(
     })
     return
   }
-  if (productId === 'add_member' && !webNavigation.getStore() && !recipient) {
+  if (productId === 'add_member' && inviteLater) {
+    try {
+      await checkSeatPayment(teamId)
+    } catch (error) {
+      if (webNavigation.getStore()) throw error
+      await ctx.answerCallbackQuery({ text: (error as Error).message, show_alert: true })
+      return
+    }
+    delete ctx.session.webInviteRecipient
+  }
+  if (productId === 'add_member' && !webNavigation.getStore() && !recipient && !inviteLater) {
     await ctx.answerCallbackQuery({ text: 'Откройте команду и выберите зарегистрированного участника заново.', show_alert: true })
     return
   }
@@ -320,7 +332,7 @@ export async function handlePayProduct(
     paymentId: new Types.ObjectId().toString(),
     product: productId,
     teamId,
-    ...(recipient && { volunteerId: recipient }),
+    ...(productId === 'add_member' && inviteLater ? { inviteLater: true } : recipient && { volunteerId: recipient }),
     method: null,
   }
   const currentSubscription = team.subscriptions.get(productId)
@@ -357,8 +369,8 @@ export async function handlePayMethod(ctx: MyContext, userId: number, method: st
     goTo(userId, 'rub_methods')
     await renderScreen(ctx, userId, 'rub_methods', null, ctx)
   } else if (method === 'crypto') {
-    goTo(userId, 'crypto_payment')
-    await renderScreen(ctx, userId, 'crypto_payment')
+    goTo(userId, 'crypto_method')
+    await renderScreen(ctx, userId, 'crypto_method')
   }
 }
 
@@ -369,7 +381,7 @@ export async function handleRubType(ctx: MyContext, userId: number, m: string) {
   }
   ctx.session.payment = {
     ...ctx.session.payment, method: 'rub', rubType: m,
-    network: undefined, rubCardType: undefined, rubBank: undefined,
+    network: undefined, transferName: undefined, rubCardType: undefined, rubBank: undefined,
   }
 
   if (m === 'card') {
@@ -388,21 +400,19 @@ export async function handleRubCardType(ctx: MyContext, userId: number, m: strin
   }
   ctx.session.payment = { ...ctx.session.payment, rubCardType: m, rubBank: undefined }
 
-  if (m === 'mastercard') {
-    goTo(userId, 'rub_payment', ctx.session.payment)
-    await renderScreen(ctx, userId, 'rub_payment', ctx.session.payment)
-  } else {
-    goTo(userId, 'rub_sbp_methods')
-    await renderScreen(ctx, userId, 'rub_sbp_methods')
-  }
+  goTo(userId, 'rub_sbp_methods')
+  await renderScreen(ctx, userId, 'rub_sbp_methods')
 }
 
 export async function handleRubBank(ctx: MyContext, userId: number, m: string) {
-  if (!ctx.session.payment || (m !== 'tbank' && m !== 'ozon' && m !== 'alfa')) {
+  const payment = ctx.session.payment
+  const kind = payment?.rubType === 'card' ? payment.rubCardType : payment?.rubType
+  const item = (await paymentMethods()).items.find(i => i.kind === kind && i.id === m)
+  if (!payment || !item) {
     await ctx.answerCallbackQuery({ text: 'Открой оплату заново', show_alert: true })
     return
   }
-  ctx.session.payment = { ...ctx.session.payment, rubBank: m }
+  ctx.session.payment = { ...payment, rubBank: m, transferName: item.name }
   goTo(userId, 'rub_payment', ctx.session.payment)
   await renderScreen(ctx, userId, 'rub_payment', ctx.session.payment)
 }
@@ -414,12 +424,13 @@ export async function handleCryptoNetwork(ctx: MyContext, userId: number, m: str
 }
 
 export async function handleCryptoSelected(ctx: MyContext, userId: number, m: string) {
-  if (!ctx.session.payment || !['ton', 'bybit', 'trc20', 'erc20'].includes(m)) {
+  const item = (await paymentMethods()).items.find(i => i.kind === 'crypto' && i.id === m)
+  if (!ctx.session.payment || !item) {
     await ctx.answerCallbackQuery({ text: 'Открой оплату заново', show_alert: true })
     return
   }
   ctx.session.payment = {
-    ...ctx.session.payment, method: 'crypto', network: m,
+    ...ctx.session.payment, method: 'crypto', network: m, transferName: item.name,
     rubType: undefined, rubCardType: undefined, rubBank: undefined,
   }
   goTo(userId, 'crypto_payment', ctx.session.payment)
@@ -455,7 +466,10 @@ export async function handleReceiptUpload(ctx: MyContext) {
     if (!payment || !team || team.ownerId !== userId) {
       throw new Error('Данные оплаты устарели. Откройте команду и начните оплату заново.')
     }
-    if (payment.product === 'add_member' && !webNavigation.getStore()) await checkRecipient(team, payment.volunteerId, true)
+    if (payment.product === 'add_member' && !webNavigation.getStore()) {
+      if (payment.inviteLater) await checkSeatPayment(team.id)
+      else await checkRecipient(team, payment.volunteerId, true)
+    }
     if (payment.product !== 'cart' && !getProduct(payment.product)) {
       throw new Error('Товар не найден. Начните оплату заново.')
     }
@@ -486,16 +500,16 @@ export async function handleReceiptUpload(ctx: MyContext) {
 
     let methodText = ''
     if (payment?.method === 'crypto' || payment?.network) {
-      const net = payment?.network || 'TRC20'
+      const net = payment?.transferName || payment?.network || 'TRC20'
       methodText = `Крипта (${net.toUpperCase()})`
     } else {
       const bankMap: any = { tbank: 'Т-Банк', ozon: 'Озон-Банк', alfa: 'Альфа-Банк' }
-      const bank = bankMap[payment?.rubBank as any] || 'Не указан'
+      const bank = payment?.transferName || bankMap[payment?.rubBank as any] || 'Не указан'
       if (payment?.rubType === 'sbp') methodText = `Рубли — СБП (${bank})`
       if (payment?.rubType === 'card') {
         methodText =
           payment.rubCardType === 'mastercard'
-            ? `Рубли — Карта (MasterCard)`
+            ? `Рубли — Карта Mastercard (${bank})`
             : `Рубли — Карта МИР (${bank})`
       }
     }
@@ -581,7 +595,7 @@ export async function handleReceiptUpload(ctx: MyContext) {
       threadId = await createReceiptTopic(operationText)
       const persistentPayment = await createPayment({
         id: payment.paymentId, userId, teamId: validTeamId!, productId: payment.product, currency,
-        inviteRecipient: payment.product === 'add_member' ? payment.volunteerId ?? ctx.session.webInviteRecipient : undefined,
+        inviteRecipient: payment.product === 'add_member' && !payment.inviteLater ? payment.volunteerId ?? ctx.session.webInviteRecipient : undefined,
         paymentMethod: methodText, operation: payment.renewalCampaignId || operationFor(payment.product).includes('Продление') ? 'renewal' : 'purchase', receipt,
         renewalCampaignId: payment.renewalCampaignId,
         renewalDeviceIds: payment.renewalDeviceIds,

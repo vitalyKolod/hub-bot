@@ -7,6 +7,7 @@ import { TeamModel } from '../models/Team.js'
 import { GroupAccessRevocationModel } from '../models/GroupAccessRevocation.js'
 import { ProPresenterDeviceModel, ProPresenterDeviceRequestModel } from '../models/ProPresenterDevice.js'
 import { CartModel } from '../models/Cart.js'
+import { releaseMemberSeat } from './teamInvite.service.js'
 import { TeamInviteModel } from '../models/TeamInvite.js'
 import { ProPresenterStreamModel } from '../models/ProPresenterStream.js'
 import { ProPresenterWaitlistModel } from '../models/ProPresenterWaitlist.js'
@@ -15,6 +16,7 @@ import { Yandex360MemberModel, Yandex360RequestModel } from '../models/Yandex360
 import { PAGE_SIZE, SUB_STATUSES } from '../constants/admin-panel.js'
 import { getProduct } from '../config/products.js'
 import {
+  recordOperationalEvent,
   auditLogService,
   buildSubscriptionTargetId,
   type AuditActor,
@@ -488,28 +490,36 @@ export async function adminAddTeamMember(
 export async function adminRemoveTeamMember(
   teamId: string,
   telegramId: number,
-  adminTelegramId?: number
+  adminTelegramId?: number,
+  expectedOwnerId?: number,
 ) {
-  const team = await TeamModel.findById(teamId)
-  if (!team) throw new Error('Команда не найдена')
-
-  if (team.ownerId === telegramId) {
-    throw new Error('Нельзя удалить администратора — сначала передай права администратора другому участнику')
+  if (telegramId === expectedOwnerId) throw new Error('Нельзя удалить администратора команды')
+  // Claim the membership once, even if two tabs confirm at the same time.
+  const before = await TeamModel.findOneAndUpdate(
+    { _id: teamId, ownerId: expectedOwnerId ?? { $ne: telegramId },
+      members: { $elemMatch: { telegramId, ...(expectedOwnerId && { status: 'active' }) } } },
+    { $pull: { members: { telegramId } }, $inc: { __v: 1 } },
+    { returnDocument: 'before' },
+  )
+  if (!before) throw new Error('Участник уже удалён или команда недоступна')
+  const member = before.members.find(m => m.telegramId === telegramId)!
+  if (member.status === 'active') {
+    try {
+      await releaseMemberSeat(teamId, before.ownerId, telegramId)
+    } catch (error) {
+      await TeamModel.updateOne({ _id: teamId, 'members.telegramId': { $ne: telegramId } },
+        { $push: { members: member.toObject() } })
+      throw error
+    }
   }
-
-  const wasMember = team.members.some((m: any) => m.telegramId === telegramId)
-  team.members = team.members.filter((m: any) => m.telegramId !== telegramId) as any
-  await saveTeam(team)
-  if (wasMember) {
-    await auditLogService.createLog({
-      type: 'team.member_removed',
-      ...adminAuditActor(adminTelegramId),
-      targetUserId: telegramId,
-      targetTeamId: teamId,
-      metadata: { teamName: team.name, memberTelegramId: telegramId },
-    })
-  }
-  return team
+  await recordOperationalEvent({
+    type: 'team.member_removed',
+    ...(expectedOwnerId ? { actorType: 'user' as const, actorTelegramId: expectedOwnerId } : adminAuditActor(adminTelegramId)),
+    targetUserId: telegramId,
+    targetTeamId: teamId,
+    metadata: { teamName: before.name, memberTelegramId: telegramId },
+  })
+  return TeamModel.findById(teamId)
 }
 
 async function queueRevocationForTeam(team: any, productId: string, previous?: any) {

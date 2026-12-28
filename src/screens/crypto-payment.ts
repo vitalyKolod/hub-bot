@@ -1,9 +1,9 @@
+import { paymentMethods } from '../services/paymentMethods.js'
 import { deviceTotalUsd } from '../services/productPrice.service.js'
 // crypto-payment.ts
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
 
-import { config } from '../config.js'
 import { packCb } from '../core/callback.js'
 import { getProduct } from '../config/products.js'
 import { getOrCreateCart, getPendingItems, getCartTotal } from '../services/cart.service.js'
@@ -49,26 +49,10 @@ export async function cryptoPaymentScreen(
     })
   ).icon('5332600543963522398')
 
-  const network = params?.network || 'trc20'
-
-  let wallet: string = config.PAYMENT_USDT
-
-  if (network === 'erc20') {
-    wallet = config.PAYMENT_USDT_ERC20
-  } else if (network === 'ton') {
-    wallet = config.PAYMENT_TON
-  } else if (network === 'bybit') {
-    wallet = config.PAYMENT_BYBIT
-  }
-
-  const networkMap: Record<string, string> = {
-    trc20: 'USDT · TRC20',
-    erc20: 'USDT · ERC20',
-    ton: 'TON',
-    bybit: 'BYBIT',
-  }
-
-  const networkName = networkMap[network] || network.toUpperCase()
+  const item = (await paymentMethods()).items.find(i => i.kind === 'crypto' && i.id === params?.network)
+  if (!item) return { photo: './public/payment.png', caption: 'Сеть недоступна. Выбери способ заново.', keyboard: new InlineKeyboard().text('К способам', packCb({ a: 'open', s: 'payment' })) }
+  const wallet = item.details
+  const networkName = item.name.toUpperCase()
 
   let productName = ''
   let amount: number | null = null
@@ -136,7 +120,7 @@ export async function cryptoPaymentScreen(
   return {
     order: {
       product: params?.product || '', name: productName, usd: amount,
-      transfer: { method: networkName, details: wallet },
+      transfer: { zoom: item.zoom, icon: item.icon, method: networkName, details: wallet },
     },
     photo: './public/methods-crypto.jpg',
 

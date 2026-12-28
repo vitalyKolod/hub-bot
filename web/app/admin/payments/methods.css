@@ -1,0 +1,228 @@
+.payment-title,
+.method-head,
+.methods-panel footer,
+.method-delete {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.payment-title {
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+.payment-title button svg,
+.method-delete svg {
+  width: 17px;
+}
+.methods-panel[data-slot='dialog-content'] {
+  width: min(460px, calc(100% - 24px));
+  grid-template-columns: minmax(0, 1fr);
+  padding: 24px;
+  gap: 20px;
+  background: #19191b;
+  border: 1px solid #343437;
+}
+.method-head {
+  padding-right: 34px;
+  min-height: 32px;
+  gap: 10px;
+}
+.method-head button {
+  padding: 8px;
+  margin: -8px;
+}
+.method-head h2 {
+  font:
+    400 18px/1.35 Days,
+    sans-serif;
+}
+.method-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 10px;
+  width: 100%;
+  text-align: left;
+  border-radius: 14px;
+  transition: background 0.15s;
+}
+.method-row:hover,
+.method-row:focus-visible {
+  background: #ffffff0b;
+}
+.method-row > span:not(.payment-symbol) {
+  flex: 1;
+  min-width: 0;
+}
+.method-row strong,
+.method-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.method-row strong {
+  font-size: 16px;
+}
+.method-row small {
+  color: var(--muted);
+  margin-top: 3px;
+  font-size: 13px;
+}
+.method-row > svg {
+  width: 17px;
+  flex: none;
+  color: var(--muted);
+}
+.method-row:hover > svg,
+.method-delete,
+.methods-panel [role='alert'] {
+  color: var(--accent);
+}
+.methods-panel form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.methods-panel p {
+  overflow-wrap: anywhere;
+}
+.methods-panel label {
+  font-size: 14px;
+  color: #ccc;
+  min-width: 0;
+}
+.methods-panel input[data-slot='input'] {
+  height: 46px;
+  color: white;
+  background: #101012;
+  border: 1px solid #39393b;
+  border-radius: 12px;
+  margin-top: 6px;
+  font-size: 16px;
+}
+.methods-panel footer {
+  justify-content: space-between;
+  margin-top: 6px;
+}
+.method-delete {
+  gap: 6px;
+  font-size: 14px;
+  min-height: 44px;
+}
+.methods-panel footer .accent-button {
+  flex: 1;
+}
+@media (max-width: 520px) {
+  .methods-panel[data-slot='dialog-content'] {
+    padding: 18px;
+  }
+  .method-head h2 {
+    font-size: 16px;
+  }
+  .payment-title .secondary-button {
+    font-size: 12px;
+    padding: 0 10px;
+  }
+}
+.method-image {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.method-image label {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px dashed #464649;
+  border-radius: 14px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.method-image[data-dragging='true'] label {
+  background: var(--crm-tint);
+  border-color: var(--accent);
+}
+.method-image label small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.method-image label > :not(input) {
+  pointer-events: none;
+}
+@media (hover: none) {
+  .method-image label small {
+    display: none;
+  }
+}
+.method-image button {
+  cursor: pointer;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+}
+.method-image label:focus-within {
+  outline: 2px solid currentColor;
+}
+.method-image button {
+  width: 42px;
+  margin-left: auto;
+}
+.method-image .custom-payment-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 17px;
+}
+.method-zoom,
+.bank-match label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.method-zoom input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 36px;
+}
+.method-zoom output {
+  min-width: 42px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.method-zoom input,
+.bank-match input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.bank-match {
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.bank-match legend {
+  padding-right: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bank-match p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.bank-match label {
+  cursor: pointer;
+  min-height: 42px;
+  overflow-wrap: anywhere;
+}
+.bank-match input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}

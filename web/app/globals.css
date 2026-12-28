@@ -4122,3 +4122,19 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
   .activation-term { padding: 10px; }
   .subscription-term > span:first-child { font-size: 12px; }
 }
+.team-member-actions { display:flex; align-items:center; gap:14px; margin-left:auto; }
+.team-member-actions .remove-member {
+  display:grid; place-items:center; height:42px; width:42px; color:var(--muted);
+  border:1px solid var(--line); border-radius:12px;
+}
+.team-member-actions .remove-member:is(:hover,:focus-visible) { color:#ff828b; background:#ff465d14; }
+.team-seats .seat-code { padding-top:10px; border-top:1px solid var(--line); }
+.team-seats .seat-code code { user-select:all; font-size:16px; }
+.team-seats .invite-seat .textlink { min-height:36px; }
+.team-seats .invite-seat > .between { display:flex; align-items:center; justify-content:space-between; }
+@media (max-width:540px) {
+  .team-seats .invite-seat { padding:12px; gap:8px; }
+  .team-seats .invite-seat .textlink { min-height:40px; }
+  .team-seats .invite-seat > .between { gap:4px 10px; }
+  .team-member-actions { gap:10px; }
+}

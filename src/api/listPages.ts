@@ -7,7 +7,7 @@ import { TeamModel } from '../models/Team.js'
 import { SUPPORT_CATEGORIES, SUPPORT_ISSUES, type SupportCategory } from '../services/supportContext.js'
 import type { ResolvedAdminAccess } from '../services/adminAccess.service.js'
 import { serializePayment } from './serializers.js'
-import { peopleMap } from './crm.js'
+import { paymentPeople } from './crm.js'
 
 const size = 15
 function filters(params: URLSearchParams) {
@@ -56,7 +56,7 @@ export async function paymentPage(params: URLSearchParams, uid: number, admin?: 
   ])
   const rows = [...priority, ...rest]
   const [profiles, names] = await Promise.all([
-    admin?.permissions.includes('users.view') ? peopleMap(rows.map(p => p.userId)) : null,
+    admin?.permissions.includes('users.view') ? paymentPeople(rows.map(p => p.userId)) : null,
     showTeams ? TeamModel.find({ _id: { $in: rows.map(p => p.teamId).filter(id => /^[a-f0-9]{24}$/i.test(id)) } }).select('name').lean() : [],
   ])
   const byId = new Map(names.map(t => [String(t._id), t.name]))

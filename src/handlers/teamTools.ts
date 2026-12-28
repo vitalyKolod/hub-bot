@@ -18,6 +18,16 @@ export async function handleTeamTools(ctx: MyContext, data: string) {
   }
   const back = () => renderScreen(ctx, uid, 'team_members', id)
   if (action === 'back') return back()
+  if (action === 'seats') {
+    const slots = await manageInvites(team, uid, {})
+    if (!Array.isArray(slots)) return
+    const available = slots.filter(slot => !slot.recipient)
+    if (!available.length) return ctx.answerCallbackQuery({ text: 'Свободных мест пока нет', show_alert: true })
+    await ctx.reply('Свободных мест: ' + available.length + '\nПередай один код участнику для раздела «Мои команды».')
+    for (let i = 0; i < available.length; i += 100)
+      await ctx.reply(available.slice(i, i + 100).map(slot => '<code>' + slot.code + '</code>').join('\n'), { parse_mode: 'HTML' })
+    return
+  }
   if (action === 'rename' || action === 'search') {
     ctx.session.teamInput = { id, kind: action }
     await ctx.editMessageCaption({

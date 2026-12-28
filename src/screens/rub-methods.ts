@@ -1,16 +1,18 @@
+import { paymentMethods } from '../services/paymentMethods.js'
 // src/screens/rub_payment.ts
 import { InlineKeyboard } from 'grammy'
 import { packCb } from '../core/callback.js'
 
 import type { ScreenView } from '../core/render.js'
 
-export function rubMethodsScreen(userId: number, params: any, ctx: any): ScreenView {
+export async function rubMethodsScreen(userId: number, params: any, ctx: any): Promise<ScreenView> {
+  const { items } = await paymentMethods()
   const kb = new InlineKeyboard()
 
-  kb.text('На карту', packCb({ a: 'rub_type', m: 'card' }))
+  if (items.some(item => item.kind === 'mir' || item.kind === 'mastercard')) kb.text('На карту', packCb({ a: 'rub_type', m: 'card' }))
     .icon('5361847652046611502')
     .row()
-  kb.text('По СБП', packCb({ a: 'rub_type', m: 'sbp' }))
+  if (items.some(item => item.kind === 'sbp')) kb.text('По СБП', packCb({ a: 'rub_type', m: 'sbp' }))
     .icon('5368446439800197476')
     .row()
   kb.row()
