@@ -406,7 +406,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         <header className="mobile-header">
           {crm ? <Link className="cabinet-return" href="/"><ArrowLeft size={17} />В кабинет</Link> : <Brand />}
           <div className="toolbar">
-            {(pathname === '/catalog' || pathname.startsWith('/catalog/') || pathname === '/cart') && <TeamSelect />}
+            {(pathname === '/catalog' || pathname.startsWith('/catalog/') || pathname === '/cart' || pathname === '/library') && <TeamSelect />}
             {searchButton}<SnowSwitch /><Inbox />
             <CartLink />
           </div>

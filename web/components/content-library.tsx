@@ -664,10 +664,11 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const router = useRouter()
   const [cache] = useState(() => new Map<string, Blob>())
   const closeFocus = () => router.replace('/library', { scroll: false })
-  const { me } = useHub()
+  const { me, team } = useHub()
+  const teamId = team?.id ?? ''
   const focused = useQuery({
-    queryKey: ['/api/library', 'pack', me.telegramId, focus], refetchInterval: 60000, enabled: !!focus && !admin,
-    queryFn: ({ signal }) => api<Library>('/api/library?pack=' + encodeURIComponent(focus!), { signal }),
+    queryKey: ['/api/library', 'pack', me.telegramId, teamId, focus], refetchInterval: 60000, enabled: !!focus && !admin,
+    queryFn: ({ signal }) => api<Library>('/api/library?pack=' + encodeURIComponent(focus!) + '&teamId=' + teamId, { signal }),
     retry: false,
   })
   const selected = focused.data?.packs[0]
@@ -693,14 +694,15 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const recent = view === 'recent'
   const client = useQueryClient()
   const toast = useToast()
-  const params = new URLSearchParams({ product, category, q: query.trim().replace(/\s+/g, ' '), saved: String(only), sort: recent ? 'recent' : popular ? 'popular' : 'new' })
+  const params = new URLSearchParams({ teamId, product, category, q: query.trim().replace(/\s+/g, ' '), saved: String(only), sort: recent ? 'recent' : popular ? 'popular' : 'new' })
   const feed = useInfiniteQuery({
     enabled: !admin,
-    queryKey: recent ? [path, 'recent', me.telegramId, params.toString()] : [path, 'feed', me.telegramId, params.toString()],
+    queryKey: [path, recent ? 'recent' : 'feed', me.telegramId, teamId, params.toString()],
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => api<Library>(path + '?' + params + '&page=' + pageParam, { signal }),
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
-    placeholderData: (previous, source) => source?.queryKey[2] === me.telegramId && recent === (source.queryKey[1] === 'recent') ? previous : undefined,
+    placeholderData: (previous, source) => source?.queryKey[2] === me.telegramId &&
+      source.queryKey[3] === teamId && recent === (source.queryKey[1] === 'recent') ? previous : undefined,
     staleTime: 0,
     refetchInterval: 60000,
   })
@@ -775,7 +777,7 @@ function AvailableLibrary({ admin, focus }: { admin: boolean; focus?: string }) 
   const requestButton = !admin && <RequestForm data={data} product={product} topic={category === 'Photoshop' ? 'Шаблоны PSD' : undefined} onCreated={() => show('requests')}/>
   return <PreviewCache.Provider value={cache}><main className="page library" data-admin={admin}>
     <Heading title={admin ? <div className="library-title"><h1>Библиотека контента</h1>
-      <LibraryVisibility enabled={!!data.visible}/></div> : <h1>Библиотека<span> контента</span></h1>} tools={false}>
+      <LibraryVisibility enabled={!!data.visible}/></div> : <h1>Библиотека<span> контента</span></h1>} tools={!admin}>
       {requestButton}
     </Heading>
     {admin && <div className="library-admin">

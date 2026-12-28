@@ -30,11 +30,11 @@ export function usePackMatches(links: string[], title?: string, exclude?: string
 }
 
 function MatchedCard({ match, admin, data }: { match: Match; admin: boolean; data: Library }) {
-  const { me } = useHub()
+  const { me, team } = useHub()
   const path = admin ? '/api/admin/library' : '/api/library'
   const detail = useQuery({
-    queryKey: [path, 'duplicate', me.telegramId, match.id], enabled: !admin, retry: false,
-    queryFn: ({signal}) => api<Library>(path + '?pack=' + match.id, { signal }),
+    queryKey: [path, 'duplicate', me.telegramId, team?.id, match.id], enabled: !admin, retry: false,
+    queryFn: ({signal}) => api<Library>(path + '?pack=' + match.id + '&teamId=' + (team?.id ?? ''), { signal }),
   })
   const pack = (admin ? data : detail.data)?.packs.find(item => item.id === match.id)
   const back = <DialogClose className="secondary-button"><ArrowLeft size={16}/>
