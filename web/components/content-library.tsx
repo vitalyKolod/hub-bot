@@ -457,6 +457,12 @@ export function PackDetails({ pack, product, preview, previewUrl, admin, bookmar
       {!!pack.categories.length && <ul className="pack-chips" aria-label={count(pack.categories.length, ['категория', 'категории', 'категорий'])}>
         {pack.categories.map(tag => <li key={tag}>{packCategoryIcon(tag)}{tag}</li>)}
       </ul>}
+      <section className="pack-detail-themes" aria-label="Тематика">
+        <h3>Тематика</h3>
+        {pack.themes?.length ? <ul className="pack-chips">
+          {pack.themes.map(theme => <li key={theme}>{packThemeIcon(theme)}{theme}</li>)}
+        </ul> : <span>Не указана</span>}
+      </section>
       {!admin && pack.locked && <p className="pack-access">Для скачивания нужна подписка{product ? ' на ' + product : ''}.</p>}
       {!admin && !pack.locked && <div className="pack-desktop-note"><Monitor size={17} aria-hidden="true" />
         <span>Скачать пак можно только на компьютере</span>
