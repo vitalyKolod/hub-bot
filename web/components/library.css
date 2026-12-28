@@ -588,12 +588,13 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 .library[data-admin=false] {
   .heading { margin-bottom: 12px; }
   @media (min-width: 981px) {
-    .heading { justify-content: flex-start; align-items: center; gap: 20px; }
-    .heading h1 { font-size: clamp(26px, calc(5vw - 23px), 36px); }
+    .heading { flex-wrap: nowrap; gap: 0; }
+    .heading h1 { flex: none; margin-right: 16px; font-size: clamp(26px, calc(5vw - 23px), 36px); }
+    /* Reserve the three toolbar icons and their two gaps when space permits. */
+    .heading::after { content: ''; flex: 0 1 calc(3 * 42px + 2 * 8px); }
+    .library-navigation { position: sticky; top: 0; z-index: 6; background: #111; }
   }
-  @media (max-width: 980px) {
-    .heading .request-create { margin-left: auto; }
-  }
+  .heading .request-create { margin-left: auto; }
   .library-navigation { margin-bottom: 10px; }
   .library-navigation .library-tabs { flex: 1; }
   .catalog-filters { display: flex; flex-direction: column; margin-bottom: 16px; }
