@@ -15,6 +15,7 @@ import { PublicationBody } from './publication'
 import dynamic from 'next/dynamic'
 
 const Publish = dynamic(() => import('./publish').then(module => module.Publish))
+const StoryEditor = dynamic(() => import('./story-editor').then(module => module.StoryEditor))
 
 type Story = { _id: string; createdAt: string; updatedAt: string; rich: boolean; title: string; text: string }
 type Feed = { items: Story[]; more: boolean }
@@ -64,7 +65,7 @@ function StoryCard({ item, admin, latest }: { item: Story; admin?: boolean; late
       {content ? <PublicationBody content={content} title={item.title} update/> :
         story.error ? <button onClick={()=>story.refetch()}>Повторить загрузку</button> : 'Загрузка…'}
       {admin && <div className="story-actions">
-        {content && <Publish news draft={{id:item._id,title:item.title,content}}/>}
+        {content?.stories ? <StoryEditor draft={{id:item._id,title:item.title,slides:content.stories}}/> : content && <Publish news draft={{id:item._id,title:item.title,content}}/>}
         <Confirm title="Удалить новость?" description="Новость исчезнет из ленты и уведомлений у всех пользователей."
           run={()=>remove.mutate({path:'/api/admin/news/'+item._id,body:{action:'delete'}})}>
           <button disabled={remove.isPending}><Trash2 size={16}/>Удалить</button>
@@ -99,7 +100,7 @@ export function NewsFeed({admin=false}:{admin?:boolean}) {
   })
   const items = Array.from(new Map(feed.data?.pages.flatMap(page => page.items.map(item => [item._id, item] as const))).values())
   return <main className="page">
-    <Heading title="Новости" tools={false}>{admin && <Publish news/>}</Heading>
+    <Heading title="Новости" tools={false}>{admin && <div className="story-create"><StoryEditor/><Publish news/></div>}</Heading>
     <section className="card news-feed" data-admin={admin}>
       {items?.map(item=><StoryCard key={item._id} item={item} admin={admin}/>)}
       {feed.isLoading ? <SkeletonRows news /> : !items.length && <p className="muted">{feed.error?.message || 'Новостей пока нет'}</p>}

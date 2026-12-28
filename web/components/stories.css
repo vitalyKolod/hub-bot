@@ -112,3 +112,8 @@
   .story-swipe[data-direction=back] { --entry: -14px; }
 }
 @keyframes story-enter { from { opacity:0; transform:translateX(var(--entry)); } }
+.story-type { display:grid; place-items:center; width:100%; height:100%; padding:16px; background:radial-gradient(ellipse at 50% 140%,#773910,#191919 78%); font:400 clamp(18px,5vw,26px)/1.22 Days,sans-serif; text-align:center; text-wrap:balance; overflow-wrap:anywhere; color:white; }
+.update-stories header span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.update-stories header > :not(:first-child) { flex-shrink:0; }
+.story-copy { overflow-wrap:anywhere; white-space:pre-line; }
+.story-pause { z-index:1; }

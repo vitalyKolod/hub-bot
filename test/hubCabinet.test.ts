@@ -245,3 +245,18 @@ test('directory distinguishes web visits, existing sessions and web activity fro
   const result = await directory(access, new URLSearchParams('kind=users'))
   assert.deepEqual(result.items.map(item => 'hasWebVisit' in item && item.hasWebVisit), [true, true, true, false])
 })
+
+test('story slides retain order and generate safe inbox copy', async () => {
+  const slide = { title: 'Выбери тему', text: 'Открой **Тематику**', scene: 'filter', seconds: 9.6 }
+  const content = { order: ['title','message','cover','buttons'], message: [], buttons: [],
+    stories: [slide, { ...slide, scene:'video', src:'https://example.org/demo.mp4' }] }
+  const result = parsePublication(content)
+  assert.deepEqual(result.content.stories, content.stories)
+  assert.equal(result.text, 'Открой Тематику')
+  for (const stories of [[], Array(13).fill(slide), [{...slide, seconds: 0}], [{...slide, title:' '}],
+    [{...slide, scene:'video', src:'javascript:void(0)'}], [{...slide, scene:'photo', src:'data:image/png;base64,abc'}]]) {
+    assert.throws(() => parsePublication({...content, stories}))
+  }
+  assert.throws(() => parsePublication(content, true))
+  await assert.rejects(publish(1, {kind:'broadcast',title:'Test',content}), /только в новостях/)
+})

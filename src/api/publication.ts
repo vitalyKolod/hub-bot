@@ -1,4 +1,4 @@
-import type { MessageNode, Part, Photo, Publication } from '../../web/lib/announcement.js'
+import type { MessageNode, Part, Photo, Publication, StorySlide } from '../../web/lib/announcement.js'
 import { WebError } from './client.js'
 
 function check(ok: unknown, message = 'Проверь содержимое публикации'): asserts ok {
@@ -66,6 +66,30 @@ export function parsePublication(value: unknown, guide = false): { content: Publ
       check(typeof item.label === 'string' && item.label.trim() && item.label.length <= 60, 'Проверь название кнопки')
       return { label: item.label.trim(), href: link(item.href) }
     }),
+  }
+  if (value.stories !== undefined) {
+    const slides = value.stories
+    check(!guide && !cover && !buttons.length && Array.isArray(slides) && slides.length && slides.length <= 12, 'В истории от 1 до 12 экранов')
+    content.stories = slides.map((slide): StorySlide => {
+      record(slide)
+      const { title, text, scene, seconds, src } = slide
+      check(typeof title === 'string' && title.trim() && title.length <= 70 && typeof text === 'string' && text.length <= 260, 'Проверь текст экрана')
+      check(typeof seconds === 'number' && seconds >= 3 && seconds <= 30, 'Выбери время от 3 до 30 секунд')
+      const base = { title: title.trim(), text: text.trim(), seconds }
+      if (scene === 'photo') return { ...base, scene, src: photo({ src, caption: '' }).src }
+      if (scene === 'video') {
+        check(typeof src === 'string', 'Добавь видео')
+        if (src.startsWith('https://')) return { ...base, scene, src: link(src) }
+        check(/^data:video\/mp4;base64,[A-Za-z0-9+/]+={0,2}$/.test(src) &&
+          Buffer.from(src.slice(22, 46), 'base64').toString('ascii', 4, 8) === 'ftyp', 'Выбери видео MP4')
+        return { ...base, scene, src }
+      }
+      check(scene === 'filter' || scene === 'preview' || scene === 'save' || scene === 'request' || scene === 'text')
+      return { ...base, scene }
+    })
+    const first = content.stories[0]
+    plain = (first.text || first.title).replaceAll('**', '') || first.title
+    content.message = [plain]
   }
   const text = plain.trim()
   check(text && text.length <= 6000, 'Добавь текст до 6000 символов')
