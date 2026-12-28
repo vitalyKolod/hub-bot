@@ -49,6 +49,9 @@ function FilterMenu({ fields, allLabel, searchLabel = 'Поиск по филь�
   const single = fields.length === 1 ? fields[0] : undefined
   const current = single ?? fields.find(f => f.label === section)
   const title = single?.label ?? 'Доп. фильтры'
+  const selection = active.map(field => field.options[field.value]).join(' · ')
+  const caption = selection || (single && single.label !== 'Тематика' ? allLabel : title)
+  const clearExtra = () => active.forEach(field => field.change('all'))
   const term = normalize(query)
   function navigate(label: string) {
     setSection(label)
@@ -58,15 +61,18 @@ function FilterMenu({ fields, allLabel, searchLabel = 'Поиск по филь�
     if (open) input.current?.focus()
   }, [open, section])
 
-  return <>
+  return (
     <Popover open={open} onOpenChange={next => { setOpen(next); setQuery(''); setSection('') }}>
-      <PopoverTrigger className="library-funnel" data-active={!!active.length}>
-        {single ? <>
-          {single.value === 'all' ? single.icon : single.optionIcon(single.value)}
-          <span>{single.value === 'all' ? (single.label === 'Тематика' ? title : allLabel) : single.options[single.value]}</span>
-          <ChevronDown size={14}/>
-        </> : <><Funnel size={16}/>{title}</>}
-      </PopoverTrigger>
+      <div className="library-filter-slot" data-filter={!single ? 'extra' : single.label === 'Тематика' ? 'theme' : 'product'}>
+        <PopoverTrigger className="library-funnel" data-active={!!active.length} title={caption}
+          aria-label={!single && selection ? title + ' — ' + selection : undefined}>
+          {single ? single.value === 'all' ? single.icon : single.optionIcon(single.value) : <Funnel size={16}/>}
+          <span>{caption}</span>
+          {single && <ChevronDown size={14}/>}
+        </PopoverTrigger>
+        {!single && !!active.length && <button className="library-extra-clear" aria-label="Сбросить доп. фильтры"
+          title="Сбросить доп. фильтры" onClick={clearExtra}><X size={14}/></button>}
+      </div>
       <PopoverContent className="library-filter-menu" align={single ? "start" : "end"} collisionPadding={10} aria-label={title}>
         <Command shouldFilter={false} loop label={searchLabel}>
           <div className="filter-lookup">
@@ -96,13 +102,9 @@ function FilterMenu({ fields, allLabel, searchLabel = 'Поиск по филь�
               </CommandGroup>
             })}
           </CommandList>
-          {!single && !!active.length && <button className="filter-clear" onClick={() => { active.forEach(field => field.change('all')); setOpen(false) }}>Сбросить доп. фильтры</button>}
+          {!single && !!active.length && <button className="filter-clear" onClick={() => { clearExtra(); setOpen(false) }}>Сбросить доп. фильтры</button>}
         </Command>
       </PopoverContent>
     </Popover>
-    {!single && active.map(field => <button key={field.label} className="library-applied"
-      aria-label={'Убрать фильтр «' + field.options[field.value] + '»'} onClick={() => field.change('all')}>
-      {field.optionIcon(field.value)}<span>{field.options[field.value]}</span><X size={14}/>
-    </button>)}
-  </>
+  )
 }
