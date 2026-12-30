@@ -32,6 +32,7 @@ import './library.css'
 
 export type PackLink = { label: string; url: string }
 export type Pack = {
+  hiddenDownloadUrl?: string
   formats?: string[]; unavailable?: string[]
   locked?: boolean; draft: boolean; poster?: boolean; topic: string; mediaKey: string
   id: string; product: string; title: string; themes?: string[]; categories: string[]; links: PackLink[]

@@ -70,7 +70,7 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 .pack-mark.pack-edit[data-draft=true] { right: 8px; justify-content: center; padding: 0; }
 .draft-status { margin: 0 16px 16px; border-radius: 12px; min-height: 42px; font-size: 13px; font-weight: 600; }
 
-.pack-editor[data-slot] { width: min(96vw, 910px); max-height: 92dvh; display: flex; flex-direction: column; overflow: hidden; }
+.pack-editor[data-slot] { width: min(96vw, 910px); max-height: 92dvh; display: flex; flex-direction: column; overflow: clip; }
 .pack-fields { scrollbar-gutter: stable; display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 8px 6px 3px; }
 .pack-controls,.pack-sample { display: grid; gap: 18px; align-content: start; min-width: 0; }
 .pack-sample { position: sticky; top: 0; height: fit-content; gap: 11px; }
@@ -334,7 +334,8 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 .pack-default-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .pack-default-links label { min-width: 0; }
 .pack-controls .pack-default-links label { font-size: 12px; color: #ccc; }
-.sample-card .pack-links { display: flex; justify-content: space-between; }
+.sample-card .pack-links { display: flex; gap: 6px; justify-content: flex-start; }
+.sample-card .pack-links a:not(.pack-origin) { padding: 5px 9px; border: 1px solid #393939; border-radius: 9px; background: #292929; }
 .sample-card .pack-links a { flex: initial; margin: 0; min-height: 32px; display: inline-flex; align-items: center; }
 .pack-link-field { position: relative; min-width: 0; }
 .pack-link-field:has(button) input { padding-right: 40px; }
@@ -796,8 +797,6 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
 }
 @container quality (width < 365px) {
   .quality-mode button { padding-inline: 5px; font-size: 11px; }
-}
-@container quality (width < 300px) {
   .quality-heading { display: grid; }
 }
 @container quality (width >= 454px) {
@@ -1120,4 +1119,38 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
   .library[data-admin] .pack-tile .pack-caption { font-size:14px; }
   .library[data-admin] [data-layout=grid] .pack-tile .pack-caption { font-size:13px; }
   .library[data-admin] [data-layout=list] .pack-tile .product-icon { width:31px; height:31px; }
+}
+
+.pack-link-field:has(.download-visibility + button) input { padding-right: 80px; }
+.pack-link-field .download-visibility:has(+ button) { right: 40px; }
+.pack-link-field .download-visibility[aria-pressed=true] { color: #a0e8ce; }
+.pack-editor .pack-add-link { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; }
+.pack-link-picker[data-slot] {
+  z-index: 230;
+  width: min(390px, var(--radix-popover-content-available-width));
+  max-height: min(440px, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  background: #191919;
+  border: 1px solid #393939;
+  border-radius: 16px;
+  color: #eee;
+  font-size: 13px;
+}
+.pack-link-picker section { margin-bottom: 12px; }
+.pack-link-picker section > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.pack-link-picker button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 38px; max-width: 100%; padding: 6px 10px;
+  border: 1px solid #393939; border-radius: 10px; background: #222;
+  font-size: 12px; overflow-wrap: anywhere;
+}
+.pack-link-picker button svg { flex: none; }
+.pack-link-picker button:disabled { opacity: .48; }
+.pack-link-picker button[data-ready=true], .pack-link-picker button.custom-link { color: #a0e8ce; }
+.pack-link-picker button.custom-link { width: 100%; }
+.pack-link-picker button:enabled:is(:hover, :focus-visible) { background: #1b312a; border-color: #447a68; }
+@media (pointer: coarse), (max-width: 600px) {
+  .pack-link-picker button, .pack-editor .pack-add-link { min-height: 44px; }
 }

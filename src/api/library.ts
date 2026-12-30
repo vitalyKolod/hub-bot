@@ -191,6 +191,13 @@ export function libraryRoutes(telegram: Api) {
             typeof l.url === 'string' && l.url.length <= 2048 && (draft || (l.label.trim() && safeLink(l.url)))) ||
           (!draft && new Set(links.map(l => l.url.trim())).size !== links.length))
         throw new WebError('Укажи подпись и полную HTTPS-ссылку')
+      // Keep a hidden folder outside links so neither the indexed download route nor Telegram can serve it.
+      const hiddenDownloadUrl = body.hiddenDownloadUrl === undefined
+        ? previous?.hiddenDownloadUrl ?? '' : body.hiddenDownloadUrl
+      if (typeof hiddenDownloadUrl !== 'string' || (hiddenDownloadUrl && (
+        hiddenDownloadUrl.length > 2048 || !safeLink(hiddenDownloadUrl) || links.some(l => /^(скачать|download)$/i.test(l.label.trim())) ||
+        !links.some(l => l.label.trim() && !/^(источник|source)$/i.test(l.label.trim()) && safeLink(l.url))
+      ))) throw new WebError('Для скрытия «Скачать» добавь другую ссылку на файл')
       const allowed = allowedFormats(product)
       const formats = body.formats ?? (previous ? packAvailability(previous).formats : [])
       const unavailable = body.unavailable ?? previous?.unavailable ?? []
@@ -221,7 +228,7 @@ export function libraryRoutes(telegram: Api) {
         }
         if (webOnly && !diskPreview) throw new WebError('Добавь обложку')
         const replaced = !!(bytes || prepared)
-        const fields = { formats, unavailable, publicationKeys: keys, product, topic, title: title.trim(), categories, themes, mime, preview, diskPreview, draft, manual: true,
+        const fields = { formats, unavailable, hiddenDownloadUrl: hiddenDownloadUrl.trim(), publicationKeys: keys, product, topic, title: title.trim(), categories, themes, mime, preview, diskPreview, draft, manual: true,
           published: !draft && (!previous || previous.draft || previous.published),
           links: links.map(({ label, url }: { label: string; url: string }) => ({ label: label.trim(), url: url.trim() })) }
         let id
@@ -341,6 +348,7 @@ export function libraryRoutes(telegram: Api) {
       return ok({ visible, total, favoriteCount, more, products, themes, topics, requestDomains, groups: admin ? groups : undefined, categories: packCategories, packs: rows.map(pack => ({
         ...packAvailability({ ...pack, links: pack.qualityLabels?.map(label => ({ label })) ?? pack.links }), id: String(pack._id), title: pack.title || '', product: pack.product || '', mime: pack.mime || '',
         topic: pack.topic ?? (pack.categories.includes('Photoshop') ? 'Шаблоны PSD' : 'Футажи'),
+        ...(admin && pack.hiddenDownloadUrl && { hiddenDownloadUrl: pack.hiddenDownloadUrl }),
         draft: !!pack.draft, poster: !!pack.diskPreview, mediaKey: String(pack.diskPreview ?? pack.preview ?? (pack.telegramRevision || 0)),
         themes: pack.themes ?? [], categories: pack.categories.filter(c => packCategories.includes(c)), links: admin ? pack.links : pack.links.map((link, index) =>
           /^(источник|source)$/i.test(link.label?.trim() ?? '') ? link : {

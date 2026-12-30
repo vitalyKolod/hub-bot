@@ -1,16 +1,17 @@
 import { libraryThemes, mergeThemes, themeKey, validTheme } from '@/lib/library-themes'
-import { allowedFormats } from '@/lib/request-formats'
+import { allowedFormats, formatGroups, formatName } from '@/lib/request-formats'
 import { PackFormats, RequestSummary } from './request-controls'
 import type { RequestItem } from './library-requests'
 import { MatchNotice, usePackMatches } from './pack-matches'
 import { useEffect, useRef, useState } from 'react'
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
+import { Eye, EyeOff, Check, Archive, ImagePlus, RefreshCw, Pencil, Plus, Send, Settings2, Trash2, X } from 'lucide-react'
 import { api, HubError } from '@/lib/api'
 import { post } from '@/lib/data'
 import { packProductIcon, packCategoryIcon, packThemeIcon } from './pack-icons'
 import { Choice, Confirm } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { Input } from './ui/input'
 import { parseRequestLinks } from '@/lib/request-links'
 import { orderedLinks } from '@/lib/pack-links'
@@ -220,6 +221,46 @@ function ThemePicker({ options, value, change }: {
   </fieldset>
 }
 
+function LinkPicker({ product, links, quality, add }: {
+  product: string
+  links: PackLink[]
+  quality: { formats: string[]; unavailable: string[] }
+  add: (label: string) => void
+}) {
+  const [open, toggle] = useState(false)
+  const choosing = useRef(false)
+  const added = new Set(links.map(link => link.label.trim().toLowerCase()))
+  function choose(label: string) {
+    choosing.current = true
+    toggle(false)
+    add(label)
+  }
+  return <Popover open={open} onOpenChange={toggle}>
+    <PopoverTrigger type="button" className="textlink pack-add-link"><Plus size={16}/>Добавить ссылку</PopoverTrigger>
+    <PopoverContent align="start" collisionPadding={12} className="pack-link-picker" aria-label="Формат ссылки"
+      onCloseAutoFocus={event => {
+        if (choosing.current) event.preventDefault()
+        choosing.current = false
+      }}>
+      {product && formatGroups(product).map(([group, values]) => <section key={group}>
+        <strong>{group || 'Качество'}</strong>
+        <div>{values.map(value => {
+          const label = formatName(group, value)
+          const selected = added.has(label.toLowerCase())
+          const unavailable = quality.unavailable.includes(label)
+          const hint = selected ? 'Уже добавлено' : unavailable ? 'Нет в оригинале' : label
+          return <button type="button" key={label} aria-label={label} title={hint}
+            disabled={selected || unavailable} data-ready={quality.formats.includes(label)}
+            onClick={() => choose(label)}>
+            {selected ? <Check size={14}/> : unavailable ? <X size={14}/> : <Plus size={14}/>}{value}
+          </button>
+        })}</div>
+      </section>)}
+      <button type="button" className="custom-link" onClick={() => choose('')}><Plus size={15}/>Своя ссылка</button>
+    </PopoverContent>
+  </Popover>
+}
+
 function Editor({ data, pack, done, lock, close, previewUrl, source, request }: Props & { lock: (busy: boolean) => void; close: () => void }) {
   const [original] = useState(pack)
   const [quality, setQuality] = useState({formats: pack?.formats ?? [], unavailable: pack?.unavailable ?? []})
@@ -227,11 +268,25 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
   const [product, choose] = useState(pack?.product ?? source?.product ?? '')
   const [themes, setThemes] = useState(pack?.themes ?? [])
   const [tags, setTags] = useState(pack?.categories ?? (source?.topic === 'Шаблоны PSD' ? ['Photoshop'] : []))
-  const [links, set] = useState<PackLink[]>(() => orderedLinks(pack?.links ?? (source ? [{label: 'Источник', url: source.url}] : []), true))
-  const [removedDownload, setRemovedDownload] = useState<string | null>(() =>
-    !links[1].url && links.length > 2 ? '' : null)
-  const hasAlternative = links.slice(2).some(link => valid(link) && !/^(источник|source)$/i.test(link.label.trim()))
+  const [links, set] = useState<PackLink[]>(() => {
+    const rows = orderedLinks(pack?.links ?? (source ? [{label: 'Источник', url: source.url}] : []), true)
+    if (pack?.hiddenDownloadUrl) rows[1].url = pack.hiddenDownloadUrl
+    return rows
+  })
+  const [removedDownload, setRemovedDownload] = useState<string | null>(null)
+  const [hideDownload, setHideDownload] = useState(!!pack?.hiddenDownloadUrl)
+  const hasAlternative = links.slice(2).some(link => valid(link) && !/^(источник|source|скачать|download)$/i.test(link.label.trim()))
+  const hidden = hideDownload && hasAlternative
+  const visibleLinks = hidden ? links.filter((_, i) => i !== 1) : links
   const canAdd = links.length - links.slice(0, 2).filter(link => !link.url.trim()).length < 8
+  const newLink = useRef<HTMLInputElement>(null)
+  function addLink(label: string) {
+    set([...links, { label, url: '' }])
+    requestAnimationFrame(() => {
+      newLink.current?.focus({ preventScroll: true })
+      newLink.current?.scrollIntoView({ block: 'center', inline: 'nearest' })
+    })
+  }
   const [file, pick] = useState<File>()
   const staging = useRef<ReturnType<typeof prepareCover> | null>(null)
   useEffect(() => () => staging.current?.cancel(), [])
@@ -246,8 +301,8 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
   const topic = target?.name ?? ''
   const hasCover = !!(file || original?.mime)
   const editing = original && !original.draft
-  const used = links.filter(l => l.url.trim())
-  const errors = issues(!!group, title, hasCover, tags, links, warning)
+  const used = visibleLinks.filter(l => l.url.trim())
+  const errors = issues(!!group, title, hasCover, tags, visibleLinks, warning)
   if (!errors.links && (request || quality.formats.length || original?.links.some(l => /^(скачать|download)$/i.test(l.label.trim()))) && !used.some(l => !/^(источник|source)$/i.test(l.label.trim())))
     errors.links = 'ссылка для скачивания'
   if (source && !used.some(l => /^(источник|source)$/i.test(l.label.trim()) && parseRequestLinks(l.url).links[0]?.replace(/\/$/,'') === source.url.replace(/\/$/,'')))
@@ -275,7 +330,8 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
       if (action === 'discard' && original) return post(base + '/' + original.id + '/discard', { version: original.version })
       const path = original ? base + '/' + original.id + '/edit' : base
       const fields = {
-        ...quality, title, product, topic, categories: tags, themes, links: action === 'save' && !editing ? links.filter(l => l.url || (l.label && !['Источник','Скачать'].includes(l.label))) : used,
+        ...quality, title, product, topic, categories: tags, themes, hiddenDownloadUrl: hidden ? links[1].url.trim() : '',
+        links: action === 'save' && !editing ? visibleLinks.filter(l => l.url || (l.label && !['Источник','Скачать'].includes(l.label))) : used,
         webOnly: action === 'web', version: original?.version,
       }
       if (!file) return savePack(path, fields, update)
@@ -334,13 +390,19 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
                 }}>+ Вернуть «Скачать»</button>
               : <div key={link.label} className="pack-link-field">
                 <label>{link.label}
-                  <Input type="url" maxLength={2048} placeholder="https://" value={link.url}
+                  <Input type="url" maxLength={2048} placeholder="https://" value={link.url} disabled={i === 1 && hidden}
                     onChange={e => {
                       if (i === 1) setRemovedDownload(null)
                       set(links.map((l,n) => n === i ? {...l,url:e.target.value} : l))
                     }}/>
                 </label>
-                {link.url && (i === 0 ? !source : hasAlternative) &&
+                {i === 1 && hasAlternative && <button type="button" className="download-visibility"
+                  title={hidden ? 'Показать «Скачать»' : 'Скрыть «Скачать»'} aria-pressed={hidden}
+                  aria-label={hidden ? 'Показать «Скачать»' : 'Скрыть «Скачать»'}
+                  onClick={() => setHideDownload(!hidden)}>
+                  {hidden ? <EyeOff size={17}/> : <Eye size={17}/>}
+                </button>}
+                {link.url && (i === 0 ? !source : hasAlternative && !hidden) &&
                   <button type="button" aria-label={'Убрать «' + link.label + '»'} onClick={() => {
                     set(links.map((l,n) => n === i ? {...l,url:''} : l))
                     if (i === 1) setRemovedDownload(link.url)
@@ -349,10 +411,10 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
           {links.slice(2).map((link,i) => <div key={i} className="pack-link-row">
           {(['label','url'] as const).map(field => <Input key={field} aria-label={(field === 'label' ? 'Подпись ' : 'Ссылка ') + (i+3)}
             maxLength={field === 'label' ? 60 : 2048} placeholder={field === 'label' ? 'Подпись' : 'https://'} value={link[field]}
-            autoFocus={field === 'label' && !link.label && !link.url} onChange={e => set(links.map(l => l === link ? {...l,[field]:e.target.value} : l))}/>)}
+            ref={i === links.length - 3 && field === (link.label ? 'url' : 'label') ? newLink : undefined} onChange={e => set(links.map(l => l === link ? {...l,[field]:e.target.value} : l))}/>)}
           <button aria-label="Убрать ссылку" onClick={() => set(links.filter(l => l !== link))}><X size={16}/></button>
         </div>)}
-        {canAdd && <button type="button" className="textlink" onClick={() => set([...links,{label:'',url:''}])}>+ Добавить ссылку</button>}
+        {canAdd && <LinkPicker product={product} links={links} quality={quality} add={addLink}/>}
         </fieldset>
       </div>
       <div className="pack-sample">

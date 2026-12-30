@@ -13,6 +13,7 @@ const pack = new mongoose.Schema({
   title: { type: String, maxlength: 100 },
   themes: { type: [String], default: undefined },
   categories: { type: [String], required: true },
+  hiddenDownloadUrl: String,
   links: [{ _id: false, label: String, url: String }],
   telegramKey: { type: String, unique: true, sparse: true },
   telegramRevision: Number,
