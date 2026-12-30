@@ -515,7 +515,17 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
   if (channel === 'telegram') bot.use(async (ctx, next) => {
     if (ctx.chat?.type === 'private' && ctx.from && ctx.from.id === ctx.chat.id)
       await syncUsername(ctx.from.id, ctx.from.username).catch(() => console.warn('Username update failed'))
-    return next()
+    if (ctx.chat?.type !== 'private' || ctx.from?.id !== ctx.chat.id || !(ctx.message || ctx.callbackQuery))
+      return next()
+    const telegramId = ctx.from.id
+    const at = ctx.message ? new Date(ctx.message.date * 1000) : new Date()
+    // /start can create the profile during the handler.
+    try {
+      await next()
+    } finally {
+      await UserModel.updateOne({ telegramId }, { $max: { lastBotActivityAt: at } }, { timestamps: false })
+        .catch(() => console.warn('Bot activity update failed'))
+    }
   })
 
   bot.command('start', async (ctx) => {

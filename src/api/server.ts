@@ -751,9 +751,13 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         return sendJson(response, 200, { data: totals || {} })
       }
       if (path === '/api/me') {
-        if (!user.firstWebVisitAt) {
-          await UserModel.updateOne({ telegramId: uid, firstWebVisitAt: null },
-            { $set: { firstWebVisitAt: new Date() } }, { timestamps: false })
+        const opened = params.get('visit') === '1'
+        if (!user.firstWebVisitAt || opened) {
+          const now = new Date()
+          await UserModel.updateOne({ telegramId: uid }, {
+            ...(!user.firstWebVisitAt && { $set: { firstWebVisitAt: now } }),
+            ...(opened && { $max: { lastWebVisitAt: now } }),
+          }, { timestamps: false })
         }
         return sendJson(response, 200, {
           data: {

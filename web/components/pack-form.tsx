@@ -228,6 +228,10 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
   const [themes, setThemes] = useState(pack?.themes ?? [])
   const [tags, setTags] = useState(pack?.categories ?? (source?.topic === 'Шаблоны PSD' ? ['Photoshop'] : []))
   const [links, set] = useState<PackLink[]>(() => orderedLinks(pack?.links ?? (source ? [{label: 'Источник', url: source.url}] : []), true))
+  const [removedDownload, setRemovedDownload] = useState<string | null>(() =>
+    !links[1].url && links.length > 2 ? '' : null)
+  const hasAlternative = links.slice(2).some(link => valid(link) && !/^(источник|source)$/i.test(link.label.trim()))
+  const canAdd = links.length - links.slice(0, 2).filter(link => !link.url.trim()).length < 8
   const [file, pick] = useState<File>()
   const staging = useRef<ReturnType<typeof prepareCover> | null>(null)
   useEffect(() => () => staging.current?.cancel(), [])
@@ -244,7 +248,7 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
   const editing = original && !original.draft
   const used = links.filter(l => l.url.trim())
   const errors = issues(!!group, title, hasCover, tags, links, warning)
-  if (!errors.links && (request || quality.formats.length) && !used.some(l => !/^(источник|source)$/i.test(l.label.trim())))
+  if (!errors.links && (request || quality.formats.length || original?.links.some(l => /^(скачать|download)$/i.test(l.label.trim()))) && !used.some(l => !/^(источник|source)$/i.test(l.label.trim())))
     errors.links = 'ссылка для скачивания'
   if (source && !used.some(l => /^(источник|source)$/i.test(l.label.trim()) && parseRequestLinks(l.url).links[0]?.replace(/\/$/,'') === source.url.replace(/\/$/,'')))
     errors.links = 'исходная ссылка запроса'
@@ -323,17 +327,32 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
         <PackFormats request={request} product={product} value={quality} change={setQuality}/>
         <fieldset><legend data-needed={!!errors.links}>Ссылки</legend>
           <div className="pack-default-links">{links.slice(0,2).map((link,i) =>
-            <label key={link.label}>{link.label}
-              <Input type="url" maxLength={2048} placeholder="https://" value={link.url}
-                onChange={e => set(links.map((l,n) => n === i ? {...l,url:e.target.value} : l))}/>
-            </label>)}</div>
+            i === 1 && removedDownload !== null && hasAlternative
+              ? <button key={link.label} type="button" className="textlink" onClick={() => {
+                  set(links.map((l,n) => n === 1 ? {...l, url:removedDownload} : l))
+                  setRemovedDownload(null)
+                }}>+ Вернуть «Скачать»</button>
+              : <div key={link.label} className="pack-link-field">
+                <label>{link.label}
+                  <Input type="url" maxLength={2048} placeholder="https://" value={link.url}
+                    onChange={e => {
+                      if (i === 1) setRemovedDownload(null)
+                      set(links.map((l,n) => n === i ? {...l,url:e.target.value} : l))
+                    }}/>
+                </label>
+                {link.url && (i === 0 ? !source : hasAlternative) &&
+                  <button type="button" aria-label={'Убрать «' + link.label + '»'} onClick={() => {
+                    set(links.map((l,n) => n === i ? {...l,url:''} : l))
+                    if (i === 1) setRemovedDownload(link.url)
+                  }}><X size={16}/></button>}
+              </div>)}</div>
           {links.slice(2).map((link,i) => <div key={i} className="pack-link-row">
           {(['label','url'] as const).map(field => <Input key={field} aria-label={(field === 'label' ? 'Подпись ' : 'Ссылка ') + (i+3)}
             maxLength={field === 'label' ? 60 : 2048} placeholder={field === 'label' ? 'Подпись' : 'https://'} value={link[field]}
-            onChange={e => set(links.map(l => l === link ? {...l,[field]:e.target.value} : l))}/>)}
-          <button aria-label="Убрать ссылку" disabled={links.length === 1} onClick={() => set(links.filter(l => l !== link))}><X size={16}/></button>
+            autoFocus={field === 'label' && !link.label && !link.url} onChange={e => set(links.map(l => l === link ? {...l,[field]:e.target.value} : l))}/>)}
+          <button aria-label="Убрать ссылку" onClick={() => set(links.filter(l => l !== link))}><X size={16}/></button>
         </div>)}
-        {links.length < 8 && <button className="textlink" onClick={() => set([...links,{label:'',url:''}])}>+ Добавить ссылку</button>}
+        {canAdd && <button type="button" className="textlink" onClick={() => set([...links,{label:'',url:''}])}>+ Добавить ссылку</button>}
         </fieldset>
       </div>
       <div className="pack-sample">
@@ -370,7 +389,7 @@ function Editor({ data, pack, done, lock, close, previewUrl, source, request }: 
       </button> : <>
       {original?.draft && <Confirm title="Удалить черновик?" run={() => save.mutate('discard')}><button aria-label="Удалить черновик" disabled={save.isPending}><Trash2 size={18}/></button></Confirm>}
       <button className="secondary-button" disabled={save.isPending} onClick={close}>Отмена</button>
-      {!editing && <button className="secondary-button" disabled={save.isPending || !!warning} onClick={() => save.mutate('save')}><Archive size={16}/>В буфер</button>}
+      {!editing && <button className="secondary-button" disabled={save.isPending || !!warning || used.length > 8} onClick={() => save.mutate('save')}><Archive size={16}/>В буфер</button>}
       <button className="accent-button" disabled={!canPublish || save.isPending} onClick={() => save.mutate(editing ? 'save' : 'web')}>
         {request ? 'Отправить пак' : editing ? 'Сохранить' : 'Отправить'}</button>
       </>}

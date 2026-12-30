@@ -304,3 +304,18 @@ span.floating-icon { position: fixed; z-index: 60; transform: translate(-50%,-70
   .role-guide[data-slot=dialog-content] { padding: 19px; }
   .role-scroll dl > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
+
+.hub-menu[data-slot='sheet-content']:has(.crm-return) {
+  overflow: hidden;
+  gap: 0;
+  padding-bottom: max(env(safe-area-inset-bottom), 8px);
+}
+.hub-menu .links.crm-links {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  align-content: start;
+  overscroll-behavior: contain;
+}
+.hub-menu .crm-return { flex: none; }
+.hub-menu .crm-return a { color: var(--accent); min-height: 46px; font-size: 15px; }

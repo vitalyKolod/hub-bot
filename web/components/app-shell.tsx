@@ -43,14 +43,16 @@ function isCrmPage(path: string, href: string) {
 }
 
 function Brand({ crm = false }: { crm?: boolean }) {
+  const { me } = useHub()
+  const toCrm = !crm && me.permissions.length > 0
   const content = (
     <>
       <b className="brand-mark"><Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized /></b>
       <span>ХАБ</span>
     </>
   )
-  return crm ? <div className="brand">{content}</div> :
-    <Link className="brand" href="/" aria-label="ХАБ">{content}</Link>
+  return <Link className="brand" href={toCrm ? crmHome(me) : '/'} prefetch={false}
+    aria-label={toCrm ? 'ХАБ — в CRM' : 'ХАБ — в главное меню'}>{content}</Link>
 }
 export function TeamSelect() {
   const { team, teams, select } = useHub()
@@ -124,12 +126,12 @@ function CrmNavigation({ close }: { close?: () => void }) {
           )
         })}
       </nav>
-      {!close && <div className="crm-return">
+      <div className="crm-return">
         <Link href="/" onClick={close}>
           <ArrowLeft size={18} />
           В кабинет
         </Link>
-      </div>}
+      </div>
     </>
   )
 }
@@ -265,11 +267,22 @@ function MissingPage() {
 function AuthenticatedShell({ children }: { children: React.ReactNode }) {
   const client = useQueryClient()
   const path = usePathname()
+  const pendingVisit = useRef(true)
+  useEffect(() => {
+    function onVisibilityChange() {
+      if (document.hidden) pendingVisit.current = true
+      else if (pendingVisit.current) void client.invalidateQueries({ queryKey: ['/api/me'], exact: true })
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [client])
   const me = useQuery({
     queryKey: ['/api/me'],
     queryFn: async () => {
       try {
-        const profile = api<User>('/api/me')
+        const visit = pendingVisit.current && !document.hidden
+        if (visit) pendingVisit.current = false
+        const profile = api<User>(visit ? '/api/me?visit=1' : '/api/me')
         // Share in-flight requests with Cabinet on direct entry.
         const catalog = path === '/catalog' || path.startsWith('/catalog/') || path === '/subscriptions'
         if ((catalog || ['/', '/library', '/cart', '/teams'].includes(path)) && !client.getQueryData(['/api/me'])) {
@@ -280,6 +293,7 @@ function AuthenticatedShell({ children }: { children: React.ReactNode }) {
         }
         return await profile
       } catch (error) {
+        pendingVisit.current = true
         if (error instanceof HubError && error.status === 403 && !error.botUrl)
           return { restricted: true as const }
         if (error instanceof HubError && (error.status === 401 || error.botUrl))
@@ -408,7 +422,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           <Navigation />
         </aside>
         <header className="mobile-header">
-          {crm ? <Link className="cabinet-return" href="/"><ArrowLeft size={17} />В кабинет</Link> : <Brand />}
+          <Brand crm={crm} />
           <div className="toolbar">
             {(pathname === '/catalog' || pathname.startsWith('/catalog/') || pathname === '/cart' || pathname === '/library') && <TeamSelect />}
             {searchButton}<SnowSwitch /><Inbox />

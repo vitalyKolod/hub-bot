@@ -293,9 +293,17 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
   padding: 7px 10px; font-size: 12px; font-weight: 550; color: #ddd;
   background: #242424; border: 1px solid #393939;
 }
-.pack-info .pack-links { justify-content: space-between; margin-top: 6px; }
+.pack-info .pack-links { justify-content: flex-end; margin-top: 6px; min-width: 0; gap: 8px; }
 .pack-info .pack-links :is(a,button) { flex: initial; min-height: 42px; }
-.pack-info .pack-links .accent-button { margin-left: auto; padding-inline: 18px; }
+.pack-info .pack-links .pack-origin { margin-right: auto; }
+.pack-info .pack-links .accent-button { margin-left: 0; padding-inline: 16px; }
+.pack-info .pack-links :is(a,button), .sample-card .pack-links a {
+  min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center;
+}
+.pack-info .pack-links:has(> :nth-child(4)) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); align-items: stretch;
+}
+.pack-info .pack-links:has(> :nth-child(4)) .pack-origin { grid-column: 1 / -1; min-height: 24px; }
 @media (max-width: 760px) {
   .pack-info[data-slot] { width: min(94vw, 550px); grid-template-columns: minmax(0,1fr); gap: 18px; padding: 44px 16px 18px; }
   .pack-detail-cover { position: relative; min-width: 0; }
@@ -328,11 +336,18 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 .pack-controls .pack-default-links label { font-size: 12px; color: #ccc; }
 .sample-card .pack-links { display: flex; justify-content: space-between; }
 .sample-card .pack-links a { flex: initial; margin: 0; min-height: 32px; display: inline-flex; align-items: center; }
-.pack-file-menu[data-slot] {
-  display: grid; gap: 5px; padding: 6px; background: #191919; border-radius: 14px; z-index: 220;
-  max-height: var(--radix-popover-content-available-height); overflow-y: auto;
+.pack-link-field { position: relative; min-width: 0; }
+.pack-link-field:has(button) input { padding-right: 40px; }
+.pack-link-field button {
+  position: absolute; bottom: 0; right: 0; width: 40px; height: 40px;
+  display: grid; place-items: center; color: var(--muted);
 }
-.pack-file-menu .secondary-button { white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
+.pack-link-field button:hover { color: white; }
+@media (max-width: 600px) {
+  .pack-default-links { grid-template-columns: 1fr; }
+  .pack-editor .pack-link-row { grid-template-columns: minmax(0,1fr) 40px; }
+  .pack-editor .pack-link-row input:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+}
 .pack-editor .pack-saving:disabled { grid-column: 1/-1; width: 100%; opacity: 1; cursor: progress; }
 .pack-editor .pack-saving svg { display: block; }
 

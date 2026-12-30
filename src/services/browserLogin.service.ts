@@ -93,8 +93,26 @@ export async function redeemCode(secret: string, code: string, token: string) {
   })
   return { status: 'ok', credential } as const
 }
-export async function browserSessionUsers(ids: number[]) {
-  return Session.distinct('telegramId', { telegramId: { $in: ids }, expiresAt: { $gt: new Date() } })
+export async function browserSessionUsers(ids?: number[]) {
+  return Session.distinct('telegramId', { ...(ids && { telegramId: { $in: ids } }), expiresAt: { $gt: new Date() } })
+}
+
+function cabinetActivity() {
+  return [
+    ...['sidebar', 'crmSidebar', 'shortcuts', 'crmShortcuts', 'completedLessons', 'favoritePacks']
+      .map(field => ({ [field + '.0']: { $exists: true } })),
+    { 'featureVotes.library': { $type: 'bool' as const } },
+    { 'featureVotes.learning': { $type: 'bool' as const } },
+    { 'featureVotes.forum': { $type: 'bool' as const } },
+  ]
+}
+
+export async function webVisitConditions() {
+  return [
+    { firstWebVisitAt: { $type: 'date' as const } },
+    { telegramId: { $in: await browserSessionUsers() } },
+    ...cabinetActivity(),
+  ]
 }
 
 export async function legacyWebVisits(missing: number[]) {
@@ -103,13 +121,7 @@ export async function legacyWebVisits(missing: number[]) {
     browserSessionUsers(missing),
     UserModel.distinct('telegramId', {
       telegramId: { $in: missing },
-      $or: [
-        ...['sidebar', 'crmSidebar', 'shortcuts', 'crmShortcuts', 'completedLessons', 'favoritePacks']
-          .map(field => ({ [field + '.0']: { $exists: true } })),
-        { 'featureVotes.library': { $type: 'bool' } },
-        { 'featureVotes.learning': { $type: 'bool' } },
-        { 'featureVotes.forum': { $type: 'bool' } },
-      ],
+      $or: cabinetActivity(),
     }),
   ]) : [[], []]
   return new Set([...sessions, ...activity])

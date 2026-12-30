@@ -1,5 +1,5 @@
 import { teamRows } from '../services/teamRows.js'
-import { legacyWebVisits } from '../services/browserLogin.service.js'
+import { legacyWebVisits, webVisitConditions } from '../services/browserLogin.service.js'
 import { searchPeople } from './people.js'
 import { auditActivity } from './auditActivity.js'
 import { getProduct } from '../config/products.js'
@@ -120,7 +120,13 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
           } }] } } },
           { $unwind: '$ids' }, { $group: { _id: '$ids' } },
         ]) : null
+    const channel = params.get('channel')
+    const visits = channel === 'web' || channel === 'bot' ? await webVisitConditions() : null
+    const order = params.get('order')
+    const alphabetical = order === 'az' || order === 'za'
+    const direction = order === 'az' || order === 'oldest' ? 1 : -1
     const query = {
+      ...(visits && { $and: [channel === 'web' ? { $or: visits } : { $nor: visits }] }),
       reg: filter === 'incomplete' ? { $ne: 'done' as const } : 'done' as const,
       ...(membership && { telegramId: { [filter === 'with' ? '$in' : '$nin']: membership.map(row => row._id) } }),
       ...(term
@@ -135,12 +141,16 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
           }
         : {}),
     }
+    const users = UserModel.find(query)
+    if (alphabetical) users.collation({ locale: 'ru', strength: 2 })
     const [items, total] = await Promise.all([
-      UserModel.find(query).sort({ _id: -1 }).skip(skip).limit(size).select(profile + ' firstWebVisitAt').lean(),
+      users
+        .sort(alphabetical ? { fio: direction, _id: direction } : { createdAt: direction, _id: direction })
+        .skip(skip).limit(size).select(profile + ' firstWebVisitAt lastWebVisitAt lastBotActivityAt').lean(),
       UserModel.countDocuments(query),
     ])
     return {
-      items: await withWebVisits(items),
+      items: visits ? items.map(item => ({ ...item, hasWebVisit: channel === 'web' })) : await withWebVisits(items),
       total, size,
     }
   }
