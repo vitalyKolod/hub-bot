@@ -10,6 +10,12 @@ export function asDate(text: string) {
   return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === iso ? iso : ''
 }
 
+export function maskDate(value: string) {
+  if (/^\d{4}-\d\d-\d\d$/.test(value)) return fullDate(value)
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('.')
+}
+
 export function DateField({ start, label, text, today, change }: {
   start?: boolean; label?: string; text: string; today: string; change: (value: string) => void
 }) {
@@ -22,12 +28,7 @@ export function DateField({ start, label, text, today, change }: {
         inputMode="numeric"
         placeholder="ДД.ММ.ГГГГ"
         value={text}
-        onChange={(e) => {
-          const value = e.target.value
-          if (/^\d{4}-\d\d-\d\d$/.test(value)) return change(fullDate(value))
-          const digits = value.replace(/\D/g, '').slice(0, 8)
-          change([digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('.'))
-        }}
+        onChange={e => change(maskDate(e.target.value))}
         onFocus={(e) => e.target.select()}
       />
       <span className="report-calendar">

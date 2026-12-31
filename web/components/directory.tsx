@@ -1,5 +1,5 @@
 'use client'
-import { RegistrationFilter } from './registration-filter'
+import { RegistrationFilter, type UserOrder } from './registration-filter'
 import { activityLabel, moscowDate } from '@/lib/user-dates'
 import { TelegramContact } from '@/components/telegram-contact'
 import { type AuditActivity } from './audit-charts'
@@ -7,7 +7,7 @@ import { UserAvatar } from './user-avatar'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { WebVisitIcon } from './web-visit-icon'
-import { X, Bot, Monitor, CalendarDays, Clock3, CalendarArrowDown, CalendarArrowUp, ArrowDownAZ, ArrowDownZA, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
+import { X, Bot, Monitor, CalendarDays, Clock3, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -37,14 +37,7 @@ type Kind = 'users' | 'teams' | 'logs'
 const channels = [
   ['all', 'Все', null], ['bot', 'Только бот', Bot], ['web', 'Платформа', Monitor],
 ] as const
-const orders = { newest: 'Сначала новые', oldest: 'Сначала старые', az: 'От А до Я', za: 'От Я до А' }
-const orderIcons = { newest: CalendarArrowDown, oldest: CalendarArrowUp, az: ArrowDownAZ, za: ArrowDownZA }
 const userGroups = { all: 'Зарегистрированные', with: 'С командой', without: 'Без команды', incomplete: 'Регистрация не завершена' }
-
-function orderIcon(value: string) {
-  const Icon = orderIcons[value as keyof typeof orders]
-  return <Icon size={17} />
-}
 
 const headings = { users: 'Пользователи', teams: 'Команды', logs: 'Логи' }
 const groups = {
@@ -132,7 +125,7 @@ function Details({ row: r }: { row: Row }) {
 export function Directory({ kind }: { kind: Kind }) {
   const { me } = useHub()
   const client = useQueryClient()
-  const [state, update] = useState(() => client.getQueryData<{ registered?: string; channel?: string; order?: keyof typeof orders; q: string; group: string; page: number; period?: string; slot?: string; actor?: string }>(['directory-filter', me.telegramId, kind])
+  const [state, update] = useState(() => client.getQueryData<{ registered?: string; channel?: string; order?: UserOrder; q: string; group: string; page: number; period?: string; slot?: string; actor?: string }>(['directory-filter', me.telegramId, kind])
     ?? { q: '', page: 0, group: 'all' })
   const { registered = '', channel = 'all', order = 'newest', q, page, group, period = 'days=all', slot = '', actor = '' } = state
   function apply(patch: Partial<typeof state>) {
@@ -214,11 +207,8 @@ export function Directory({ kind }: { kind: Kind }) {
               </button>
             ))}
           </div>
-          <RegistrationFilter value={registered} change={registered => apply({ registered })} />
-          <Choice label="Сортировка" value={order} options={orders} change={order => apply({ order: order as keyof typeof orders })}
-            trigger={<span className="user-sort" title={orders[order]}>
-              {orderIcon(order)}<span>{orders[order]}</span>
-            </span>} icon={orderIcon} />
+          <RegistrationFilter value={registered} change={registered => apply({ registered })}
+            order={order} sort={order => apply({ order })} />
           <Choice label="Пользователи" value={group} change={group => apply({ group })}
             options={userGroups} trigger={<span className="user-group">
               {group === 'incomplete' ? 'Не завершили' : userGroups[group as keyof typeof userGroups]}
