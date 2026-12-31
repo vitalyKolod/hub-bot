@@ -4082,7 +4082,7 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
 .users-page { container-type: inline-size; }
 .users-page .directory-filters {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 292px 184px 206px;
+  grid-template-columns: minmax(0, 1fr) 292px 206px 206px;
   align-items: stretch;
   gap: 8px;
   padding: 9px;
@@ -4147,12 +4147,12 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
   .visit-selector::before { transition: left .2s ease-out, width .2s ease-out; }
 }
 @container (810px <= width < 960px) {
-  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 140px 184px 206px; }
+  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 140px 206px 206px; }
   .visit-selector { --first: 33.333%; --second: 33.333%; }
   .visit-selector svg + span { display: none; }
 }
 @container (width < 810px) {
-  .users-page .directory-filters { grid-template-columns: 1fr 184px 206px; }
+  .users-page .directory-filters { grid-template-columns: 1fr 206px 206px; }
   .users-page .searchbox { grid-column: 1 / -1; }
 }
 @container (width < 700px) {
@@ -4184,6 +4184,64 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
   .visit-selector, .users-page .hub-choice:has(.user-group) { grid-column: 1 / -1; }
   .visit-selector { --first: 20%; --second: 30%; }
   .visit-selector svg + span { display: inline; }
+}
+.registration-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #191919;
+}
+.registration-chip svg { color: var(--accent); }
+.registration-chip { padding: 0 12px; margin-bottom: 12px; font-size: 13px; }
+.registration-popup[data-slot=popover-content] {
+  width: min(332px, calc(100vw - 24px));
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 14px 12px;
+  background: #161616;
+  color: #fff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.registration-popup form { display: grid; gap: 12px; }
+.registration-title, .registration-shortcuts { display: flex; align-items: center; justify-content: space-between; }
+.registration-title { border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.registration-title strong { font-size: 14px; }
+.registration-title strong small { display: inline; margin-left: 4px; font-size: 11px; }
+.registration-title button { display: grid; place-items: center; width: 42px; height: 44px; margin-right: -8px; color: var(--muted); }
+.registration-title button:hover { color: white; }
+.registration-popup [data-slot=calendar] { --cell-size: clamp(34px, (100vw - 54px) / 7, 42px); }
+.registration-popup .rdp-month { gap: 8px; }
+.registration-popup .rdp-caption_label { text-transform: capitalize; font-weight: 650; }
+.registration-popup .rdp-weekday { color: var(--muted); font-size: 12px; }
+.registration-popup .rdp-week { margin-top: 2px; }
+.registration-popup .rdp-outside, .registration-popup .rdp-disabled { color: #888; }
+.registration-popup .rdp-day_button { border-radius: 12px; font-size: 14px; }
+.registration-popup .rdp-today button { color: var(--accent); font-weight: 700; box-shadow: inset 0 0 0 1px currentColor; }
+.registration-popup button:not(:disabled):hover { background: #303030; border-radius: 12px; }
+.registration-popup button[data-selected-single=true]:enabled { color: #101010; background: var(--accent); font-weight: 700; box-shadow: none; }
+.registration-popup button:focus-visible { outline: 2px solid white; outline-offset: -3px; }
+.registration-shortcuts { gap: 8px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.registration-shortcuts button { flex: 1; border-radius: 12px; background: #242424; font-size: 13px; font-weight: 600; min-height: 42px; }
+.registration-popup small { margin: 0; }
+.registration-popup .report-date > input { font-size: 16px; }
+.registration-popup [role=alert] { color: #ff998b; }
+.registration-popup .accent-button:disabled { opacity: .45; }
+@media (max-height: 690px) {
+  .registration-popup[data-slot=popover-content] { padding-block: 2px 4px; }
+  .registration-title { margin-bottom: 2px; }
+  .registration-title button { height: 36px; }
+  .registration-popup [data-slot=calendar] { --cell-size: 34px; }
+  .registration-popup .rdp-month { gap: 2px; }
+  .registration-popup .rdp-week { margin-top: 0; }
+  .registration-popup .rdp-day, .registration-popup .rdp-day_button { height: 34px; aspect-ratio: auto; }
+  .registration-shortcuts { margin-top: 4px; padding-top: 4px; }
+  .registration-shortcuts button { min-height: 36px; }
 }
 .directory[data-kind=users] .between { margin-bottom: 14px; }
 .user-columns, .directory[data-kind=users] article {

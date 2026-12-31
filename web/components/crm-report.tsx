@@ -1,4 +1,5 @@
 'use client'
+import { DateField, fullDate, asDate } from './date-field'
 import Link from 'next/link'
 import type { ReceiptPayment } from '@/lib/receipt-file'
 import { ReceiptViewer } from './receipt-preview'
@@ -58,45 +59,6 @@ function sums({ rub, usd }: Amounts) {
 function shortDate(value: string) {
   return value.slice(8) + '.' + value.slice(5, 7)
 }
-function fullDate(value: string) {
-  return value.split('-').reverse().join('.')
-}
-function asDate(text: string) {
-  if (!/^\d\d\.\d\d\.\d{4}$/.test(text)) return ''
-  const iso = text.split('.').reverse().join('-')
-  const ms = Date.parse(iso + 'T00:00:00Z')
-  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === iso ? iso : ''
-}
-
-function DateField({ start, text, today, change }: {
-  start?: boolean; text: string; today: string; change: (value: string) => void
-}) {
-  const name = start ? 'Начало периода' : 'Конец периода'
-  return (
-    <div className="report-date">
-      {start ? 'С' : 'По'}
-      <input
-        aria-label={name}
-        inputMode="numeric"
-        placeholder="ДД.ММ.ГГГГ"
-        value={text}
-        onChange={(e) => {
-          const value = e.target.value
-          if (/^\d{4}-\d\d-\d\d$/.test(value)) return change(fullDate(value))
-          const digits = value.replace(/\D/g, '').slice(0, 8)
-          change([digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('.'))
-        }}
-        onFocus={(e) => e.target.select()}
-      />
-      <span className="report-calendar">
-        <CalendarDays size={17} />
-        <input aria-label={name + ' в календаре'} type="date" max={today} value={asDate(text)}
-          onChange={(e) => change(fullDate(e.target.value))} />
-      </span>
-    </div>
-  )
-}
-
 function DateRange({ report, change }: { report: Dates & { today: string }; change: (params: string) => void }) {
   const [first, setFirst] = useState(fullDate(report.from))
   const [last, setLast] = useState(fullDate(report.to))

@@ -38,3 +38,32 @@ test('team directory limits avatar previews without shortening the count or expo
   assert.equal(result.items[0].count, 6)
   assert.deepEqual(result.items[0].memberPreview, [1, 2, 3, 4, 5].map(id => ({ id, name: 'Участник ' + id })))
 })
+
+test('registration day uses Moscow midnights for both list and count, preserving search and paging', async t => {
+  const admin: ResolvedAdminAccess = {
+    telegramId: 10, active: true, bootstrap: false, role: 'admin', permissions: ['users.view'],
+  }
+  const params = new URLSearchParams('kind=users&registered=2024-02-29&q=Москва&page=1&order=oldest')
+  const day = { $gte: new Date('2024-02-28T21:00:00Z'), $lt: new Date('2024-02-29T21:00:00Z') }
+  const find = t.mock.method(UserModel, 'find', query => {
+    assert.deepEqual(query.createdAt, day)
+    assert.equal(query.reg, 'done')
+    assert.ok(query.$or.some((item: { city?: RegExp }) => item.city?.test('Москва')))
+    return {
+      sort(order: unknown) { assert.deepEqual(order, { createdAt: 1, _id: 1 }); return this },
+      skip(n: number) { assert.equal(n, 15); return this },
+      limit() { return this }, select() { return this }, lean: async () => [],
+    }
+  })
+  t.mock.method(UserModel, 'countDocuments', async query => {
+    assert.deepEqual(query.createdAt, day)
+    return 16
+  })
+  await assert.rejects(directory({ ...admin, permissions: [] }, params), { status: 403 })
+  assert.equal((await directory(admin, params)).total, 16)
+  for (const invalid of ['2025-02-29', '2099-01-01', 'bad']) {
+    params.set('registered', invalid)
+    await assert.rejects(directory(admin, params), { status: 422 })
+  }
+  assert.equal(find.mock.callCount(), 1)
+})
