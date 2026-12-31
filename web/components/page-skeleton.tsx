@@ -63,9 +63,11 @@ function Layout({ path }: { path: string }) {
   </div>
 }
 
-export function PageSkeleton({ rows = false }: { rows?: boolean } = {}) {
+export function PageSkeleton({ rows = false, persistent = false }: { rows?: boolean; persistent?: boolean } = {}) {
   const path = usePathname()
-  return <div className="hub-loading" role="status" aria-label="Загружаем ХАБ">
+  // Profile, route and feed share the same loader across Suspense boundaries.
+  if (path === '/library' && !rows && !persistent) return <span role="status" data-library-pending>Загружаем библиотеку…</span>
+  return <div className={persistent ? "hub-loading library-loading" : "hub-loading"} role="status" aria-label="Загружаем ХАБ">
     {rows ? <SkeletonRows /> : <div className="page" aria-hidden="true">
       <div className="heading"><i className="sk-title" /></div>
       <Layout path={path} />

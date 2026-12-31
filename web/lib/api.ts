@@ -9,11 +9,32 @@ export class HubError extends Error {
   }
 }
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    headers: { 'content-type': 'application/json', authorization: authHeader(), ...init?.headers },
-  })
-  const body = await response.json().catch(() => null)
+  // Only bound startup metadata. Never retry a submission, upload or payment here.
+  const startup = ((!init?.method || init.method === 'GET') &&
+    /^\/api\/(me|teams|products|library)(?:\?|$)/.test(path)) || path === '/api/auth/start'
+  const controller = startup ? new AbortController() : undefined
+  const cancel = () => controller?.abort()
+  if (init?.signal?.aborted) cancel()
+  else if (controller) init?.signal?.addEventListener('abort', cancel, { once: true })
+  const timer = controller && setTimeout(cancel, 12000)
+  let response: Response
+  let body
+  try {
+    response = await fetch(path, {
+      ...init,
+      signal: controller?.signal ?? init?.signal,
+      headers: { 'content-type': 'application/json', authorization: authHeader(), ...init?.headers },
+    })
+    body = await response.json().catch(() => null)
+    if (controller?.signal.aborted) throw new Error()
+  } catch (error) {
+    if (controller?.signal.aborted && !init?.signal?.aborted)
+      throw new HubError(408, 'Сервер долго не отвечает. Проверь соединение и попробуй ещё раз.')
+    throw error
+  } finally {
+    clearTimeout(timer)
+    init?.signal?.removeEventListener('abort', cancel)
+  }
   if (!response.ok || !body)
     throw new HubError(
       response.status,

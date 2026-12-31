@@ -95,7 +95,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
 
         <div className="hub-section">
-          <Link href="/admin/admins" onClick={close} aria-current={path.startsWith('/admin/admins') ? 'page' : undefined}>
+          <Link prefetch={false} href="/admin/admins" onClick={close} aria-current={path.startsWith('/admin/admins') ? 'page' : undefined}>
             <ShieldCheck size={19} />{me.permissions.includes('admins.manage') ? 'Роли и доступ' : 'Мой доступ в CRM'}
           </Link>
         </div>
@@ -112,7 +112,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
                 )
                 const current = isCrmPage(path, key)
                 return (
-                  <Link key={key} href={key} {...intent(key)} onNavigate={() => activate(key)} aria-current={current ? 'page' : undefined} onClick={close}>
+                  <Link prefetch={false} key={key} href={key} {...intent(key)} onNavigate={() => activate(key)} aria-current={current ? 'page' : undefined} onClick={close}>
                     {content}
                     <NavigationPending />
                     {key === '/admin/support' && <SupportCount />}
@@ -126,7 +126,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
         })}
       </nav>
       <div className="crm-return">
-        <Link href="/" onClick={close}>
+        <Link prefetch={false} href="/" onClick={close}>
           <ArrowLeft size={18} />
           В кабинет
         </Link>
@@ -149,7 +149,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
       </a>
     )
     return (
-      <Link
+      <Link prefetch={false}
         key={href}
         href={href}
         {...intent(href)}
@@ -169,13 +169,13 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
   }
   if (mobile && path.startsWith('/admin') && me.permissions.length)
     return <nav className="dock crm-dock" aria-label="Быстрый доступ CRM">
-      {me.permissions.includes('overview.view') && <Link href="/admin" onNavigate={() => activate('/admin')} aria-current={active === '/admin' ? 'page' : undefined}>
+      {me.permissions.includes('overview.view') && <Link prefetch={false} href="/admin" onNavigate={() => activate('/admin')} aria-current={active === '/admin' ? 'page' : undefined}>
         <House size={20} />Главное
       </Link>}
       {crmShortcuts(me).map(item => {
         const [href, , Icon] = item
         return (
-          <Link key={href} href={href} {...intent(href)} onNavigate={() => activate(href)}
+          <Link prefetch={false} key={href} href={href} {...intent(href)} onNavigate={() => activate(href)}
             aria-current={isCrmPage(active, href) ? 'page' : undefined}>
             <Icon size={20} />{dockLabel(item)}
             {href === '/admin/support' && <SupportCount />}
@@ -232,7 +232,7 @@ function Account({ crm = false, close }: { crm?: boolean; close?: () => void }) 
     </>
   )
   return crm ? <div className="account">{content}</div> : (
-    <Link className="account" href="/profile" onClick={close}>
+    <Link prefetch={false} className="account" href="/profile" onClick={close}>
       {content}
       <ChevronRight size={17} />
     </Link>
@@ -256,13 +256,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname()
   if (path.startsWith('/telegram/')) return children
   if (path === '/privacy' || path === '/about') return <>{children}<BackToTop /></>
-  return <AuthenticatedShell>{children}</AuthenticatedShell>
+  return <>
+    {path === '/library' && <PageSkeleton persistent />}
+    <AuthenticatedShell>{children}</AuthenticatedShell>
+  </>
 }
 function MissingPage() {
   return <main className="page text-center">
     <h1 className="title">404</h1>
     <p className="mb-4">Страница не найдена</p>
-    <Link className="textlink" href="/">На главную</Link>
+    <Link prefetch={false} className="textlink" href="/">На главную</Link>
   </main>
 }
 function AuthenticatedShell({ children }: { children: React.ReactNode }) {
@@ -352,9 +355,6 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
       void client.prefetchQuery(productQuery)
       return
     }
-    if (pathname !== '/') return
-    const timer = window.setTimeout(() => void client.prefetchQuery(productQuery), 1200)
-    return () => clearTimeout(timer)
   }, [client, pathname])
   const [id, select] = useState(''),
     [menu, setMenu] = useState(false)
@@ -448,7 +448,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
           ) : restricted ? (
             <main className="page">
               <h1 className="title">Нет доступа к разделу</h1>
-              <Link className="textlink" href="/">
+              <Link prefetch={false} className="textlink" href="/">
                 В кабинет
               </Link>
             </main>

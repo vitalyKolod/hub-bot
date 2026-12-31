@@ -7,7 +7,7 @@ import { formatGroups, formatName, requestedOnly } from '@/lib/request-formats'
 import { CircleAlert, Users, Copy, ExternalLink, Inbox, Link2, Pencil, Plus, Send, ChevronLeft, ChevronRight, ArrowUpWideNarrow, ListFilter, Clock, Check, X, ArrowDownWideNarrow } from 'lucide-react'
 import { api } from '@/lib/api'
 import { parseRequestLinks, splitAddresses } from '@/lib/request-links'
-import { PackForm } from './pack-form'
+import dynamic from 'next/dynamic'
 import { post, count, useHub } from '@/lib/data'
 import { Choice, SearchBox } from './controls'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog'
@@ -30,6 +30,8 @@ type FormProps = {
 }
 const base = '/api/library/requests'
 const queue = '/api/admin/library/requests'
+
+const PackForm = dynamic(() => import('./pack-form').then(m => m.PackForm))
 
 export function useRequestSummary(admin: boolean) {
   return useQuery({
