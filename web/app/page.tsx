@@ -15,8 +15,8 @@ export default function Home() {
         <LatestNews />
       </div>
       <footer className="mt-auto flex flex-wrap justify-center gap-x-6 gap-y-2 py-4 text-sm text-[var(--muted)]">
-        <Link className="hover:underline" href="/about">О сервисе</Link>
-        <Link className="hover:underline" href="/privacy">Политика конфиденциальности</Link>
+        <Link prefetch={false} className="hover:underline" href="/about">О сервисе</Link>
+        <Link prefetch={false} className="hover:underline" href="/privacy">Политика конфиденциальности</Link>
       </footer>
     </main>
   )

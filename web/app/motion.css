@@ -175,3 +175,30 @@ body > .hub-loading { margin-left: var(--rail); }
 @keyframes hub-roll {
   from { transform: translateY(100%); opacity: .25; }
 }
+
+/* Keep one steady skeleton while auth, route code and the library feed resolve. */
+body > .library-loading { display: none; }
+@supports selector(:has(*)) {
+  [data-library-pending] { display: none; }
+  body:has([data-library-pending]) > .library-loading {
+    display: block;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+}
+#hub-boot-recovery:not([hidden]) {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: 24px;
+  text-align: center;
+  background: #0b0b0b;
+  color: white;
+}
+#hub-boot-recovery a { padding: 12px 20px; color: #111; background: #eeeef1; border-radius: 14px; }

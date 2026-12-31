@@ -1,10 +1,18 @@
 'use client'
 
+import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import './launch.css'
 
 export function Launch() {
   const path = usePathname()
+  useEffect(() => {
+    const el = document.getElementById('hub-boot-recovery')
+    if (el) {
+      el.dataset.started = 'true'
+      el.hidden = true
+    }
+  }, [])
   const admin = path === '/admin' || path.startsWith('/admin/')
   // Remount only when crossing between the cabinet and CRM.
   return (

@@ -46,12 +46,23 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           if (hex.test(tint)) root.style.setProperty('--custom-tint',tint);
           Object.assign(root.dataset, {color:color || (crm ? 'coral' : 'pearl'),density,motion,background});
         } catch {}` }} />
-        {['montserrat-cyrillic-wght', 'montserrat-latin-wght', 'days-one-cyrillic-400', 'days-one-latin-400'].map((font) => (
+        {['montserrat-cyrillic-wght', 'days-one-cyrillic-400'].map((font) => (
           <link key={font} rel="preload" href={`/fonts/${font}-normal.woff2`} as="font" type="font/woff2" crossOrigin="anonymous" />
         ))}
       </head>
       <body suppressHydrationWarning>
         <Launch />
+        <div id="hub-boot-recovery" hidden>
+          <p>ХАБ загружается дольше обычного. Проверь соединение.</p>
+          <a href="">Обновить страницу</a>
+        </div>
+        <script dangerouslySetInnerHTML={{ __html: `setTimeout(function(){
+          var el=document.getElementById('hub-boot-recovery');
+          if(el && !el.dataset.started) {
+            el.querySelector('a').onclick=function(event){event.preventDefault();location.reload()};
+            el.hidden=false;
+          }
+        },10000)` }} />
         <Providers>
           <DeviceProvider><AppShell>{children}</AppShell></DeviceProvider>
         </Providers>

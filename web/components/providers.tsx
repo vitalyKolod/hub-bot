@@ -1,21 +1,30 @@
 'use client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Script from 'next/script'
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
+import { HubError } from '@/lib/api'
 import { ToastProvider } from './toast'
 import { initializeTelegramWebApp, telegramWebApp, telegramDiagnostics } from '@/lib/telegram'
+
+const subscribe = () => () => {}
+function launchedFromTelegram() {
+  const params = new URLSearchParams(location.hash.slice(1))
+  return params.has('tgWebAppData') || params.has('tgWebAppPlatform') || !!telegramWebApp()
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
     () =>
       new QueryClient({
         defaultOptions: {
-          queries: { staleTime: 0, refetchInterval: 15000, refetchOnWindowFocus: 'always', retry: 1 },
+          queries: {
+            staleTime: 0, refetchInterval: 15000, refetchOnWindowFocus: 'always',
+            retry: (count, error) => count < 1 && !(error instanceof HubError && error.status === 408),
+          },
         },
       }),
   )
-  const loadTelegramSdk =
-    process.env.NODE_ENV === 'production' || process.env.NEXT_PUBLIC_ALLOW_DEV_AUTH !== 'true'
+  const loadTelegramSdk = useSyncExternalStore(subscribe, launchedFromTelegram, () => false)
   const initializeTelegram = () => {
     const telegram = telegramWebApp()
     console.info('[HUB Telegram] SDK ready', {

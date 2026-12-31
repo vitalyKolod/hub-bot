@@ -51,7 +51,7 @@ function StoryCard({ item, admin, latest }: { item: Story; admin?: boolean; late
   const cover = content?.cover?.src || firstPhoto(content?.message || [])
   const image = cover && <Image unoptimized width={480} height={270} alt="" src={cover}/>
   const time = <time dateTime={item.createdAt}>{date(item.createdAt)}</time>
-  if (latest) return <Link ref={observeCard} className="latest-story" href={'/news#'+item._id}>
+  if (latest) return <Link prefetch={false} ref={observeCard} className="latest-story" href={'/news#'+item._id}>
     {image}{time}<strong>{item.title}</strong><p>{item.text}</p><span className="textlink">Читать подробнее</span>
   </Link>
   return <article ref={observeCard} className="story" id={item._id}>
@@ -80,7 +80,7 @@ export function LatestNews() {
   const feed = useData<Feed>('/api/news?limit=1',60000)
   const item = feed.data?.items[0]
   return <section className="card panel latest-news">
-    <div className="between"><h2>Последняя новость</h2><Link className="textlink" href="/news">Все новости</Link></div>
+    <div className="between"><h2>Последняя новость</h2><Link prefetch={false} className="textlink" href="/news">Все новости</Link></div>
     {item ? <StoryCard latest item={item}/> : feed.isLoading ? <SkeletonRows count={1} news /> :
       feed.error ? <p className="muted">{feed.error.message}</p> :
       <div className="dashboard-empty">

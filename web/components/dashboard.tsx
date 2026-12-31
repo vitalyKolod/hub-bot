@@ -1,5 +1,4 @@
 import { activeSubscriptions, renewalSummary } from '@/lib/renewals'
-import { FlowButton } from './flow'
 import { useCartChange } from '@/lib/cart'
 import { RenewalArt, SubscriptionArt } from './empty-art'
 import { SubscriptionTerm, TermBar } from './subscription-term'
@@ -25,6 +24,9 @@ import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import { StatusBadge } from './status-badge'
 import dynamic from 'next/dynamic'
 import { TeamSelect, CartLink } from './app-shell'
+const FlowButton = dynamic(() => import('./flow').then(module => module.FlowButton), {
+  loading: () => <button disabled className="accent-button">Продлить</button>,
+})
 const SubscriptionInfo = dynamic(() => import('./product-info').then(module => module.SubscriptionInfo))
 
 export function Heading({
@@ -71,7 +73,7 @@ export function BackLink({ custom }: { custom?: [string, string] } = {}) {
               ? ['/', 'На главную']
               : null)
   return back ? (
-    <Link className="backlink" href={back[0]}>
+    <Link prefetch={false} className="backlink" href={back[0]}>
       <ArrowLeft size={17} />
       {back[1]}
     </Link>
@@ -125,7 +127,7 @@ export function Hero() {
         ) : (
           <p className="muted">Создай команду или присоединись по приглашению.</p>
         )}
-        <Link className="accent-button" href={team ? '/teams/' + team.id + '?via=home' : '/teams'}>
+        <Link prefetch={false} className="accent-button" href={team ? '/teams/' + team.id + '?via=home' : '/teams'}>
           {team ? 'Управлять командой' : 'Добавить команду'}
           {team ? <ChevronRight size={17} /> : <Plus size={18} />}
         </Link>
@@ -287,7 +289,7 @@ export function Subscriptions({ limit }: { limit?: number }) {
           <Layers3 />
           Подписки
         </h2>
-        {!!list.length && <Link className="textlink" href={limit ? '/subscriptions' : '/catalog'}>
+        {!!list.length && <Link prefetch={false} className="textlink" href={limit ? '/subscriptions' : '/catalog'}>
           {limit ? 'Все подписки' : 'Каталог'}
           <ChevronRight size={15} />
         </Link>}
@@ -297,7 +299,7 @@ export function Subscriptions({ limit }: { limit?: number }) {
           {list.slice(0, limit).map((s) => (
             <SubscriptionCard trigger={trigger} key={s.productId} subscription={s} />
           ))}
-          {remaining > 0 && <Link className="textlink more-subs" href="/subscriptions">
+          {remaining > 0 && <Link prefetch={false} className="textlink more-subs" href="/subscriptions">
             И ещё {count(remaining, ['подписка','подписки','подписок'])}
           </Link>}
         </div>
@@ -306,7 +308,7 @@ export function Subscriptions({ limit }: { limit?: number }) {
           <SubscriptionArt />
           <h3>Пока нет подписок</h3>
           <p>Выбери подписку для своей команды.</p>
-          <Link className="accent-button" href="/catalog">
+          <Link prefetch={false} className="accent-button" href="/catalog">
             Открыть каталог
           </Link>
         </div>

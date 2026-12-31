@@ -26,9 +26,13 @@ import { ProductLogo } from './subscription-card'
 import { api } from '@/lib/api'
 import { useQuery, useInfiniteQuery, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { useToast } from './toast'
-import { BufferTools, GroupSettings, PackForm } from './pack-form'
+import dynamic from 'next/dynamic'
 import { LayoutSwitch, useCompactLayout } from './layout-switch'
 import './library.css'
+
+const PackForm = dynamic(() => import('./pack-form').then(m => m.PackForm))
+const BufferTools = dynamic(() => import('./pack-form').then(m => m.BufferTools))
+const GroupSettings = dynamic(() => import('./pack-form').then(m => m.GroupSettings))
 
 export type PackLink = { label: string; url: string }
 export type Pack = {
@@ -84,89 +88,6 @@ function useIntro(path: string, enabled: boolean) {
     queryFn: ({ signal }) => loadBlob(cache, intro, signal),
     staleTime: Infinity, gcTime: 0, retry: false, refetchInterval: false, refetchOnWindowFocus: false,
   })
-}
-
-function WarmIntro({ path, done }: { path: string; done: (path: string) => void }) {
-  const { isPending, fetchStatus } = useIntro(path, true)
-  useEffect(() => {
-    if (!isPending || fetchStatus === 'idle') done(path)
-  }, [path, done, isPending, fetchStatus])
-  return null
-}
-
-// Keep the observers local to the feed. Losing the last observer aborts an unfinished request.
-function WarmPreviews({ grid }: { grid: React.RefObject<HTMLDivElement | null> }) {
-  const cache = useContext(PreviewCache)
-  const [paths, setPaths] = useState<string[]>([])
-  const done = useCallback((path: string) => setPaths(queue => queue.filter(item => item !== path)), [])
-  useEffect(() => {
-    const root = grid.current
-    if (!root) return
-    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
-    const mobile = window.matchMedia(mobileFeed)
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    let lastY = window.scrollY
-    let direction = 1
-    let timer: number
-    const visible = new Set<HTMLElement>()
-    function update() {
-      const tiles = Array.from(visible, tile => {
-        const rect = tile.getBoundingClientRect()
-        return { path: tile.dataset.motionPath!, y: rect.top + rect.height / 2 - innerHeight / 2, x: rect.left }
-      })
-      tiles.sort((a, b) => Math.abs(a.y) - Math.abs(b.y) || a.x - b.x)
-      const current = tiles[0]
-      if (mobile.matches && current) {
-        const next = tiles.find(tile => (tile.y - current.y) * direction > 0) ?? tiles[1]
-        setPaths(next ? [current.path, next.path] : [current.path])
-      } else {
-        // Limit candidates before checking the cache so a stationary grid cannot cycle through every clip.
-        const paths = tiles.filter(tile => Math.abs(tile.y) <= innerHeight / 2 + 60).slice(0, 12).map(tile => tile.path)
-        setPaths(paths.filter(path => !cache?.has(path) && !cache?.has(path.replace('/preview?', '/intro?'))))
-      }
-    }
-    function schedule() {
-      clearTimeout(timer)
-      if (document.hidden || reduced.matches || connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? '')) {
-        setPaths([])
-        return
-      }
-      if (lastY !== window.scrollY) direction = Math.sign(window.scrollY - lastY)
-      lastY = window.scrollY
-      timer = window.setTimeout(update, 100)
-    }
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        const tile = entry.target as HTMLElement
-        if (entry.isIntersecting) visible.add(tile)
-        else visible.delete(tile)
-      }
-      schedule()
-    }, { rootMargin: '140px 0px' })
-    function sync() {
-      observer.disconnect()
-      visible.clear()
-      root?.querySelectorAll('[data-motion-path]').forEach(tile => observer.observe(tile))
-      schedule()
-    }
-    const changes = new MutationObserver(sync)
-    changes.observe(root, { childList: true })
-    sync()
-    window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
-    document.addEventListener('visibilitychange', schedule)
-    reduced.addEventListener('change', schedule)
-    return () => {
-      changes.disconnect()
-      observer.disconnect()
-      clearTimeout(timer)
-      window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
-      document.removeEventListener('visibilitychange', schedule)
-      reduced.removeEventListener('change', schedule)
-    }
-  }, [grid, cache])
-  return paths.slice(0, 2).map(path => <WarmIntro key={path} path={path} done={done}/>)
 }
 
 async function fetchPreview(path: string, signal: AbortSignal) {
@@ -296,6 +217,8 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
     const element = box.current
     if (!element) return
     const mobile = tile && window.matchMedia(mobileFeed).matches
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    const constrained = tile && (connection?.saveData || /2g|3g/.test(connection?.effectiveType ?? ''))
     const retainNearbyOnly = tile || still
     let controller: AbortController | undefined
     let timer: number
@@ -331,14 +254,14 @@ export function Media({ path: fullPath, mime: originalMime, ready: shared, onLoa
       if (!entry.isIntersecting) return
       if (mobile) timer = window.setTimeout(load, 90)
       else { if (!retainNearbyOnly) nearby.disconnect(); load() }
-    }, { rootMargin: '150px' })
+    }, { rootMargin: constrained ? '0px' : mobile ? '100px' : '70px' })
     const retention = retainNearbyOnly ? new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting || !controller) return
       release()
       set('')
       fail(false)
       onLoad?.('')
-    }, { rootMargin: '750px' }) : null
+    }, { rootMargin: mobile ? '350px' : '500px' }) : null
     if (first && !mobile) load()
     if (!first || retainNearbyOnly) nearby.observe(element)
     retention?.observe(element)
@@ -603,7 +526,6 @@ const PackCard = memo(function PackCard({ pack, product, admin, path, data, done
   const preview = path + '/' + pack.id + '/preview?v=' + encodeURIComponent(pack.mediaKey)
   const qualities = packQualities(pack.formats)
   const playable = /^(video\/|image\/(gif|webp))/.test(pack.mime)
-  const hint = pack.poster && pack.mime.startsWith('video/') ? preview : undefined
   const active = admin ? pack.published : pack.favorite
   const label = admin ? active ? 'Скрыть' : 'Опубликовать' : active ? 'Убрать из избранного' : 'В избранное'
   const Mark = admin ? active ? Eye : EyeOff : Bookmark
@@ -617,11 +539,11 @@ const PackCard = memo(function PackCard({ pack, product, admin, path, data, done
     <PackDetails data={data} bookmark={bookmark} pack={pack} product={product} preview={preview} admin={false}/>
   </Dialog>
   const source = admin && orderedLinks(pack.links).find(link => link.label === 'Источник')
-  if (!pack.draft) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-motion-path={hint} data-playable={playable || undefined}
-    onPointerEnter={event => {
-      if (playable && event.pointerType !== 'touch' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) setHovered(true)
+  if (!pack.draft) return <article className="pack-card pack-tile card" data-pack-id={pack.id} data-playable={playable || undefined}
+    onPointerMove={event => {
+      if (!hovered && playable && event.pointerType !== 'touch' && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) setHovered(true)
     }}
-    onMouseLeave={() => setHovered(false)}>
+    onPointerLeave={() => setHovered(false)}>
     <Dialog onOpenChange={open => {
       setHovered(false)
       onDetails(open ? pack.id : '')
@@ -660,7 +582,7 @@ const PackCard = memo(function PackCard({ pack, product, admin, path, data, done
       </button>
     </>}
   </article>
-  return <article className="pack-card card" data-motion-path={hint}>
+  return <article className="pack-card card">
     {admin && <PackForm previewUrl={previewUrl} data={data} pack={pack} done={done}/>}
     <Dialog>
       <DialogTrigger disabled={pack.draft} className="pack-open" aria-label={'Открыть ' + pack.title}>
@@ -906,7 +828,9 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
     getNextPageParam: (last, pages) => last.more ? pages.length : undefined,
     placeholderData: (previous, source) => source?.queryKey[2] === me.telegramId &&
       source.queryKey[3] === teamId ? previous : undefined,
-    refetchInterval: teamId ? 15000 : 60000,
+    // Refreshing an infinite query replays every loaded page.
+    refetchInterval: query => teamId && (query.state.data?.pages.length ?? 0) <= 1 ? 15000 : 60000,
+    refetchOnWindowFocus: true,
   })
   const { isLoading, error, refetch } = admin ? studio : feed
   const data = admin ? studio.data : feed.data?.pages[0]
@@ -1047,7 +971,6 @@ function AvailableLibrary({ admin, focus, requests }: { admin: boolean; focus?: 
           view === 'draft' ? 'Сохрани пак в буфер, чтобы вернуться к нему позже.' : only && !admin ? 'Нажми на закладку в карточке пака, чтобы сохранить его здесь.' : 'Попробуй изменить фильтры.'} />
         : <div ref={animateGrid} className="pack-grid" data-layout={list ? 'list' : 'grid'} aria-busy={!admin && feed.isPlaceholderData}>{visibleItems.map((pack, index) =>
           <PackCard autoplay={pack.id === playing} onDetails={setDetails} first={index === 0} key={pack.id + pack.mediaKey} pack={pack} product={products[pack.product]} data={data} done={done} admin={admin} path={path} />)}</div>}
-      {!!items.length && !modalOpen && <WarmPreviews grid={grid}/>}
       {admin && items.length > limit && <MoreStudioPacks key={limit} load={loadMore}/>}
       {!admin && hasNextPage && <button className="secondary-button pack-more" ref={end} disabled={isFetching}
         onClick={() => void fetchNextPage({ cancelRefetch: false })}>
