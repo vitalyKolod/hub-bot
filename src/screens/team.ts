@@ -28,8 +28,8 @@ type Payment = { operation?: string; status?: string; rejectionReason?: string |
 const checking = (payment: Payment) => payment?.status === 'pending' || payment?.status === 'processing'
 const renewing = (payment: Payment) => payment?.operation === 'renewal' && checking(payment)
 const active = (sub: Subscription) => sub?.status === 'active' && !!sub.expiresAt && new Date(sub.expiresAt).getTime() > Date.now()
-const days = (date?: Date | null) => date ? Math.max(0, Math.ceil((new Date(date).getTime() - Date.now()) / 86_400_000)) : 0
-const dateText = (date?: Date | null) => date ? new Date(date).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
+const days = (date?: Date | null) => date ? Math.max(0, Math.floor(new Date(date).getTime() / 86_400_000) - Math.floor(Date.now() / 86_400_000)) : 0
+const dateText = (date?: Date | null) => date ? new Date(date).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }) : ''
 function status(sub: Subscription, payment?: Payment) {
   if (active(sub)) return '✅ Активна'
   if (checking(payment)) return '⏳ На проверке'

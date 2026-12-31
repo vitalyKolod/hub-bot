@@ -1,3 +1,4 @@
+import { annualExpiry } from './subscriptionDate.js'
 import { TeamModel } from '../models/Team.js'
 import { UserModel } from '../models/User.js'
 import { getProduct } from '../config/products.js'
@@ -262,8 +263,7 @@ export async function activateTeamSubscription(
     !!current && current.status === 'active' && current.expiresAt && current.expiresAt > now
 
   const base = wasActive ? current!.expiresAt! : now
-  const expiresAt = new Date(base)
-  expiresAt.setFullYear(expiresAt.getFullYear() + extendYears)
+  const expiresAt = annualExpiry(base, extendYears)
 
   team.subscriptions.set(productId, {
     status: 'active',

@@ -200,7 +200,7 @@ html[data-color^="#"] {
   --base: color-mix(in srgb, var(--custom-tint, #0b0b0b) 12%, #0b0b0b);
   --glow: color-mix(in srgb, var(--tone) 21%, transparent);
   --tile: 32px;
-  --line-color: color-mix(in srgb, var(--custom-tint, white) 4%, transparent);
+  --line-color: color-mix(in srgb, var(--accent) 4%, transparent);
   --scene: linear-gradient(var(--line-color) 1px, transparent 1px) center / var(--tile) var(--tile),
     linear-gradient(90deg, var(--line-color) 1px, transparent 1px) center / var(--tile) var(--tile), var(--base);
 }

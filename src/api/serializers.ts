@@ -1,3 +1,5 @@
+import { cryptoQuote } from '../services/cryptoQuote.js'
+import { renewalQuote } from '../services/renewalQuote.js'
 import { compareSubscriptions, getProduct } from '../config/products.js'
 import { renewalRates } from '../services/productPrice.service.js'
 import { propData } from '../services/teamFlows.js'
@@ -120,7 +122,7 @@ export function serializeSupportMessage(message: any) {
   }
 }
 
-export async function teamOverview(team: any, viewer: number, profiles: Map<number, any>) {
+export async function teamOverview(team: any, viewer: number, profiles: Map<number, any>, crypto = false) {
   const view = serializeTeam(team, viewer, profiles)
   const [flows, payments, cart] = await Promise.all([
     propData(view.id, team.subscriptions.get('propresenter')),
@@ -158,9 +160,11 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
   }
   return {
     ...view,
-    subscriptions: [...subs.values()].map(item => {
+    subscriptions: (await Promise.all([...subs.values()].map(async item => {
       const sub = {
         ...item,
+        quote: item.status === 'active' && item.expiresAt
+          ? await renewalQuote(view.id, item.productId, item.expiresAt, flows, crypto) : undefined,
         renewalDeclined: item.status === 'active' && !!item.expiresAt &&
           team.renewalDeclines?.get(item.productId)?.toISOString() === item.expiresAt,
       }
@@ -169,9 +173,12 @@ export async function teamOverview(team: any, viewer: number, profiles: Map<numb
         const expires = flows.expiryByFlow.get(stream.flowNumber)
         // Closing enrollment does not cancel paid access for existing teams.
         return expires && expires.getTime() > Date.now()
-      }).map(stream => ({ flow: stream.flowNumber, usd: ratesByFlow.get(stream.flowNumber)! }))
+      }).map(stream => {
+        const usd = ratesByFlow.get(stream.flowNumber)!
+        return { flow: stream.flowNumber, usd, usdt: cryptoQuote(crypto, 'propresenter', { priceUsd: usd }) }
+      })
       return { ...sub, renewalPrices: rates }
-    })
+    })))
       .filter((s) => s.status !== 'none')
       .sort((a, b) => compareSubscriptions(a.productId, b.productId)),
     cart:

@@ -1,3 +1,4 @@
+import { cryptoQuote } from '../services/cryptoQuote.js'
 import { paymentMethods, saveMethod, MethodError } from '../services/paymentMethods.js'
 import { descriptions, documentText, presenterRates, saveCopy, saveRate } from './catalogSettings.js'
 import { readGuides, saveGuide } from './guides.js'
@@ -784,7 +785,8 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
         })
       }
       if (path === '/api/teams') {
-        const [teams] = await Promise.all([getUserTeams(uid), syncTeamPrices()])
+        const [teams, methods] = await Promise.all([getUserTeams(uid), paymentMethods(), syncTeamPrices()])
+        const crypto = methods.items.some(item => item.kind === 'crypto')
         const memberIds = [
           ...new Set(teams.flatMap((team) => team.members.map((member: any) => member.telegramId))),
         ]
@@ -796,7 +798,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           data: await Promise.all(
             teams
               .filter((t) => t.ownerId === uid || isTeamMember(t, uid))
-              .map((team) => teamOverview(team, uid, profiles)),
+              .map((team) => teamOverview(team, uid, profiles, crypto)),
           ),
         })
       }
@@ -810,10 +812,13 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
           .select('telegramId username fio city church')
           .lean()
         const profiles = new Map(users.map((profile) => [profile.telegramId, profile]))
-        return sendJson(response, 200, { data: await teamOverview(team, uid, profiles) })
+        return sendJson(response, 200, { data: await teamOverview(team, uid, profiles, (await paymentMethods()).items.some(item => item.kind === 'crypto')) })
       }
       if (path === '/api/products') {
-        const [teams, copy] = await Promise.all([getUserTeams(session.user.id), descriptions(), refreshProductPrices()])
+        const [teams, copy, methods] = await Promise.all([
+          getUserTeams(session.user.id), descriptions(), paymentMethods(), refreshProductPrices(),
+        ])
+        const crypto = methods.items.some(item => item.kind === 'crypto')
         const statuses = new Map<string, any>()
         for (const team of teams) {
           for (const [productId, subscription] of team.subscriptions.entries()) {
@@ -836,6 +841,7 @@ export function createApiServer(options: ApiServerOptions, telegram = new Api(op
               cover: product.cover,
               priceRub: product.priceRub,
               priceUsd: product.priceUsd,
+              priceUsdt: cryptoQuote(crypto, product.id),
               cartable: product.cartable,
               active: statuses.has(product.id),
             })),

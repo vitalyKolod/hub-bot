@@ -26,7 +26,8 @@ export type User = {
   avatarUrl: string | null
 }
 export type Subscription = {
-  renewalPrices?: { flow: number | null; usd: number }[]
+  quote?: { quantity: number; rub: number | null; usdt: number | null; flow: number | null; opens: string | null }[]
+  renewalPrices?: { flow: number | null; usd: number; usdt?: number | null }[]
   renewalPending?: boolean
   renewalDeclined?: boolean
   productId: string
@@ -61,6 +62,7 @@ export type Product = {
   cover: string
   priceRub: number | null
   priceUsd: number | null
+  priceUsdt?: number | null
   cartable: boolean
   active: boolean
 }

@@ -79,7 +79,7 @@ async function notifyAdmin(
   try {
     await bot.api.sendMessage(
       adminGroupId,
-      `🔔 ${scope}\n${expiresAt <= new Date() ? 'Срок подписки истёк.' : `До окончания осталось ${remaining} дн.`}\nДата окончания: ${expiresAt.toLocaleDateString('ru-RU')}`,
+      `🔔 ${scope}\n${expiresAt <= new Date() ? 'Срок подписки истёк.' : `До окончания осталось ${remaining} дн.`}\nДата окончания: ${expiresAt.toLocaleDateString('ru-RU', { timeZone: 'UTC' })}`,
       {
         ...(productId === 'propresenter' && PROP_RENEWAL_STATS_THREAD_ID
           ? { message_thread_id: PROP_RENEWAL_STATS_THREAD_ID }

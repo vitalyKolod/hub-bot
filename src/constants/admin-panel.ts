@@ -120,7 +120,7 @@ export function formatDate(date?: Date | string | null): string {
   if (!date) return '—'
   const d = new Date(date)
   if (isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
 }
 
 export function getDaysLeft(date?: Date | string | null): number {
@@ -128,8 +128,8 @@ export function getDaysLeft(date?: Date | string | null): number {
   const target = new Date(date)
   if (isNaN(target.getTime())) return 0
   const now = new Date()
-  target.setHours(0, 0, 0, 0)
-  now.setHours(0, 0, 0, 0)
+  target.setUTCHours(0, 0, 0, 0)
+  now.setUTCHours(0, 0, 0, 0)
   const diff = Math.floor((target.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
   return diff > 0 ? diff : 0
 }

@@ -2047,17 +2047,15 @@ export async function handleAdminPanelText(ctx: Context): Promise<boolean> {
   try {
     switch (input.mode) {
       case 'renewal_date': {
-        const match = text.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/)
-        if (!match) throw new Error('Введи дату в формате ДД.ММ.ГГГГ')
-        const date = new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), 12)
-        if (date.getFullYear() !== Number(match[3]) || date.getMonth() !== Number(match[2]) - 1 || date.getDate() !== Number(match[1])) throw new Error('Такой даты нет')
+        const date = ap.parseDateInput(text)
+        if (!date) throw new Error('Введи дату в формате ДД.ММ.ГГГГ')
         const campaign = await getRenewalCampaign(input.campaignId!)
         if (!campaign || date <= campaign.cycleEndsAt || date <= new Date()) throw new Error('Новая дата должна быть позже прежней даты потока и сегодняшнего дня')
         const kb = new InlineKeyboard()
           .text('✅ Дата верна', apCb('collection', input.campaignId!, 'dateok', date.getTime().toString(36), ...(input.finishRenewal ? ['finish'] : []))).row()
           .text('✏️ Ввести заново', apCb('collection', input.campaignId!, input.finishRenewal ? 'finish' : 'date')).row()
           .text('‹ Отмена', apCb('collection', input.campaignId!))
-        await render(ctx, `Поток №${campaign.flowNumber}\nДата продления: ${date.toLocaleDateString('ru-RU')}\n${input.finishRenewal ? 'После подтверждения сбор завершится. Дата потока и оплаченных команд изменится; неоплаченные сохранят прежнюю дату.' : campaign.status === 'completed' ? 'Дата потока и оплаченных команд изменится на эту.' : 'Дата сохранится как плановая. Текущая дата потока пока не изменится.'}`, kb, false)
+        await render(ctx, `Поток №${campaign.flowNumber}\nДата продления: ${formatDate(date)}\n${input.finishRenewal ? 'После подтверждения сбор завершится. Дата потока и оплаченных команд изменится; неоплаченные сохранят прежнюю дату.' : campaign.status === 'completed' ? 'Дата потока и оплаченных команд изменится на эту.' : 'Дата сохранится как плановая. Текущая дата потока пока не изменится.'}`, kb, false)
         break
       }
       case 'edit_product_price': {

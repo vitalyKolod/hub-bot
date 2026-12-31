@@ -42,17 +42,16 @@ function isCrmPage(path: string, href: string) {
   return path === href || (href !== '/admin' && path.startsWith(href + '/'))
 }
 
-function Brand({ crm = false }: { crm?: boolean }) {
+function Brand({ crm, close }: { crm: boolean; close?: () => void }) {
   const { me } = useHub()
-  const toCrm = !crm && me.permissions.length > 0
   const content = (
     <>
       <b className="brand-mark"><Image src="/icons/hub.svg" width={34} height={34} alt="" unoptimized /></b>
       <span>ХАБ</span>
     </>
   )
-  return <Link className="brand" href={toCrm ? crmHome(me) : '/'} prefetch={false}
-    aria-label={toCrm ? 'ХАБ — в CRM' : 'ХАБ — в главное меню'}>{content}</Link>
+  return <Link className="brand" href={crm ? crmHome(me) : '/'} onClick={close} prefetch={false}
+    aria-label={crm ? 'ХАБ — на главную CRM' : 'ХАБ — в главное меню'}>{content}</Link>
 }
 export function TeamSelect() {
   const { team, teams, select } = useHub()
@@ -94,7 +93,7 @@ function CrmNavigation({ close }: { close?: () => void }) {
   return (
     <>
       <nav className="links hub-links crm-links" aria-label="Меню CRM">
-        {close && <Account crm close={close} />}
+
         <div className="hub-section">
           <Link href="/admin/admins" onClick={close} aria-current={path.startsWith('/admin/admins') ? 'page' : undefined}>
             <ShieldCheck size={19} />{me.permissions.includes('admins.manage') ? 'Роли и доступ' : 'Мой доступ в CRM'}
@@ -197,6 +196,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
     </nav>
   return (
     <nav className="links hub-links cabinet-links" aria-label="Меню ХАБ">
+      <div className="cabinet-scroll">
       {close && <Account close={close} />}
       {sidebarGroups<CabinetItem>(cabinetGroups, me.sidebar).map(({ title, items }) => (
         <div key={items[0].item[0]} className="hub-section" role="group" aria-label={title || undefined}>
@@ -204,6 +204,7 @@ function Navigation({ mobile = false, close, open }: { mobile?: boolean; close?:
           {items.map(({ item, label }) => renderItem(item, label))}
         </div>
       ))}
+      </div>
       {!!me.permissions.length && <div className="hub-section admin-menu">
         <Link href={crmHome(me)} onClick={close} prefetch={false}><LayoutDashboard size={20} />Админка</Link>
       </div>}
@@ -359,7 +360,7 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
     [menu, setMenu] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const searchButton = <button type="button" className="icon-btn search-launch" aria-label="Поиск по ХАБу"
-    title="Поиск по ХАБу (Ctrl / ⌘ + K)" onClick={() => setSearchOpen(true)}><Search size={18}/></button>
+    title="Поиск по ХАБу (Ctrl / ⌘ + K)" onClick={() => { setMenu(false); setSearchOpen(true) }}><Search size={18}/></button>
   useEffect(() => {
     function shortcut(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.code !== 'KeyK' || e.altKey || e.repeat) return
@@ -432,6 +433,10 @@ function Cabinet({ user, children }: { user: User; children: React.ReactNode }) 
         <Sheet open={menu} onOpenChange={setMenu}>
           <SheetContent side="right" className="hub-menu" aria-describedby={undefined}>
             <SheetTitle className="sr-only">{crm ? 'Меню CRM' : 'Меню ХАБ'}</SheetTitle>
+            {crm && <>
+              <div className="menu-top"><Brand crm close={() => setMenu(false)} />{searchButton}</div>
+              <Account crm close={() => setMenu(false)} />
+            </>}
             <Navigation close={() => setMenu(false)} />
           </SheetContent>
         </Sheet>

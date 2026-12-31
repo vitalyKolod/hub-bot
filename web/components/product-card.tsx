@@ -1,5 +1,6 @@
 'use client'
 
+import '@/app/catalog/currency.css'
 import { flyToCart, RollingValue } from './hub-motion'
 import Link from 'next/link'
 import { Check, ChevronRight, ShoppingCart, Wallet } from 'lucide-react'
@@ -8,22 +9,31 @@ import { useCartChange } from '@/lib/cart'
 import type { Product, Subscription } from '@/lib/types'
 import { ProductIcon, tint } from './subscription-card'
 import { FlowButton } from './flow'
+import { DialogTrigger } from './ui/dialog'
 import { Button } from './ui/button'
-
-export type Currency = 'RUB' | 'USD'
 
 export function catalogPrice(product: Product, sub?: Subscription) {
   const rates = product.id === 'propresenter' && sub?.status === 'active'
     ? sub.renewalPrices?.map(row => row.usd) : undefined
-  const rub = rates?.length ? Math.round(Math.min(...rates) * 100)
-    : product.priceRub ?? (product.priceUsd == null ? null : Math.round(product.priceUsd * 100))
-  return { rub, from: new Set(rates).size > 1 }
+  const renewal = rates?.length ? Math.min(...rates) : null
+  const usd = renewal ?? product.priceUsd
+  const rub = renewal != null ? Math.round(renewal * 100)
+    : product.priceRub ?? (usd == null ? null : Math.round(usd * 100))
+  const usdt = renewal == null ? product.priceUsdt : sub?.renewalPrices?.find(row => row.usd === renewal)?.usdt
+  return { rub, usdt, from: new Set(rates).size > 1 }
 }
 
-export function price(product: Product, sub?: Subscription, currency?: Currency) {
+export function CatalogAmount({ rub, usdt, from = false }: { rub: number; usdt?: number | null; from?: boolean }) {
+  return <>
+    <RollingValue text={(from ? 'от ' : '') + rub.toLocaleString('ru-RU') + ' ₽'} />
+    {usdt != null && <span className="annual-usdt"> / {usdt.toLocaleString('ru-RU')} USDT</span>}
+  </>
+}
+
+export function price(product: Product, sub?: Subscription) {
   const { rub, from } = catalogPrice(product, sub)
   if (rub == null) return ''
-  const dollars = currency ? currency === 'USD' : product.priceRub == null
+  const dollars = product.priceRub == null
   return (from ? 'от ' : '') +
     (dollars ? rub / 100 : rub).toLocaleString('ru-RU') + (dollars ? ' $' : ' ₽')
 }
@@ -58,7 +68,7 @@ export function CartAction({ product, compact = false }: { product: Product; com
   )
 }
 
-export function ProductPay({ product, sub }: { product: Product; sub?: Subscription }) {
+export function ProductPay({ product, sub, beforeCart }: { product: Product; sub?: Subscription; beforeCart?: () => void }) {
   const { team, openCart, busyProducts } = useHub()
   if (team?.viewerRole !== 'owner' || !product.cartable) return null
   const pending = sub?.status === 'pending' || sub?.renewalPending
@@ -69,7 +79,7 @@ export function ProductPay({ product, sub }: { product: Product; sub?: Subscript
   // A product already in the cart must be submitted via the cart workflow.
   if (!pending && team.cart.some((item) => item.product === product.id))
     return (
-      <button className={renewal ? 'secondary-button' : 'accent-button'} aria-haspopup="dialog" onClick={openCart}>
+      <button className={renewal ? 'secondary-button' : 'accent-button'} aria-haspopup="dialog" onClick={() => { beforeCart?.(); openCart() }}>
         {renewal && <Wallet size={19} />}{label}
       </button>
     )
@@ -88,30 +98,24 @@ export function ProductPay({ product, sub }: { product: Product; sub?: Subscript
   )
 }
 
-export function ProductCard({ product: p, sub, currency }: { product: Product; sub?: Subscription; currency?: Currency }) {
+export function ProductCard({ product: p, sub }: { product: Product; sub?: Subscription }) {
   const { team } = useHub()
   const active = sub?.status === 'active',
     pending = sub?.status === 'pending' || sub?.renewalPending
   const available = p.cartable && !pending && (!active || (sub.daysLeft ?? Infinity) <= 14)
   const buy = p.cartable && team?.viewerRole === 'owner' && !active
-  const amount = price(p, sub, currency)
-  const href = p.id === 'other' ? '/support' : '/catalog/' + p.id
+  const { rub, usdt, from } = catalogPrice(p, sub)
   return (
     <article className="card panel product" style={tint(p.id)}>
-      <div className="between">
+      <div className="product-heading">
         <ProductIcon id={p.id} />
+        <h2><DialogTrigger>{p.name}</DialogTrigger></h2>
         {available && <CartAction product={p} compact />}
       </div>
-      <h2>
-        <Link href={href}>{p.name}</Link>
-      </h2>
-      <p className="muted grow">
-        {p.id === 'yandex_360' ? 'Поток, адреса почты и статус подключения.' : p.description}
-      </p>
       <div className="between product-foot">
-        {amount ? (
+        {rub != null ? (
           <div className="annual">
-            <strong><RollingValue text={amount} /></strong>
+            <strong><CatalogAmount rub={rub} usdt={usdt} from={from} /></strong>
             <small>{p.id === 'propresenter' ? (active && sub.renewalPrices?.length ? 'Продление' : 'Подключение') + ' за устройство в год' : 'в год'}</small>
           </div>
         ) : (

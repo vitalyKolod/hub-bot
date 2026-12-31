@@ -1,5 +1,5 @@
 import { paymentMethods } from '../services/paymentMethods.js'
-import { deviceTotalUsd } from '../services/productPrice.service.js'
+import { cryptoQuote } from '../services/cryptoQuote.js'
 // crypto-payment.ts
 import { InlineKeyboard } from 'grammy'
 import { FormattedString } from '@grammyjs/parse-mode'
@@ -69,7 +69,7 @@ export async function cryptoPaymentScreen(
 
     productName = productConfig?.name || params?.product || ''
 
-    amount = productConfig?.priceUsd ?? null
+    amount = cryptoQuote(true, params?.product || '')
   }
   const campaignId = ctx?.session?.payment?.renewalCampaignId
   if (campaignId) {
@@ -77,7 +77,7 @@ export async function cryptoPaymentScreen(
     if (campaign) {
       const quantity = campaign.billingMode === 'device' ? ctx?.session?.payment?.renewalDeviceIds?.length || 0 : 1
       productName = `Продление ProPresenter · поток №${campaign.flowNumber} · ${quantity} устройств`
-      amount = deviceTotalUsd(campaign.priceUsd, quantity)
+      amount = cryptoQuote(true, 'propresenter', campaign, quantity)
     }
   }
 

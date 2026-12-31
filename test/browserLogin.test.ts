@@ -11,10 +11,10 @@ import { TelegramWebAppAuthError } from '../src/api/auth/telegramWebAppAuth.js'
 process.env.MINI_APP_URL = 'https://hub.example.org/'
 const Login = mongoose.model('HubLoginChallenge')
 const api = new Api('123456:unit-test')
-test('the notification opens the common Mini App without account credentials', () => {
+test('the notification opens the website without account credentials', () => {
   assert.deepEqual(hubKeyboard().inline_keyboard[0][0], {
     text: 'Открыть ХАБ',
-    web_app: { url: process.env.MINI_APP_URL },
+    url: process.env.MINI_APP_URL,
   })
 })
 test('browser auth requires the configured origin on writes and a session on reads', async () => {

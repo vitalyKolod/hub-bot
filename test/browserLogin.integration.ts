@@ -300,7 +300,7 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
     assert.equal((await call(route, authenticated.cookie)).status, 403)
   process.env.HUB_WEB_ADMINS_ONLY = 'false'
   await start(id, 'hub')
-  assert.equal(messages.at(-1).reply_markup.inline_keyboard[0][0].web_app.url, origin)
+  assert.equal(messages.at(-1).reply_markup.inline_keyboard[0][0].url, origin)
 
   // Preview only. The shared button should open the Mini App without a personal login ticket.
   const admin = 10001
@@ -320,6 +320,6 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const previews = messages.filter((m) => m.method === 'copyMessage')
   assert.equal(previews.length, 1)
   assert.equal(previews[0].chat_id, admin)
-  assert.equal(previews[0].reply_markup.inline_keyboard[0][0].web_app.url, origin)
+  assert.equal(previews[0].reply_markup.inline_keyboard[0][0].url, origin)
   assert.equal(await UserModel.countDocuments({ telegramId: id }), 1)
 })

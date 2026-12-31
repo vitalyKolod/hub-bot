@@ -1,3 +1,4 @@
+import { annualExpiry } from './subscriptionDate.js'
 // services/adminPanel.service.ts
 // Сервисный слой админ-панели. Переиспользует существующие модели напрямую,
 // существующие team.service.ts / user.service.ts не трогает и не ломает.
@@ -630,8 +631,7 @@ export async function adminExtendTeamSub(
     !!current && current.status === 'active' && current.expiresAt && current.expiresAt > now
 
   const dateBase = wasActive ? current.expiresAt : now
-  const expiresAt = new Date(dateBase)
-  expiresAt.setFullYear(expiresAt.getFullYear() + years)
+  const expiresAt = annualExpiry(dateBase, years)
 
   team.subscriptions.set(product, {
     status: 'active',
@@ -1066,8 +1066,8 @@ export function parseDateInput(text: string): Date | null {
     throw new Error('Формат даты: ДД.ММ.ГГГГ (например 31.12.2026), либо "-" чтобы очистить')
   }
   const [, dd, mm, yyyy] = m
-  const date = new Date(Number(yyyy), Number(mm) - 1, Number(dd), 12, 0, 0)
-  if (isNaN(date.getTime())) {
+  const date = new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), 23, 59, 59, 999))
+  if (date.getUTCDate() !== Number(dd) || date.getUTCMonth() !== Number(mm) - 1 || date.getUTCFullYear() !== Number(yyyy)) {
     throw new Error('Некорректная дата')
   }
   return date

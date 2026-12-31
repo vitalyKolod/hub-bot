@@ -14,7 +14,8 @@ import { Secret, Login } from './secret'
 import Link from 'next/link'
 import { UserAvatar } from './user-avatar'
 import { RecordCard, FieldList, type DetailFields, type AdminCard } from './admin-card'
-import { useEffect, useRef, useState, Fragment, useLayoutEffect } from 'react'
+import { Slot } from 'radix-ui'
+import { createContext, useContext, useEffect, useRef, useState, Fragment, useLayoutEffect } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Crown, Copy, Pencil, Settings, Plus, Search, Trash2, Check, UserPlus,
@@ -383,7 +384,10 @@ function AccessOption({
     )
   return button
 }
+export const ProductFlow = createContext<((props: Props) => void) | null>(null)
+
 type Props = {
+  inDialog?: boolean
   inline?: boolean
   trigger?: React.ReactElement
   label: string
@@ -394,7 +398,7 @@ type Props = {
   secondary?: boolean
   disabled?: boolean
 }
-export function FlowButton({ label, entry, context, teamId, product, secondary, disabled, trigger, inline = false }: Props) {
+export function FlowButton({ label, entry, context, teamId, product, secondary, disabled, trigger, inline = false, inDialog = false }: Props) {
   const ref = useRef<HTMLDivElement>(null),
     toast = useToast(),
     client = useQueryClient()
@@ -461,10 +465,10 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
   const { mutate } = action
   const started = useRef(false)
   useEffect(() => {
-    if (!inline || started.current) return
+    if ((!inline && !inDialog) || started.current) return
     started.current = true
     mutate({ data: { entry, teamId, product } })
-  }, [inline, entry, teamId, product, mutate])
+  }, [inline, inDialog, entry, teamId, product, mutate])
   function start() {
     setStep(undefined)
     action.mutate({ data: { entry, teamId, product } })
@@ -510,6 +514,7 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
           : ['faq_hub', 'legal', 'tutorials'].includes(entry)
             ? BookOpen
             : PanelsTopLeft
+  const openProductFlow = useContext(ProductFlow)
   const Mark = (
     {
       tutorials: PlayCircle,
@@ -828,22 +833,13 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
           </AlertDialog>}
       </section>
     )
-  return (
-    <Dialog>
-      {trigger ? (
-        <DialogTrigger asChild onClick={start} disabled={disabled || action.isPending}>
-          {trigger}
-        </DialogTrigger>
-      ) : (
-        <DialogTrigger
-          className={secondary ? 'secondary-button' : entry === 'team_propresenter' ? 'accent-button activation-button' : 'accent-button'}
-          onClick={start}
-          disabled={disabled || action.isPending}
-        >
-          {Mark && <Mark size={17} />}
-          {label}
-        </DialogTrigger>
-      )}
+  const buttonClass = secondary ? 'secondary-button' : entry === 'team_propresenter' ? 'accent-button activation-button' : 'accent-button'
+  const button = trigger ?? <button type="button" className={buttonClass}>{Mark && <Mark size={17} />}{label}</button>
+  if (openProductFlow && !inDialog)
+    return <Slot.Root onClick={() => openProductFlow({ label, entry, context, teamId, product })} {...{ disabled }}>
+      {button}
+    </Slot.Root>
+  const dialog = (
       <DialogContent
         ref={ref}
         onOpenAutoFocus={(e) => {
@@ -861,6 +857,14 @@ export function FlowButton({ label, entry, context, teamId, product, secondary, 
       >
         {content}
       </DialogContent>
+  )
+  if (inDialog) return dialog
+  return (
+    <Dialog>
+      <DialogTrigger asChild onClick={start} disabled={disabled || action.isPending}>
+        {button}
+      </DialogTrigger>
+      {dialog}
     </Dialog>
   )
 }
