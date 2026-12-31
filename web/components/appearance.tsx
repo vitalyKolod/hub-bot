@@ -20,7 +20,7 @@ const options = {
   background: { grid: 'Сетка', aurora: 'Aurora', dots: 'Точки', eclipse: 'Затмение', waves: 'Волны', plain: 'Сплошной' },
   motion: { full: 'Полные', light: 'Лёгкие', off: 'Выкл.' },
 }
-const defaults = { color: 'orange', density: 'normal', motion: 'full', background: 'grid', tint: '' }
+const defaults = { color: 'pearl', density: 'normal', motion: 'full', background: 'grid', tint: '' }
 type Setting = keyof typeof options
 const hex = /^#[a-f0-9]{6}$/i
 function useSettings() {

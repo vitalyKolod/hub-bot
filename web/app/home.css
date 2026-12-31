@@ -1,0 +1,59 @@
+.home-page { --card-title: 18px; }
+.home-page .dashboard > :nth-child(n+3) { align-self: start; }
+.home-page .hero {
+  background: radial-gradient(ellipse at 83% 69%,color-mix(in srgb,var(--accent) 19%,transparent),transparent 62%),var(--surface);
+}
+.home-page .hero h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--accent);
+  font-size: clamp(22px,4.35cqw,32px);
+  text-shadow: 0 2px 12px #111;
+  max-width: 100%;
+}
+.home-page .hero .over, .home-page .panel h2 {
+  font: 400 var(--card-title)/1.24 Days,sans-serif;
+  color: white;
+  text-transform: uppercase;
+  letter-spacing: -.035em;
+  gap: 7px;
+}
+.home-page .latest-story > .textlink { margin-top: 0; }
+.home-page .latest-story p { -webkit-line-clamp: 5; }
+.home-page .upcoming { display: flex; align-items: stretch; gap: 14px; container-type: inline-size; }
+.renew-grid {
+  display: grid;
+  grid-template-columns: minmax(0,1.15fr) minmax(0,1fr);
+  align-items: baseline;
+  gap: 16px 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.renew-grid > :nth-child(even) { text-align: right; }
+.renew-grid > span, .renew-grid small { color: #ccc; }
+.renew-grid small { font-size: clamp(11px,3.8cqw,13px); }
+.renew-grid b { font: 400 clamp(20px,7.35cqw,30px)/1.1 Days,sans-serif; color: var(--accent); }
+.renew-names { font-weight: 700; }
+.renew-names .product-icon { display: inline-flex; vertical-align: middle; width: 24px; height: 24px; margin-right: 7px; }
+.renew-actions { display: flex; gap: 8px; align-items: center; text-align: center; }
+.renew-actions > * { flex: 1; min-width: 0; }
+.renew-actions > button { min-height: 44px; padding: 8px; }
+.upcoming .renew-actions .secondary-button { border-color: var(--accent); color: var(--accent); background: transparent; }
+.upcoming .renew-actions .secondary-button:is(:hover,:focus-visible,:active) { background: color-mix(in srgb,var(--accent) 13%,transparent); }
+.home-page .subscription-term > span > span { font-weight: 700; }
+.more-subs { display: flex; border-top: 1px solid var(--line); padding-top: 16px; font-weight: 500; }
+.home-page .textlink:is(:hover,:focus-visible), .latest-story:hover .textlink { color: color-mix(in srgb,var(--accent) 72%,#777); }
+.home-page .textlink:active { color: color-mix(in srgb,var(--accent) 65%,#555); }
+.home-page :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (731px <= width <= 980px) {
+  .home-page { --card-title: 17px; }
+  .home-page .dashboard { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width:730px) {
+  .home-page { --card-title: 16px; }
+  .home-page .dashboard { grid-template-columns: minmax(0,1fr); }
+  .home-page .latest-news > .between { gap: 4px; }
+  .home-page .latest-news .textlink { font-size: 11px; }
+}

@@ -1,4 +1,4 @@
-import { count, date } from '@/lib/data'
+import { count } from '@/lib/data'
 import type { Subscription } from '@/lib/types'
 
 type Term = Pick<Subscription, 'expiresAt' | 'daysLeft' | 'status'>
@@ -14,11 +14,11 @@ export function TermBar({ days }: { days: number }) {
 export function SubscriptionTerm({ subscription: s }: { subscription: Term }) {
   if (!s.expiresAt) return null
   const days = s.status === 'active' ? s.daysLeft : null
-  const until = new Date(s.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+  const until = new Date(s.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
   return <span className="subscription-term">
     <span>
-      <time dateTime={s.expiresAt} title={date(s.expiresAt)}>До {until}</time>
-      {days !== null && <span>{days % 10 === 1 && days % 100 !== 11 ? 'Остался' : 'Осталось'} {count(days, ['день', 'дня', 'дней'])}</span>}
+      <time dateTime={s.expiresAt}>До {until}</time>
+      {days !== null && <span>{days === 0 ? 'Сегодня' : <>{days % 10 === 1 && days % 100 !== 11 ? 'Остался' : 'Осталось'} {count(days, ['день', 'дня', 'дней'])}</>}</span>}
     </span>
     {days !== null && <TermBar days={days} />}
   </span>

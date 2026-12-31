@@ -7,7 +7,7 @@ import type { ScreenView } from '../core/render.js'
 export function mainScreen(userId: number): ScreenView {
   const keyboard = new InlineKeyboard()
   keyboard
-    .webApp('ВЕБ-ПРИЛОЖЕНИЕ', cabinetUrl()).row()
+    .url('ОТКРЫТЬ САЙТ ХАБ', cabinetUrl()).row()
     .text('МОИ КОМАНДЫ', packCb({ a: 'open', s: 'team_list' }))
     .icon('5258513401784573443')
     .row()

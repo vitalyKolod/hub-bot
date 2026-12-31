@@ -28,7 +28,7 @@ export function renewalPollKeyboard(campaignId: string) {
 }
 
 function renewalPollText(flowNumber: number, cycleEndsAt: Date) {
-  return `📡 Поток ProPresenter №${flowNumber}\nПодписка действует до ${cycleEndsAt.toLocaleDateString('ru-RU')}.\n\nБудете продлевать? Ответить и оплатить может только администратор команды. После ответа «Да» бот уточнит решение и предложит выбрать устройства в личном чате.`
+  return `📡 Поток ProPresenter №${flowNumber}\nПодписка действует до ${cycleEndsAt.toLocaleDateString('ru-RU', { timeZone: 'UTC' })}.\n\nБудете продлевать? Ответить и оплатить может только администратор команды. После ответа «Да» бот уточнит решение и предложит выбрать устройства в личном чате.`
 }
 
 export async function syncRenewalPollKeyboard(api: Api, campaign: any) {
@@ -433,8 +433,8 @@ export async function syncRenewalSummary(api: Api, campaignId: string, allowRecr
   const stats = renewalStats(seats)
   const summaryText = [
     `📡 ProPresenter · поток №${campaign.flowNumber}`,
-    `Период: до ${campaign.cycleEndsAt.toLocaleDateString('ru-RU')}`,
-    `После продления: ${renewalTargetDate(campaign).toLocaleDateString('ru-RU')}`,
+    `Период: до ${campaign.cycleEndsAt.toLocaleDateString('ru-RU', { timeZone: 'UTC' })}`,
+    `После продления: ${renewalTargetDate(campaign).toLocaleDateString('ru-RU', { timeZone: 'UTC' })}`,
     `Статус сбора: ${campaign.status === 'completed' ? 'завершён' : renewalDecisionsFinal(stats) ? 'все решения получены, ожидает подтверждения даты' : 'идёт'}`,
     `Устройств в сборе: ${stats.total}`,
     '',

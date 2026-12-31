@@ -21,7 +21,7 @@ export function RenewalDecision({ team, sub }: { team: Team; sub: Subscription }
   const label = declined ? 'Вернуть продление' : 'Отменить продление'
   const Icon = declined ? RotateCcw : Ban
   if (team.viewerRole !== 'owner' || sub.status !== 'active' || !sub.expiresAt || sub.renewalPending) return null
-  const until = new Date(sub.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+  const until = new Date(sub.expiresAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
   return <AlertDialog open={open} onOpenChange={value => {
     if (!save.isPending) {
       save.reset()

@@ -701,14 +701,14 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
     const match = String(ctx.match || '').trim().match(/^([a-f\d]{24})\s+(\d{2})\.(\d{2})\.(\d{4})$/i)
     if (!match) return ctx.reply('Формат: /pr_date ID_СБОРА ДД.ММ.ГГГГ')
     const [, campaignId, day, month, year] = match
-    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), 12))
+    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), 23, 59, 59, 999))
     if (date.getUTCDate() !== Number(day) || date.getUTCMonth() !== Number(month) - 1 || date.getUTCFullYear() !== Number(year)) {
       return ctx.reply('Дата некорректна')
     }
     try {
       const campaign = await setRenewalTargetDate(campaignId, date)
       await syncRenewalSummary(ctx.api, campaignId)
-      await ctx.reply(`✅ Для потока №${campaign.flowNumber} установлена дата ${date.toLocaleDateString('ru-RU')}. После оплаты всех мест подтвердите продление.`)
+      await ctx.reply(`✅ Для потока №${campaign.flowNumber} установлена дата ${date.toLocaleDateString('ru-RU', { timeZone: 'UTC' })}. После оплаты всех мест подтвердите продление.`)
     } catch (error) {
       await ctx.reply(error instanceof Error ? error.message : 'Не удалось установить дату')
     }
@@ -816,7 +816,7 @@ export function registerHandlers(bot: Bot<MyContext>, channel: 'telegram' | 'web
       }
 
       await ctx.editMessageReplyMarkup({ reply_markup: undefined }).catch(() => {})
-      await ctx.reply(`✅ ${label} продлена до ${newExpiry.toLocaleDateString('ru-RU')}`)
+      await ctx.reply(`✅ ${label} продлена до ${newExpiry.toLocaleDateString('ru-RU', { timeZone: 'UTC' })}`)
       await ctx.answerCallbackQuery({ text: 'Продлено на 1 год' })
       return
     }

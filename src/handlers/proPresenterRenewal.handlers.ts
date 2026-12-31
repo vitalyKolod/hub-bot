@@ -98,7 +98,7 @@ async function showAdminPreview(ctx: any, flowNumber: number, notice?: string, s
   const text = [
     notice || '',
     `📡 Запуск продления · поток №${flowNumber}`,
-    `Дата окончания: ${stream.expiresAt!.toLocaleDateString('ru-RU')}`,
+    `Дата окончания: ${stream.expiresAt!.toLocaleDateString('ru-RU', { timeZone: 'UTC' })}`,
     `Чат: ${chatTitle}`,
     `ID чата: ${stream.chatId || 'не привязан'}`,
     `Команд с подпиской: ${teams.length}`,
@@ -236,7 +236,7 @@ export async function runRenewalAdminPrompts(api: Api) {
     if (stream.adminReminders.includes(key)) continue
     try {
       await api.sendMessage(admin.telegramId,
-        `📡 Пора начать сбор продления потока №${stream.flowNumber}.\nДата окончания: ${stream.expiresAt!.toLocaleDateString('ru-RU')}.\nПроверьте карточку и подтвердите отправку приглашения в чат.`, {
+        `📡 Пора начать сбор продления потока №${stream.flowNumber}.\nДата окончания: ${stream.expiresAt!.toLocaleDateString('ru-RU', { timeZone: 'UTC' })}.\nПроверьте карточку и подтвердите отправку приглашения в чат.`, {
           reply_markup: new InlineKeyboard()
             .text('📣 Начать сбор', `pr:a:preview:${stream.flowNumber}`).row()
             .text('✏️ Редактировать поток', apCb('stream', stream.flowNumber)),

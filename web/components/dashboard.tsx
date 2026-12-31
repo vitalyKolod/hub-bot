@@ -1,3 +1,6 @@
+import { activeSubscriptions, renewalSummary } from '@/lib/renewals'
+import { FlowButton } from './flow'
+import { useCartChange } from '@/lib/cart'
 import { RenewalArt, SubscriptionArt } from './empty-art'
 import { SubscriptionTerm, TermBar } from './subscription-term'
 import { SnowSwitch } from './winter'
@@ -15,7 +18,7 @@ import {
   Plus,
   Layers3,
 } from 'lucide-react'
-import { useHub, date, count } from '@/lib/data'
+import { useHub, count } from '@/lib/data'
 import type { Subscription } from '@/lib/types'
 import { useId, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
@@ -79,12 +82,12 @@ const teamWave = (
   <svg className="wave" viewBox="0 0 640 240" preserveAspectRatio="none" aria-hidden="true">
     <defs>
       <linearGradient id="team-wave" gradientUnits="userSpaceOnUse" x1="165" x2="645">
-        <stop stopColor="#f87424" stopOpacity="0" />
-        <stop offset=".37" stopColor="#ff8535" stopOpacity=".24" />
-        <stop offset=".64" stopColor="#ff9a42" stopOpacity=".68" />
-        <stop offset=".72" stopColor="#ffc279" />
-        <stop offset=".86" stopColor="#ff812d" />
-        <stop offset="1" stopColor="#ff681b" />
+        <stop stopColor="var(--accent)" stopOpacity="0" />
+        <stop offset=".37" stopColor="var(--accent)" stopOpacity=".24" />
+        <stop offset=".64" stopColor="var(--accent)" stopOpacity=".68" />
+        <stop offset=".72" stopColor="var(--accent)" />
+        <stop offset=".86" stopColor="var(--accent)" />
+        <stop offset="1" stopColor="var(--accent)" />
       </linearGradient>
     </defs>
     <g fill="none" stroke="url(#team-wave)" strokeWidth=".8">
@@ -181,49 +184,102 @@ function SubscriptionCard({ subscription: s, trigger, label }: {
       </button>
   )
 }
+const calendar = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+function amount(value: number | null, symbol: string) {
+  return value == null ? '' : value.toLocaleString('ru-RU', { minimumIntegerDigits: 1 }).replace(/^(\d)(\d{3})$/, '$1 $2') + ' ' + symbol
+}
+
 export function Upcoming() {
-  const { team } = useHub()
-  const { trigger, dialog } = useSubscriptionDialog()
-  const next = team?.subscriptions
-    .filter((s) => s.status === 'active' && !s.renewalDeclined && s.expiresAt)
-    .sort((a, b) => a.daysLeft! - b.daysLeft!)[0]
+  const { team, openCart, busyProducts } = useHub()
+  const cart = useCartChange(team?.id)
+  const [details, show] = useState(false)
+  const list = activeSubscriptions(team?.subscriptions ?? [])
+  const next = list[0]
+  const due = list.filter(s => s.end === next.end)
+  const { rub, usdt, opens, devices, available } = renewalSummary(due)
+  const prop = next?.productId === 'propresenter'
+  const combined = due.length > 1
+  const separate = combined && due.some(s => s.productId === 'propresenter')
+  const label = combined ? 'итого к продлению' : prop
+    ? devices > 1 ? 'за ' + count(devices, ['устройство','устройства','устройств']) + ' в год' : 'за устройство в год'
+    : 'за год'
+  const blocked = due.find(s => s.renewalDeclined || s.renewalPending)
+  const inCart = due.some(s => team?.cart.some(i => i.product === s.productId))
+  const otherItems = team?.cart.some(i => !due.some(s => s.productId === i.product))
+  const busy = cart.isPending || !!busyProducts.length
+  async function prepareCart() {
+    if (!team || busy) return
+    try {
+      for (const s of due) {
+        if (!team.cart.some(i => i.product === s.productId)) await cart.mutateAsync({ product: s.productId })
+      }
+      openCart()
+    } catch { /* useCartChange reports the error. */ }
+  }
+  const action = !next || team?.viewerRole !== 'owner' ? null
+    : blocked ? <small>{blocked.renewalPending ? 'На проверке' : 'Продление отменено'}</small>
+    : separate ? <small>Отдельные счета</small>
+    : !opens ? <small>{prop ? 'Сбор не открыт' : 'Пока недоступно'}</small>
+    : !available ? <small>С {calendar.format(opens)}</small>
+    : (combined || inCart) && !prop
+      ? <button className="accent-button" disabled={busy} onClick={otherItems ? openCart : prepareCart}>{otherItems ? 'К корзине' : 'Продлить'}</button>
+      : <FlowButton entry={prop ? 'renew' : 'pay'} product={next.productId} teamId={team.id}
+          label="Продлить" disabled={busy} trigger={<button className="accent-button">Продлить</button>} />
   return (
     <section className="card panel upcoming">
-      <h2>
-        <CalendarClock />
-        Ближайшее продление
-      </h2>
-      {next ? (
-        <>
-          <strong className="mini-mark">
-            <ProductIcon id={next.productId} />
-            {next.productName}
-          </strong>
-          <div className="expires">
-            <span>{count(next.daysLeft!, ['день', 'дня', 'дней'])}</span>
-            <small>до {date(next.expiresAt)}</small>
-            <TermBar days={next.daysLeft!} />
-          </div>
-          <SubscriptionCard
-            trigger={trigger} subscription={next}
-            label={!next.renewalPending && next.daysLeft! <= 14 && team?.viewerRole === 'owner' ? 'Продлить подписку' : 'Подробнее'}
-          />
-        </>
-      ) : (
+      <h2><CalendarClock />Ближайшее продление</h2>
+      {next ? <>
+        <div className="renew-grid">
+          <div className="renew-names"><ProductIcon id={next.productId} />{due.map(s => s.productName).join(', ')}</div>
+          <span>{amount(usdt, 'USDT')}</span>
+          <b>{next.daysLeft ? count(next.daysLeft, ['день','дня','дней']) : 'Сегодня'}</b>
+          <b>{amount(rub, '₽')}</b>
+          <small>До {calendar.format(Date.parse(next.end))}</small>
+          <small>{rub != null || usdt != null ? label : prop ? 'Выбор устройств' : ''}</small>
+        </div>
+        <TermBar days={next.daysLeft} />
+        <div className="renew-actions">
+          <button className="secondary-button" aria-haspopup="dialog" onClick={() => show(true)}>Подробнее</button>
+          {action}
+        </div>
+        <Dialog open={details} onOpenChange={show}>
+          <DialogContent className="subscription-modal" aria-describedby={undefined}>
+            <DialogTitle>Состав продления</DialogTitle>
+            <p>{team?.name} · до {calendar.format(Date.parse(next.end))}</p>
+            {due.map(s => <div key={s.productId} className="stack">
+              <strong>{s.productName}</strong>
+              {s.quote?.map(row => <p key={row.flow ?? 'base'}>
+                {row.flow && 'Поток №' + row.flow + ' · '}
+                {row.quantity ? row.quantity + ' × ' + [amount(row.rub == null ? null : row.rub / row.quantity,'₽'),
+                  amount(row.usdt == null ? null : row.usdt / row.quantity,'USDT')].filter(Boolean).join(' / ') : 'Выберите устройства при оформлении'}
+              </p>)}
+              {!s.quote?.length && <p>Точную стоимость уточни в разделе подписок.</p>}
+              {(separate || blocked) && team?.viewerRole === 'owner' && !s.renewalPending && !s.renewalDeclined && renewalSummary([s]).available &&
+                (team.cart.some(i => i.product === s.productId)
+                  ? <button className="secondary-button" onClick={() => { show(false); openCart() }}>К корзине</button>
+                  : <FlowButton entry={s.productId === 'propresenter' ? 'renew' : 'pay'} product={s.productId} teamId={team.id} label="Продлить" />)}
+            </div>)}
+            {(rub != null || usdt != null) && <strong>Итого за год · {[amount(rub,'₽'),amount(usdt,'USDT')].filter(Boolean).join(' / ')}</strong>}
+            <p className="muted">Списание не произойдёт автоматически. Способ оплаты выбирается при оформлении.</p>
+            {opens && !available ? <p>Доступно с {calendar.format(opens)} по UTC</p> : null}
+            {separate && <p>Устройства ProPresenter оплачиваются отдельно от остальных сервисов.</p>}
+          </DialogContent>
+        </Dialog>
+      </> : (
         <div className="dashboard-empty">
           <RenewalArt />
           <h3>Продлений пока нет</h3>
           <p>Здесь появится дата следующего платежа.</p>
         </div>
       )}
-      {dialog}
     </section>
   )
 }
 export function Subscriptions({ limit }: { limit?: number }) {
   const { team } = useHub()
   const { trigger, dialog } = useSubscriptionDialog()
-  const list = team?.subscriptions || []
+  const list = limit ? activeSubscriptions(team?.subscriptions ?? []) : team?.subscriptions || []
+  const remaining = limit ? list.length - limit : 0
   return (
     <section className="card panel">
       <div className="between">
@@ -241,6 +297,9 @@ export function Subscriptions({ limit }: { limit?: number }) {
           {list.slice(0, limit).map((s) => (
             <SubscriptionCard trigger={trigger} key={s.productId} subscription={s} />
           ))}
+          {remaining > 0 && <Link className="textlink more-subs" href="/subscriptions">
+            И ещё {count(remaining, ['подписка','подписки','подписок'])}
+          </Link>}
         </div>
       ) : (
         <div className="dashboard-empty">

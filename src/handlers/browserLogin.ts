@@ -1,8 +1,9 @@
+import { cabinetUrl } from "../config/cabinet.js"
 import { InlineKeyboard, type Context } from 'grammy'
 import { issueCode } from '../services/browserLogin.service.js'
 
 export function hubKeyboard() {
-  return new InlineKeyboard().webApp('Открыть ХАБ', process.env.MINI_APP_URL!)
+  return new InlineKeyboard().url('Открыть ХАБ', cabinetUrl())
 }
 
 export async function sendLoginCode(ctx: Context, ticket: string) {
