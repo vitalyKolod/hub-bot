@@ -4082,7 +4082,7 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
 .users-page { container-type: inline-size; }
 .users-page .directory-filters {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 292px 184px 206px;
+  grid-template-columns: minmax(0, 1fr) 292px 46px 184px 206px;
   align-items: stretch;
   gap: 8px;
   padding: 9px;
@@ -4146,24 +4146,25 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
 @media (prefers-reduced-motion: no-preference) {
   .visit-selector::before { transition: left .2s ease-out, width .2s ease-out; }
 }
-@container (810px <= width < 960px) {
-  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 140px 184px 206px; }
+@container (860px <= width < 1020px) {
+  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 140px 46px 184px 206px; }
   .visit-selector { --first: 33.333%; --second: 33.333%; }
   .visit-selector svg + span { display: none; }
 }
-@container (width < 810px) {
-  .users-page .directory-filters { grid-template-columns: 1fr 184px 206px; }
+@container (width < 860px) {
+  .users-page .directory-filters { grid-template-columns: 1fr 46px 184px 206px; }
   .users-page .searchbox { grid-column: 1 / -1; }
 }
 @container (width < 700px) {
   .users-page .directory-filters {
-    grid-template-columns: minmax(132px, 1fr) minmax(0, 1.4fr) 46px;
+    grid-template-columns: minmax(132px, 1fr) minmax(0, 1.4fr) 46px 46px;
     gap: 6px;
     padding: 6px;
     border-radius: 17px;
   }
   .users-page .searchbox { grid-column: 1 / 3; }
-  .users-page .hub-choice:has(.user-sort) { grid-area: 1 / 3; justify-content: center; }
+  .registration-trigger { grid-area: 1 / 3; }
+  .users-page .hub-choice:has(.user-sort) { grid-area: 1 / 4; justify-content: center; }
   .users-page .directory-filters .hub-choice .user-sort svg { width: 19px; height: 19px; color: #eee; }
   .users-page .user-sort span, .users-page .hub-choice:has(.user-sort) > svg { display: none; }
   .users-page .hub-choice:has(.user-group) { grid-column: 2 / -1; font-size: 12px; padding-inline: 9px; }
@@ -4178,13 +4179,40 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
 }
 @container (width < 330px) {
   .users-page .searchbox input::placeholder { font-size: 14px; }
-  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 46px; }
+  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 46px 46px; }
   .users-page .searchbox { grid-column: 1; }
-  .users-page .hub-choice:has(.user-sort) { grid-area: 1 / 2; }
+  .registration-trigger { grid-area: 1 / 2; }
+  .users-page .hub-choice:has(.user-sort) { grid-area: 1 / 3; }
   .visit-selector, .users-page .hub-choice:has(.user-group) { grid-column: 1 / -1; }
   .visit-selector { --first: 20%; --second: 30%; }
   .visit-selector svg + span { display: inline; }
 }
+.registration-trigger, .registration-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #191919;
+}
+.registration-trigger:is(:hover, [aria-pressed=true], [data-state=open]), .registration-chip svg { color: var(--accent); }
+.registration-chip { padding: 0 12px; margin-bottom: 12px; font-size: 13px; }
+.registration-popup[data-slot=popover-content] {
+  width: min(292px, calc(100vw - 24px));
+  background: #161616;
+  color: #fff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.registration-popup form { display: grid; gap: 12px; }
+.registration-popup strong { display: flex; align-items: center; justify-content: space-between; }
+.registration-popup small { margin: 0; }
+.registration-popup .report-date > input { font-size: 16px; }
+.registration-popup .report-calendar { width: 44px; height: 44px; margin-right: -8px; }
+.registration-popup [role=alert] { color: #ff998b; }
+.registration-popup .accent-button:disabled { opacity: .45; }
 .directory[data-kind=users] .between { margin-bottom: 14px; }
 .user-columns, .directory[data-kind=users] article {
   grid-template-columns: 1.65fr 1.12fr minmax(120px, 1fr) minmax(150px, 1.2fr) 1fr;

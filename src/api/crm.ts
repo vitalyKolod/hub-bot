@@ -1,3 +1,4 @@
+import { reportPeriod } from './analytics.js'
 import { teamRows } from '../services/teamRows.js'
 import { legacyWebVisits, webVisitConditions } from '../services/browserLogin.service.js'
 import { searchPeople } from './people.js'
@@ -112,6 +113,10 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     return searchPeople(term)
   }
   if (kind === 'users' && access.permissions.includes('users.view')) {
+    const registered = params.get('registered')
+    const createdAt = registered
+      ? reportPeriod(new URLSearchParams({ from: registered, to: registered })).range
+      : undefined
     const membership = filter === 'with' || filter === 'without'
       ? await TeamModel.aggregate<{ _id: number }>([
           { $project: { ids: { $setUnion: [['$ownerId'], { $map: {
@@ -126,6 +131,7 @@ export async function directory(access: ResolvedAdminAccess, params: URLSearchPa
     const alphabetical = order === 'az' || order === 'za'
     const direction = order === 'az' || order === 'oldest' ? 1 : -1
     const query = {
+      ...(createdAt && { createdAt }),
       ...(visits && { $and: [channel === 'web' ? { $or: visits } : { $nor: visits }] }),
       reg: filter === 'incomplete' ? { $ne: 'done' as const } : 'done' as const,
       ...(membership && { telegramId: { [filter === 'with' ? '$in' : '$nin']: membership.map(row => row._id) } }),

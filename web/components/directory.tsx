@@ -1,11 +1,13 @@
 'use client'
+import { RegistrationFilter } from './registration-filter'
+import { activityLabel, moscowDate } from '@/lib/user-dates'
 import { TelegramContact } from '@/components/telegram-contact'
 import { type AuditActivity } from './audit-charts'
 import { UserAvatar } from './user-avatar'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useQueryClient, useQuery, keepPreviousData } from '@tanstack/react-query'
 import { WebVisitIcon } from './web-visit-icon'
-import { Bot, Monitor, CalendarDays, Clock3, CalendarArrowDown, CalendarArrowUp, ArrowDownAZ, ArrowDownZA, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
+import { X, Bot, Monitor, CalendarDays, Clock3, CalendarArrowDown, CalendarArrowUp, ArrowDownAZ, ArrowDownZA, History, UserRound, UsersRound, ReceiptText, Layers3, KeyRound, Headphones, MonitorPlay, Mail, ShieldCheck, UserPlus, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useHub } from '@/lib/data'
 import { Heading } from './dashboard'
@@ -119,7 +121,7 @@ function Details({ row: r }: { row: Row }) {
       <div className="last-visit" title={web ? 'Вход на платформу' : 'Активность в боте'}>
         <Clock3 size={14} aria-label={web ? 'Вход на платформу' : 'Активность в боте'} />
         <small>{web ? 'Вход на платформу' : 'Активность в боте'}</small>
-        {last ? new Date(last).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' }) : 'Нет данных'}
+        {last ? activityLabel(last) : 'Нет данных'}
       </div>
       <div className="actions user-actions">
         <TelegramContact id={r.telegramId} username={r.username} />
@@ -130,9 +132,9 @@ function Details({ row: r }: { row: Row }) {
 export function Directory({ kind }: { kind: Kind }) {
   const { me } = useHub()
   const client = useQueryClient()
-  const [state, update] = useState(() => client.getQueryData<{ channel?: string; order?: keyof typeof orders; q: string; group: string; page: number; period?: string; slot?: string; actor?: string }>(['directory-filter', me.telegramId, kind])
+  const [state, update] = useState(() => client.getQueryData<{ registered?: string; channel?: string; order?: keyof typeof orders; q: string; group: string; page: number; period?: string; slot?: string; actor?: string }>(['directory-filter', me.telegramId, kind])
     ?? { q: '', page: 0, group: 'all' })
-  const { channel = 'all', order = 'newest', q, page, group, period = 'days=all', slot = '', actor = '' } = state
+  const { registered = '', channel = 'all', order = 'newest', q, page, group, period = 'days=all', slot = '', actor = '' } = state
   function apply(patch: Partial<typeof state>) {
     const next = { ...state, page: 0, ...patch }
     if (patch.period !== undefined || patch.q !== undefined || patch.group !== undefined) next.slot = ''
@@ -142,7 +144,7 @@ export function Directory({ kind }: { kind: Kind }) {
     '/api/admin/directory?' +
     new URLSearchParams({
       kind, page: String(page),
-      ...(kind === 'users' && { channel, order }),
+      ...(kind === 'users' && { channel, order, ...(registered && { registered }) }),
       ...(kind === 'logs' && { ...Object.fromEntries(new URLSearchParams(period)), actor, slot }),
       q: kind === 'users' ? q.trim().replace(/^(?:telegram\s+)?id\s*:?\s*(?=\d{1,15}$)/i, '') : q,
       group: group === 'all' ? '' : group,
@@ -212,6 +214,7 @@ export function Directory({ kind }: { kind: Kind }) {
               </button>
             ))}
           </div>
+          <RegistrationFilter value={registered} change={registered => apply({ registered })} />
           <Choice label="Сортировка" value={order} options={orders} change={order => apply({ order: order as keyof typeof orders })}
             trigger={<span className="user-sort" title={orders[order]}>
               {orderIcon(order)}<span>{orders[order]}</span>
@@ -230,6 +233,9 @@ export function Directory({ kind }: { kind: Kind }) {
           />
         )}
       </div>
+      {kind === 'users' && registered && <button className="registration-chip" aria-label="Сбросить дату регистрации" onClick={() => apply({ registered: '' })}>
+        Регистрация · {registered.split('-').reverse().join('.')} <X size={16} />
+      </button>}
       {kind === 'logs' && data?.activity && <Suspense fallback={<div className="skeleton h-60" />}><AuditCharts data={data.activity} period={period} actor={actor}
         slot={slot} change={apply} group={group} busy={query.isPlaceholderData} /></Suspense>}
       {query.error ? (
@@ -270,7 +276,7 @@ export function Directory({ kind }: { kind: Kind }) {
                 <Details row={r} />
                 <time title={kind === 'users' ? 'Регистрация' : undefined}>
                   {kind === 'users' && <><CalendarDays size={14} aria-label="Регистрация" /><small>Регистрация</small></>}
-                  {new Date(r.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short', ...(kind === 'logs' && { timeZone: 'Europe/Moscow' }) })}
+                  {kind === 'users' ? moscowDate.format(new Date(r.createdAt)) : new Date(r.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short', ...(kind === 'logs' && { timeZone: 'Europe/Moscow' }) })}
                 </time>
               </article>
             })
