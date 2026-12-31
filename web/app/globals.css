@@ -4082,7 +4082,7 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
 .users-page { container-type: inline-size; }
 .users-page .directory-filters {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 292px 184px 206px;
+  grid-template-columns: minmax(0, 1fr) 292px 206px 206px;
   align-items: stretch;
   gap: 8px;
   padding: 9px;
@@ -4147,12 +4147,12 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
   .visit-selector::before { transition: left .2s ease-out, width .2s ease-out; }
 }
 @container (810px <= width < 960px) {
-  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 140px 184px 206px; }
+  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 140px 206px 206px; }
   .visit-selector { --first: 33.333%; --second: 33.333%; }
   .visit-selector svg + span { display: none; }
 }
 @container (width < 810px) {
-  .users-page .directory-filters { grid-template-columns: 1fr 184px 206px; }
+  .users-page .directory-filters { grid-template-columns: 1fr 206px 206px; }
   .users-page .searchbox { grid-column: 1 / -1; }
 }
 @container (width < 700px) {
@@ -4233,7 +4233,7 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
 .registration-popup [role=alert] { color: #ff998b; }
 .registration-popup .accent-button:disabled { opacity: .45; }
 @media (max-height: 690px) {
-  .registration-popup[data-slot=popover-content] { padding-block: 2px 6px; }
+  .registration-popup[data-slot=popover-content] { padding-block: 2px 4px; }
   .registration-title { margin-bottom: 2px; }
   .registration-title button { height: 36px; }
   .registration-popup [data-slot=calendar] { --cell-size: 34px; }

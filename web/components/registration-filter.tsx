@@ -36,7 +36,7 @@ export function RegistrationFilter({ value, change, order, sort }: {
       if (key === 'date') pendingCalendar.current = true
       else sort(key as UserOrder)
     }}>
-      <PopoverAnchor asChild>
+      <PopoverAnchor asChild data-slot="select-trigger">
         <SelectTrigger ref={trigger} aria-label="Сортировка" className="hub-choice">
           <SelectValue>
             <span className="user-sort" title={orders[order]}>
