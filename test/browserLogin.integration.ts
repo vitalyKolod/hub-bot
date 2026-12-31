@@ -145,7 +145,13 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   const race = await Promise.all([1, 2].map(() => call('/auth/verify', first.cookie, { code })))
   assert.deepEqual(race.map((r) => r.status).sort(), [200, 410])
   const session = race.find((r) => r.status === 200)!.cookie
-  const me = await call('/me', session)
+  const me = await call('/me?visit=1', session)
+  const visited = await UserModel.findOne({ telegramId: id })
+  assert.ok(visited?.lastBotActivityAt && visited.lastWebVisitAt)
+  await call('/me', session)
+  assert.deepEqual((await UserModel.findOne({ telegramId: id }))?.lastWebVisitAt, visited.lastWebVisitAt)
+  const directory = '/admin/directory?kind=users'
+  assert.equal((await call(directory + '&channel=web', session)).status, 403)
   assert.equal(me.data.telegramId, id)
   assert.equal(me.data.fio, 'Тестовый участник')
   const initialTeams = (await call('/teams', session)).data
@@ -169,6 +175,13 @@ test('browser, Telegram and CRM use the same registered identity', async (t) => 
   await start(id, 'dm_' + target)
   assert.equal(messages.at(-1).text, 'Контакт недоступен.')
   await AdminAccessModel.create({ telegramId: id, role: 'adminPlus' })
+  const web = (await call(directory + '&channel=web&group=with&q=тест&order=az', session)).data
+  assert.equal(web.total, 1)
+  assert.equal(web.items[0].lastWebVisitAt, visited.lastWebVisitAt.toISOString())
+  const botOnly = (await call(directory + '&channel=bot&order=oldest', session)).data
+  assert.equal(botOnly.total, 1)
+  assert.equal(botOnly.items[0].telegramId, target)
+  assert.equal(botOnly.items[0].hasWebVisit, false)
   assert.equal((await call(contactPath, session)).data.url, 'https://t.me/new_handle')
   assert.equal((await UserModel.findOne({ telegramId: target }))?.username, username)
   username = undefined

@@ -39,11 +39,12 @@ test('quick saves finish without a status request, slow ones remain available', 
   assert.deepEqual(jobs.status(1,'slow'), {id:'later'})
 })
 
-test('pack details prefer the shared download but retain individual files when it is missing', () => {
+test('pack details keep all buttons with or without a shared download', () => {
   const source = { label: 'Источник', url: 'https://example.com' }
   const main = { label: 'Скачать', url: 'https://disk.yandex.ru' }
   const files = ['FullHD', '4K'].map(label => ({ label: 'Скачать ' + label + ' (Telegram)', url: '/api/library/' + label }))
-  assert.deepEqual(packDetailLinks([...files, source, main]), { source, files: [main] })
+  assert.deepEqual(packDetailLinks([...files, source, main]), { source, files: [main, ...files] })
   assert.deepEqual(packDetailLinks([source, ...files]), { source, files })
+  assert.deepEqual(packDetailLinks([files[0]]), { source: undefined, files: [files[0]] })
   assert.deepEqual(packDetailLinks([source]), { source, files: [] })
 })

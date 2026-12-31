@@ -16,6 +16,8 @@ const userSchema = new mongoose.Schema(
 
     shortcuts: { type: [String], default: undefined },
     firstWebVisitAt: Date,
+    lastWebVisitAt: Date,
+    lastBotActivityAt: Date,
     crmShortcuts: { type: [String], default: undefined },
     sidebar: { type: [sidebarRow], default: undefined },
     crmSidebar: { type: [sidebarRow], default: undefined },

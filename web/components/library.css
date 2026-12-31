@@ -70,7 +70,7 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 .pack-mark.pack-edit[data-draft=true] { right: 8px; justify-content: center; padding: 0; }
 .draft-status { margin: 0 16px 16px; border-radius: 12px; min-height: 42px; font-size: 13px; font-weight: 600; }
 
-.pack-editor[data-slot] { width: min(96vw, 910px); max-height: 92dvh; display: flex; flex-direction: column; overflow: hidden; }
+.pack-editor[data-slot] { width: min(96vw, 910px); max-height: 92dvh; display: flex; flex-direction: column; overflow: clip; }
 .pack-fields { scrollbar-gutter: stable; display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 4px 8px 6px 3px; }
 .pack-controls,.pack-sample { display: grid; gap: 18px; align-content: start; min-width: 0; }
 .pack-sample { position: sticky; top: 0; height: fit-content; gap: 11px; }
@@ -293,9 +293,17 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
   padding: 7px 10px; font-size: 12px; font-weight: 550; color: #ddd;
   background: #242424; border: 1px solid #393939;
 }
-.pack-info .pack-links { justify-content: space-between; margin-top: 6px; }
+.pack-info .pack-links { justify-content: flex-end; margin-top: 6px; min-width: 0; gap: 8px; }
 .pack-info .pack-links :is(a,button) { flex: initial; min-height: 42px; }
-.pack-info .pack-links .accent-button { margin-left: auto; padding-inline: 18px; }
+.pack-info .pack-links .pack-origin { margin-right: auto; }
+.pack-info .pack-links .accent-button { margin-left: 0; padding-inline: 16px; }
+.pack-info .pack-links :is(a,button), .sample-card .pack-links a {
+  min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center;
+}
+.pack-info .pack-links:has(> :nth-child(4)) {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); align-items: stretch;
+}
+.pack-info .pack-links:has(> :nth-child(4)) .pack-origin { grid-column: 1 / -1; min-height: 24px; }
 @media (max-width: 760px) {
   .pack-info[data-slot] { width: min(94vw, 550px); grid-template-columns: minmax(0,1fr); gap: 18px; padding: 44px 16px 18px; }
   .pack-detail-cover { position: relative; min-width: 0; }
@@ -326,13 +334,21 @@ body[data-scroll-locked]:has(.library,.studio) { margin-right: 0 !important; }
 .pack-default-links { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
 .pack-default-links label { min-width: 0; }
 .pack-controls .pack-default-links label { font-size: 12px; color: #ccc; }
-.sample-card .pack-links { display: flex; justify-content: space-between; }
+.sample-card .pack-links { display: flex; gap: 6px; justify-content: flex-start; }
+.sample-card .pack-links a:not(.pack-origin) { padding: 5px 9px; border: 1px solid #393939; border-radius: 9px; background: #292929; }
 .sample-card .pack-links a { flex: initial; margin: 0; min-height: 32px; display: inline-flex; align-items: center; }
-.pack-file-menu[data-slot] {
-  display: grid; gap: 5px; padding: 6px; background: #191919; border-radius: 14px; z-index: 220;
-  max-height: var(--radix-popover-content-available-height); overflow-y: auto;
+.pack-link-field { position: relative; min-width: 0; }
+.pack-link-field:has(button) input { padding-right: 40px; }
+.pack-link-field button {
+  position: absolute; bottom: 0; right: 0; width: 40px; height: 40px;
+  display: grid; place-items: center; color: var(--muted);
 }
-.pack-file-menu .secondary-button { white-space: normal; overflow-wrap: anywhere; font-size: 12px; }
+.pack-link-field button:hover { color: white; }
+@media (max-width: 600px) {
+  .pack-default-links { grid-template-columns: 1fr; }
+  .pack-editor .pack-link-row { grid-template-columns: minmax(0,1fr) 40px; }
+  .pack-editor .pack-link-row input:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+}
 .pack-editor .pack-saving:disabled { grid-column: 1/-1; width: 100%; opacity: 1; cursor: progress; }
 .pack-editor .pack-saving svg { display: block; }
 
@@ -781,8 +797,6 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
 }
 @container quality (width < 365px) {
   .quality-mode button { padding-inline: 5px; font-size: 11px; }
-}
-@container quality (width < 300px) {
   .quality-heading { display: grid; }
 }
 @container quality (width >= 454px) {
@@ -1105,4 +1119,38 @@ body:has(main.library) [data-slot=select-item] { font-weight: 450; font-size: 13
   .library[data-admin] .pack-tile .pack-caption { font-size:14px; }
   .library[data-admin] [data-layout=grid] .pack-tile .pack-caption { font-size:13px; }
   .library[data-admin] [data-layout=list] .pack-tile .product-icon { width:31px; height:31px; }
+}
+
+.pack-link-field:has(.download-visibility + button) input { padding-right: 80px; }
+.pack-link-field .download-visibility:has(+ button) { right: 40px; }
+.pack-link-field .download-visibility[aria-pressed=true] { color: #a0e8ce; }
+.pack-editor .pack-add-link { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; }
+.pack-link-picker[data-slot] {
+  z-index: 230;
+  width: min(390px, var(--radix-popover-content-available-width));
+  max-height: min(440px, var(--radix-popover-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px;
+  background: #191919;
+  border: 1px solid #393939;
+  border-radius: 16px;
+  color: #eee;
+  font-size: 13px;
+}
+.pack-link-picker section { margin-bottom: 12px; }
+.pack-link-picker section > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.pack-link-picker button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 38px; max-width: 100%; padding: 6px 10px;
+  border: 1px solid #393939; border-radius: 10px; background: #222;
+  font-size: 12px; overflow-wrap: anywhere;
+}
+.pack-link-picker button svg { flex: none; }
+.pack-link-picker button:disabled { opacity: .48; }
+.pack-link-picker button[data-ready=true], .pack-link-picker button.custom-link { color: #a0e8ce; }
+.pack-link-picker button.custom-link { width: 100%; }
+.pack-link-picker button:enabled:is(:hover, :focus-visible) { background: #1b312a; border-color: #447a68; }
+@media (pointer: coarse), (max-width: 600px) {
+  .pack-link-picker button, .pack-editor .pack-add-link { min-height: 44px; }
 }

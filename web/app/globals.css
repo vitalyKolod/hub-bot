@@ -267,7 +267,7 @@ dialog.drawer:not([open]) {
 }
 .page {
   margin: 0 auto;
-  max-width: 1230px;
+  max-width: 1330px;
   padding: 40px 4.5% 72px;
 }
 .page.home-page {
@@ -2657,32 +2657,6 @@ button.approve:hover {
 .directory .between .actions { white-space: nowrap; flex-wrap: nowrap; }
 @container (max-width: 620px) {
   .directory article { gap: 7px 12px; }
-  .directory[data-kind="users"] article {
-    grid-template-columns: minmax(0,1fr) auto;
-    align-items: start;
-  }
-  .directory[data-kind="users"] article .actions { display: contents; }
-  .directory[data-kind="users"] article .identity { grid-column: 1 / -1; }
-  .directory[data-kind="users"] article > :nth-child(2) {
-    grid-area: 2 / 1 / 3 / -1;
-    text-align: left;
-    padding-left: 44px;
-    justify-content: flex-start;
-    display: flex;
-    align-items: baseline;
-    gap: 2px 6px;
-    flex-wrap: wrap;
-  }
-  .directory[data-kind="users"] article .person-location:empty { display: none; }
-  .directory[data-kind="users"] article .person-location div + small::before { content: '· '; }
-  .directory[data-kind="users"] article time { grid-area: 3 / 1; align-self: center; font-size: 11px; white-space: nowrap; }
-  .directory[data-kind="users"] article:has(.person-location:empty) :is(time, .textlink) { grid-row: 2; }
-  .directory[data-kind="users"] article .textlink {
-    grid-area: 3 / 2;
-    justify-self: end;
-    width: fit-content;
-    max-width: min(44cqi, 100cqi - 122px);
-  }
   .directory .identity .user-photo:not(.avatar-small) { width: 34px; height: 34px; }
   .directory .identity { gap: 10px; }
 }
@@ -2701,7 +2675,6 @@ button.approve:hover {
 }
 @container (max-width: 290px) {
   .directory .between { font-size: 11px; }
-  .directory[data-kind="users"] article .textlink { max-width: 42cqi; }
   .directory .between .actions { gap: 4px; }
   .directory .between .icon-btn { width: 32px; }
 }
@@ -3536,7 +3509,6 @@ a[href="/support"] { --tone: var(--accent); }
   .mobile-header .toolbar { gap: 4px; }
   .mobile-header .toolbar :is(.icon-btn, .cart-link) { width: 38px; }
 }
-.cabinet-return { display: flex; align-items: center; gap: 7px; min-height: 42px; font-weight: 650; }
 .dock a { min-width: 0; position: relative; }
 .dock .payment-count { white-space: nowrap; width: max-content; padding: 0 4px; position: absolute; top: 0; left: calc(50% + 6px); min-width: 16px; height: 16px; font-size: 10px; }
 .dock:not(.crm-dock) a[aria-current] { color: #fff; background: #ffffff10; border-radius: 12px; }
@@ -4027,7 +3999,6 @@ body:has(.rail .crm-links) :is(.mobile-header, .crm-dock, .hub-menu) {
   background-color: #1c1216fa;
   border-color: #402229;
 }
-body:has(.rail .crm-links) .cabinet-return { color: var(--accent); }
 .crm-actions .secondary-button,
 body:has(.rail .crm-links) .heading > .secondary-button {
   background-color: #38191f;
@@ -4137,4 +4108,203 @@ body:has(.rail .crm-links) .accent-button:not(.approve, .decline):hover { backgr
   .team-seats .invite-seat .textlink { min-height:40px; }
   .team-seats .invite-seat > .between { gap:4px 10px; }
   .team-member-actions { gap:10px; }
+}
+
+.users-page { container-type: inline-size; }
+.users-page .directory-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 292px 184px 206px;
+  align-items: stretch;
+  gap: 8px;
+  padding: 9px;
+  margin-bottom: 14px;
+  background: #111;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.users-page .directory-filters :is(.searchbox, .hub-choice) {
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  border-radius: 12px;
+}
+.users-page .searchbox input { min-width: 0; }
+.users-page .searchbox > svg { flex: none; }
+.users-page [data-slot=select-value] { min-width: 0; }
+.user-group { overflow: hidden; text-overflow: ellipsis; }
+.user-sort { display: flex; align-items: center; gap: 8px; }
+.visit-selector {
+  --first: 22%;
+  --second: 30%;
+  display: grid;
+  grid-template-columns: var(--first) var(--second) 1fr;
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #191919;
+}
+.visit-selector button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: #bdbdbd;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.visit-selector button:is(:hover, [aria-pressed=true]) { color: white; }
+.visit-selector button[aria-pressed=true] svg { color: var(--accent); }
+.visit-selector::before {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(var(--first) - 6px);
+  z-index: -1;
+  background: #333;
+  border-radius: 9px;
+}
+.visit-selector:has(button:nth-child(2)[aria-pressed=true])::before {
+  left: calc(var(--first) + 3px);
+  width: calc(var(--second) - 6px);
+}
+.visit-selector:has(button:last-child[aria-pressed=true])::before {
+  left: calc(var(--first) + var(--second) + 3px);
+  width: calc(100% - var(--first) - var(--second) - 6px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .visit-selector::before { transition: left .2s ease-out, width .2s ease-out; }
+}
+@container (810px <= width < 960px) {
+  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 140px 184px 206px; }
+  .visit-selector { --first: 33.333%; --second: 33.333%; }
+  .visit-selector svg + span { display: none; }
+}
+@container (width < 810px) {
+  .users-page .directory-filters { grid-template-columns: 1fr 184px 206px; }
+  .users-page .searchbox { grid-column: 1 / -1; }
+}
+@container (width < 700px) {
+  .users-page .directory-filters {
+    grid-template-columns: minmax(132px, 1fr) minmax(0, 1.4fr) 46px;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 17px;
+  }
+  .users-page .searchbox { grid-column: 1 / 3; }
+  .users-page .hub-choice:has(.user-sort) { grid-area: 1 / 3; justify-content: center; }
+  .users-page .directory-filters .hub-choice .user-sort svg { width: 19px; height: 19px; color: #eee; }
+  .users-page .user-sort span, .users-page .hub-choice:has(.user-sort) > svg { display: none; }
+  .users-page .hub-choice:has(.user-group) { grid-column: 2 / -1; font-size: 12px; padding-inline: 9px; }
+  .visit-selector { --first: 33.333%; --second: 33.333%; }
+  .visit-selector svg + span { display: none; }
+}
+@media (max-width: 600px) {
+  .page.users-page { padding-top: 6px; }
+  .users-page .page-heading > .backlink { min-height: 42px; margin-bottom: 0; }
+  .users-page .heading { margin-bottom: 12px; }
+  .users-page .directory-filters { margin-bottom: 10px; }
+}
+@container (width < 330px) {
+  .users-page .searchbox input::placeholder { font-size: 14px; }
+  .users-page .directory-filters { grid-template-columns: minmax(0, 1fr) 46px; }
+  .users-page .searchbox { grid-column: 1; }
+  .users-page .hub-choice:has(.user-sort) { grid-area: 1 / 2; }
+  .visit-selector, .users-page .hub-choice:has(.user-group) { grid-column: 1 / -1; }
+  .visit-selector { --first: 20%; --second: 30%; }
+  .visit-selector svg + span { display: inline; }
+}
+.directory[data-kind=users] .between { margin-bottom: 14px; }
+.user-columns, .directory[data-kind=users] article {
+  grid-template-columns: 1.65fr 1.12fr minmax(120px, 1fr) minmax(150px, 1.2fr) 1fr;
+  gap: 12px;
+}
+.user-columns {
+  display: grid;
+  color: #999;
+  font-size: 12px;
+  padding-bottom: 12px;
+}
+.user-columns span:last-child { text-align: right; }
+.directory[data-kind=users] :is(time, .last-visit) {
+  color: #ddd;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.directory[data-kind=users] :is(time, .last-visit) :is(small, svg) { display: none; }
+@container (width > 760px) {
+  .directory[data-kind=users] article time { grid-area: 1 / 3; }
+  .directory[data-kind=users] article .last-visit { grid-area: 1 / 4; }
+  .directory[data-kind=users] article .actions { grid-area: 1 / 5; }
+}
+@container (width <= 760px) {
+  .user-columns { display: none; }
+  .directory[data-kind=users] :is(time, .last-visit) small {
+    display: block;
+    font-size: 11px;
+    color: #999;
+    margin-bottom: 3px;
+  }
+  .directory[data-kind=users] article .person-location { text-align: left; }
+  .directory[data-kind=users] article .person-name strong { white-space: normal; }
+}
+@container (530px <= width <= 760px) {
+  .directory[data-kind=users] article {
+    grid-template-columns: 1.4fr 1fr 140px;
+    gap: 6px 16px;
+  }
+  .directory[data-kind=users] article .identity { grid-area: 1 / 1; }
+  .directory[data-kind=users] article .actions { grid-area: 2 / 1; justify-content: start; padding-left: 51px; }
+  .directory[data-kind=users] article .person-location { grid-area: 1 / 2 / 3; }
+  .directory[data-kind=users] article time { grid-area: 1 / 3; }
+  .directory[data-kind=users] article .last-visit { grid-area: 2 / 3; }
+}
+@container (width < 530px) {
+  .directory[data-kind=users] .between { margin-bottom: 8px; }
+  .directory[data-kind=users] article {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px 8px;
+    align-items: center;
+    padding-block: 12px;
+  }
+  .directory[data-kind=users] article .identity { grid-area: 1 / 1 / 2 / -1; }
+  .directory[data-kind=users] article .identity > div { flex: 1; }
+  .directory[data-kind=users] article .identity small { display: block; max-width: 50%; font-size: 11px; }
+  .directory[data-kind=users] article .actions {
+    grid-area: 1 / 2;
+    align-self: end;
+    width: calc(100% - 18px);
+    font-size: 11px;
+  }
+  .directory[data-kind=users] .user-actions .textlink::after {
+    content: '';
+    position: absolute;
+    inset: -9px -3px;
+  }
+  .directory[data-kind=users] article .person-location {
+    grid-area: 2 / 1 / 3 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    align-items: baseline;
+    justify-content: flex-start;
+    padding-left: 44px;
+    color: #bdbdbd;
+    font-size: 12px;
+  }
+  .directory[data-kind=users] .person-location div + small::before { content: '· '; }
+  .directory[data-kind=users] article time { grid-area: 3 / 1; }
+  .directory[data-kind=users] article .last-visit { grid-area: 3 / 2; justify-content: flex-end; }
+  .directory[data-kind=users] article :is(time, .last-visit) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    color: #bbb;
+    font-size: clamp(11px, 3.6cqi, 12px);
+  }
+  .directory[data-kind=users] article :is(time, .last-visit) svg { display: block; flex: none; color: #999; }
+  .directory[data-kind=users] article :is(time, .last-visit) small { display: none; }
 }

@@ -13,7 +13,5 @@ export function orderedLinks(links: Link[], inputs = false) {
 export function packDetailLinks(links: Link[]) {
   const ordered = orderedLinks(links)
   const source = ordered.find(link => link.label === 'Источник')
-  const primary = ordered.find(link => link.label === 'Скачать')
-  // Older packs may only have individual files, with no shared folder.
-  return { source, files: primary ? [primary] : ordered.filter(link => link.label !== 'Источник') }
+  return { source, files: ordered.filter(link => link !== source) }
 }
